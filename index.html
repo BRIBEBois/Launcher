@@ -156,16 +156,18 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 
 <script>
 {
-/* Your games. "run" is the exact name of the Shortcut that opens the game
-   (a shortcut with one "Open App" action), or the game's own app link like delta:// */
+/* Your games. Each one opens through a shortcut named exactly like the game
+   (one "Open App" action). "run" is only set when the shortcut has a different
+   name, or holds the game's own app link like delta:// */
 const DEF = [
-  {id:'hades2', title:'Hades II', run:'Play Hades II', hue:12},
-  {id:'horizon', title:'Horizon PE', run:'Play Horizon PE', hue:205},
-  {id:'mkworld', title:'Mario Kart World', run:'Play Mario Kart World', hue:44},
-  {id:'pokopia', title:'Pokémon Pokopia', run:'Play Pokopia', hue:128},
-  {id:'schedule1', title:'Schedule I', run:'Play Schedule I', hue:280},
-  {id:'oot', title:'The Legend of Zelda: Ocarina of Time', run:'Play Zelda', hue:168}
+  {id:'hades2', title:'Hades II', run:'', hue:12},
+  {id:'horizon', title:'Horizon PE', run:'', hue:205},
+  {id:'mkworld', title:'Mario Kart World', run:'', hue:44},
+  {id:'pokopia', title:'Pokemon Pokopia', run:'', hue:128},
+  {id:'schedule1', title:'Schedule I', run:'', hue:280},
+  {id:'oot', title:'The Legend of Zelda: Ocarina of Time', run:'', hue:168}
 ];
+const OLD_RUN = {hades2:'Play Hades II', horizon:'Play Horizon PE', mkworld:'Play Mario Kart World', pokopia:'Play Pokopia', schedule1:'Play Schedule I', oot:'Play Zelda'};
 const KEY = 'game-launcher-v1';
 const $ = s => document.querySelector(s);
 const rs = document.documentElement.style;
@@ -178,7 +180,8 @@ let games = [], cur = 0, seen = {}, slots = [], cw = 360, step = 224, raf = 0, s
 
 function esc(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])) }
 function isUrl(s){ return /^[a-z][a-z0-9+.-]*:\/\//i.test(String(s).trim()) }
-function urlFor(g){ const r = (g.run || '').trim(); return !r ? '' : isUrl(r) ? r : 'shortcuts://run-shortcut?name=' + encodeURIComponent(r) }
+function runName(g){ return (g.run || '').trim() || (g.title || '').trim() }
+function urlFor(g){ const r = runName(g); return !r ? '' : isUrl(r) ? r : 'shortcuts://run-shortcut?name=' + encodeURIComponent(r) }
 function hueOf(s){ let h = 0; for (const ch of s) h = (h * 31 + ch.codePointAt(0)) % 360; return h }
 function uid(){ return 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) }
 function split(t){ const i = t.indexOf(': '); return i > 0 && i < t.length - 2 ? [t.slice(0, i), t.slice(i + 2)] : ['', t] }
@@ -188,11 +191,15 @@ function clean(g){ const t = String(g.title || 'Untitled'); return {id:String(g.
 function load(){
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || 'null');
-    if (s && Array.isArray(s.games)) { games = s.games.filter(g => g && g.title).map(clean); cur = s.cur | 0; seen = s.seen || {}; return }
+    if (s && Array.isArray(s.games)) {
+      games = s.games.filter(g => g && g.title).map(clean); cur = s.cur | 0; seen = s.seen || {};
+      if ((s.v | 0) < 2) games.forEach(g => { if (g.run === OLD_RUN[g.id]) g.run = ''; if (g.id === 'pokopia' && g.title === 'Pokémon Pokopia') g.title = 'Pokemon Pokopia' });
+      return;
+    }
   } catch (e) {}
   games = DEF.map(clean);
 }
-function save(){ try { localStorage.setItem(KEY, JSON.stringify({games, cur, seen})); return true } catch (e) { return false } }
+function save(){ try { localStorage.setItem(KEY, JSON.stringify({v:2, games, cur, seen})); return true } catch (e) { return false } }
 function saveSoon(){ clearTimeout(svT); svT = setTimeout(save, 400) }
 
 function cover(g){
@@ -244,9 +251,9 @@ function info(){
   const g = games[cur];
   count.textContent = games.length ? `${cur + 1} of ${games.length}` : '';
   if (!g) { title.textContent = ''; meta.textContent = ''; play.href = '#'; return }
-  const r = g.run.trim();
+  const r = runName(g);
   title.textContent = g.title;
-  meta.textContent = g.played ? 'Last played ' + ago(g.played) : !r ? 'Tap the sliders to set how this game opens' : isUrl(r) ? 'Opens with its app link' : `Opens with your “${r}” shortcut`;
+  meta.textContent = g.played ? 'Last played ' + ago(g.played) : isUrl(r) ? 'Opens with its app link' : `Opens with your “${r}” shortcut`;
   play.href = urlFor(g) || '#';
   rs.setProperty('--gh', Math.round(g.hue));
   saveSoon();
@@ -260,7 +267,7 @@ function go(i){
 function toast(msg, ms = 2600){ toastEl.textContent = msg; toastEl.classList.add('on'); clearTimeout(tT); tT = setTimeout(() => toastEl.classList.remove('on'), ms) }
 function openUrl(u){ const a = document.createElement('a'); a.href = u; document.body.appendChild(a); a.click(); a.remove() }
 function armLaunch(g){
-  pend = {id:g.id, run:g.run.trim(), t:Date.now()};
+  pend = {id:g.id, run:runName(g), t:Date.now()};
   clearTimeout(pendT);
   pendT = setTimeout(() => {
     if (!pend || document.hidden) return;
@@ -270,20 +277,20 @@ function armLaunch(g){
 }
 function launch(g){
   const u = urlFor(g);
-  if (!u) { toast('Set the shortcut name first'); return }
+  if (!u) { toast('Type a name first'); return }
   armLaunch(g); openUrl(u);
 }
-function copyText(t){
-  const done = () => toast(`Copied “${t}”`);
-  const fallback = () => {
-    const ta = document.createElement('textarea');
-    ta.value = t; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;left:-200vw;top:0;opacity:0';
-    document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, t.length);
-    let ok = false; try { ok = document.execCommand('copy') } catch (e) {}
-    ta.remove();
-    ok ? done() : toast(`Couldn’t copy. The name is “${t}”`, 6000);
-  };
-  try { navigator.clipboard.writeText(t).then(done, fallback) } catch (e) { fallback() }
+/* Copies right away (works even when Shortcuts opens a moment later); falls back to the clipboard API */
+function copyText(t, quiet){
+  const said = () => { if (!quiet) toast(`Copied “${t}”`) }, failed = () => toast(`Couldn’t copy. The name is “${t}”`, 6000);
+  let ok = false;
+  const ta = document.createElement('textarea');
+  ta.value = t; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;left:0;top:0;opacity:0;font-size:16px';
+  document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, t.length);
+  try { ok = document.execCommand('copy') } catch (e) {}
+  ta.remove();
+  if (ok) { said(); return }
+  try { navigator.clipboard.writeText(t).then(said, failed) } catch (e) { failed() }
 }
 function readImage(file){
   return new Promise((res, rej) => {
@@ -306,15 +313,15 @@ function openSheet(t, html){ sheetT.textContent = t; sheetB.innerHTML = html; ho
 function closeSheet(){ sheet.hidden = true; sheetB.innerHTML = ''; draft = null; editing = -1 }
 function setupSheet(){
   const rows = games.map((g, i) => {
-    const r = g.run.trim();
-    return `<div class="row"><div class="grow"><div class="t">${esc(g.title)}</div><div class="s">${!r ? 'Not set yet' : isUrl(r) ? 'App link: ' + esc(r) : 'Shortcut name: <b>' + esc(r) + '</b>'}</div></div>${r && !isUrl(r) ? `<button class="btn sm" data-act="copy" data-i="${i}">Copy name</button>` : ''}<button class="btn sm" data-act="test" data-i="${i}">Test</button></div>`;
+    const r = runName(g), link = isUrl(r);
+    return `<div class="row"><div class="grow"><div class="t">${esc(g.title)}</div><div class="s">${link ? 'App link: ' + esc(r) : 'Shortcut name: <b>' + esc(r) + '</b>'}</div></div>${link ? '' : `<button class="btn sm pri" data-act="mk" data-i="${i}">Set up</button>`}<button class="btn sm" data-act="test" data-i="${i}">Test</button></div>`;
   }).join('');
   const where = framed ? '<p class="txt small">This is the preview inside Claude, where Play can’t open apps. Put the launcher on your Home Screen to use it.</p>' : standalone ? '' : '<p class="txt small">Then add this page to your Home Screen: Share → Add to Home Screen.</p>';
-  openSheet('Make Play open your games', `<p class="txt">iPhone only lets a web app open other apps through Shortcuts, so each game needs a tiny shortcut. Once per game:</p><ol class="steps"><li>Tap <b>New shortcut</b>.</li><li>Add the <b>Open App</b> action and pick the game.</li><li>Rename the shortcut to the name below: tap <b>Copy name</b>, then paste.</li></ol><div class="btns" style="margin-top:0"><a class="btn pri" href="shortcuts://create-shortcut">New shortcut</a></div><div style="margin-top:14px">${rows || '<p class="txt">Add a game first.</p>'}</div><p class="txt small">If iOS asks “Open in Shortcuts?”, tap Open. A game with its own app link (like delta://) can skip Shortcuts: paste the link in that game’s options.</p>${where}`);
+  openSheet('Make Play open your games', `<p class="txt">Each game needs a shortcut named <b>exactly like the game</b>, with one action that opens it. Once per game:</p><ol class="steps"><li>Tap <b>Set up</b> next to the game. It copies the game’s name and opens a new shortcut.</li><li>Add the <b>Open App</b> action and choose the game.</li><li>Tap the shortcut’s name at the top, tap <b>Rename</b>, paste, then tap Done.</li><li>Come back here and tap <b>Test</b>.</li></ol><div>${rows || '<p class="txt">Add a game first.</p>'}</div><p class="txt small">If iOS asks “Open in Shortcuts?”, tap Open. If one of your shortcuts already has a different name, type that name in the game’s options (sliders button).</p>${where}`);
 }
 function manageSheet(){
   const n = games.length;
-  const rows = games.map((g, i) => `<div class="row"><div class="thumb">${cover(g)}</div><div class="grow"><div class="t">${esc(g.title)}</div><div class="s">${esc(g.run.trim() || 'Not set')}</div></div><button class="ib sm" data-act="up" data-i="${i}" aria-label="Move up"${i ? '' : ' disabled'}><svg><use href="#i-up"/></svg></button><button class="ib sm" data-act="down" data-i="${i}" aria-label="Move down"${i < n - 1 ? '' : ' disabled'}><svg><use href="#i-down"/></svg></button><button class="ib sm" data-act="edit" data-i="${i}" aria-label="Edit ${esc(g.title)}"><svg><use href="#i-edit"/></svg></button></div>`).join('');
+  const rows = games.map((g, i) => `<div class="row"><div class="thumb">${cover(g)}</div><div class="grow"><div class="t">${esc(g.title)}</div><div class="s">${isUrl(runName(g)) ? 'Opens with its app link' : 'Shortcut: ' + esc(runName(g))}</div></div><button class="ib sm" data-act="up" data-i="${i}" aria-label="Move up"${i ? '' : ' disabled'}><svg><use href="#i-up"/></svg></button><button class="ib sm" data-act="down" data-i="${i}" aria-label="Move down"${i < n - 1 ? '' : ' disabled'}><svg><use href="#i-down"/></svg></button><button class="ib sm" data-act="edit" data-i="${i}" aria-label="Edit ${esc(g.title)}"><svg><use href="#i-edit"/></svg></button></div>`).join('');
   openSheet('Your games', `${rows || '<p class="txt">No games yet.</p>'}<div class="btns"><button class="btn pri" data-act="add"><svg><use href="#i-plus"/></svg>Add game</button><button class="btn dan" data-act="reset">Reset list</button></div>`);
 }
 function editSheet(i){
@@ -322,8 +329,8 @@ function editSheet(i){
   const link = /^https?:/i.test(draft.cover) ? draft.cover : '';
   openSheet(i >= 0 ? 'Game options' : 'Add game', `<div class="prev" id="prev"></div>
 <label class="f">Name<input id="fTitle" value="${esc(draft.title)}" autocomplete="off" autocapitalize="words"></label>
-<label class="f">Opens with<input id="fRun" value="${esc(draft.run)}" placeholder="Shortcut name, like Play Hades II" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
-<p class="txt small">The exact name of the shortcut that opens this game, or the game’s own app link if it has one.</p>
+<label class="f">Shortcut name<input id="fRun" value="${esc(draft.run)}" placeholder="${esc(draft.title.trim() || 'Same as the game’s name')}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
+<p class="txt small">Leave this empty to use the game’s name. Only fill it in if your shortcut is named something else, or paste the game’s own app link (like delta://).</p>
 <div class="btns" style="margin-top:4px"><button class="btn sm" data-act="copyrun">Copy name</button><button class="btn sm" data-act="testdraft">Test</button></div>
 <div class="f">Cover</div>
 <div class="btns" style="margin-top:6px"><label class="btn sm" for="file">Choose photo</label><button class="btn sm" data-act="nocover">Use default</button></div>
@@ -390,7 +397,12 @@ sheet.addEventListener('click', e => { if (e.target === sheet) closeSheet() });
 sheetB.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const act = b.dataset.act, i = +b.dataset.i;
-  if (act === 'copy') copyText(games[i].run.trim());
+  if (act === 'mk') {
+    const r = runName(games[i]);
+    copyText(r, true);
+    if (framed) toast(`Copied “${r}”. Now open Shortcuts and tap +.`, 5000);
+    else openUrl('shortcuts://create-shortcut');
+  }
   else if (act === 'test') launch(games[i]);
   else if (act === 'up' || act === 'down') {
     const j = act === 'up' ? i - 1 : i + 1;
@@ -402,8 +414,8 @@ sheetB.addEventListener('click', e => {
   else if (act === 'edit') editSheet(i);
   else if (act === 'add') editSheet(-1);
   else if (act === 'reset') { if (!arm(b, 'Tap again to reset')) return; games = DEF.map(clean); cur = 0; save(); render(); manageSheet(); toast('List reset') }
-  else if (act === 'copyrun') { const r = draft.run.trim(); r ? copyText(r) : toast('Type a shortcut name first') }
-  else if (act === 'testdraft') { if (!draft.run.trim()) { toast('Type a shortcut name first'); return } launch(draft) }
+  else if (act === 'copyrun') { const r = runName(draft); r ? copyText(r) : toast('Type a name first') }
+  else if (act === 'testdraft') { if (!runName(draft)) { toast('Type a name first'); return } launch(draft) }
   else if (act === 'nocover') { draft.cover = ''; const u = $('#fUrl'); if (u) u.value = ''; drawPrev() }
   else if (act === 'save') saveDraft();
   else if (act === 'del') { if (!arm(b, 'Tap again to delete')) return; games.splice(editing, 1); save(); closeSheet(); render(); toast('Game removed') }
@@ -411,7 +423,7 @@ sheetB.addEventListener('click', e => {
 sheetB.addEventListener('input', e => {
   if (!draft) return;
   const id = e.target.id, v = e.target.value;
-  if (id === 'fTitle') draft.title = v;
+  if (id === 'fTitle') { draft.title = v; const r = $('#fRun'); if (r) r.placeholder = v.trim() || 'Same as the game’s name' }
   else if (id === 'fRun') draft.run = v;
   else if (id === 'fUrl') { const u = v.trim(); if (/^https?:\/\/\S+$/i.test(u)) draft.cover = u; else if (!u && /^https?:/i.test(draft.cover)) draft.cover = '' }
   else return;
@@ -449,7 +461,7 @@ tick(); setInterval(tick, 10000);
 netUpd();
 if (framed) showChip('Preview: Play opens games from the Home Screen version');
 else if (!standalone && !seen.homeTip) showChip('Share → Add to Home Screen for the full-screen app', 'homeTip');
-if (!framed && !seen.setup) { seen.setup = 1; save(); setupSheet() }
+if (!framed && !seen.setup2) { seen.setup2 = 1; save(); setupSheet() }
 if ('serviceWorker' in navigator && !framed && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 </script>
