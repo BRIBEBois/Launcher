@@ -526,6 +526,7 @@ const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 let games = [], cur = 0, seen = {}, ui = {...UI_DEF}, mine = [], items = [], cards = [], rings = [], shades = [], onIdx = -1;
 let cw = 360, step = 224, raf = 0, svT = 0, tT = 0, ambT = 0, cssT = 0, pend = null, pendT = 0, draft = null, editing = -1, gpPrev = {}, gpOn = false, actx = null;
 let tab = 'themes', shownLayout = '', fxShown = '', ambKey = '', ambOn = null, pvKey = '', starRAF = 0, starSize = null;
+let blobs = {}, raws = {}, imagesReady = false, started = false;
 
 function esc(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])) }
 function hasScheme(s){ return /^[a-z][a-z0-9+.-]*:/i.test(String(s || '').trim()) }
@@ -550,7 +551,7 @@ function clean(g){
     if (hasScheme(r)) link = r;
     else if (/^[a-z][a-z0-9+.-]*$/i.test(r) && r !== t) link = r + '://';
   }
-  const cover = typeof g.cover === 'string' && /^(data:image\/|https?:\/\/)/i.test(g.cover) ? g.cover : '';
+  const cover = typeof g.cover === 'string' && /^(data:image\/|https?:\/\/|idb:[a-z0-9]+$)/i.test(g.cover) ? g.cover : '';
   return {id:String(g.id || uid()), title:t, link, hue:Number.isFinite(+g.hue) ? +g.hue : hueOf(t), cover, played:+g.played || 0};
 }
 /* Only accepts values Customize could have made, so an odd backup or theme code can't break the page */
@@ -563,7 +564,7 @@ function sanitizeUI(o){
     if (k === 'accent' || k === 'bg') { if (/^#[0-9a-f]{6}$/i.test(v)) u[k] = v.toLowerCase() }
     else if (k === 'bg2') { if (v === 'none' || /^#[0-9a-f]{6}$/i.test(v)) u[k] = String(v).toLowerCase() }
     else if (k === 'ink') { if (v === 'auto' || /^#[0-9a-f]{6}$/i.test(v)) u[k] = String(v).toLowerCase() }
-    else if (k === 'wall') { if (v === '' || /^data:image\/[a-z+.-]+;base64,[a-z0-9+/=]+$/i.test(v)) u[k] = v }
+    else if (k === 'wall') { if (v === '' || /^idb:[a-z0-9]+$/i.test(v) || /^data:image\/[a-z+.-]+;base64,[a-z0-9+/=]+$/i.test(v)) u[k] = v }
     else if (ENUMS[k]) { if (ENUMS[k].includes(String(v))) u[k] = String(v) }
     else if (RANGES[k]) { const n = +v; if (Number.isFinite(n)) u[k] = Math.min(RANGES[k][1], Math.max(RANGES[k][0], n)) }
     else if (typeof d === 'boolean') u[k] = !!v;
@@ -599,12 +600,53 @@ function load(){
   } catch (e) {}
   games = DEF.map(clean);
 }
-function save(){ try { localStorage.setItem(KEY, JSON.stringify({v:5, games, cur, seen, ui, mine})); return true } catch (e) { return false } }
+function save(){ try { localStorage.setItem(KEY, JSON.stringify({v:6, games, cur, seen, ui, mine})); return true } catch (e) { return false } }
 function saveSoon(){ clearTimeout(svT); svT = setTimeout(save, 400) }
 
+/* Full-resolution pictures live in IndexedDB, which has room for hundreds of MB; the settings stay small */
+let dbP = null;
+function db(){
+  if (!dbP) dbP = new Promise((res, rej) => {
+    try { const r = indexedDB.open('game-launcher', 1); r.onupgradeneeded = () => r.result.createObjectStore('img'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error) } catch (e) { rej(e) }
+  });
+  return dbP;
+}
+function idbPut(k, v){ return db().then(d => new Promise((res, rej) => { const t = d.transaction('img', 'readwrite'); t.objectStore('img').put(v, k); t.oncomplete = () => res(); t.onerror = t.onabort = () => rej(t.error) })) }
+function idbDel(k){ return db().then(d => new Promise(res => { const t = d.transaction('img', 'readwrite'); t.objectStore('img').delete(k); t.oncomplete = t.onerror = t.onabort = () => res() })).catch(() => {}) }
+function idbAll(){ return db().then(d => new Promise((res, rej) => { const out = {}, q = d.transaction('img').objectStore('img').openCursor(); q.onsuccess = () => { const c = q.result; if (c) { out[c.key] = c.value; c.continue() } else res(out) }; q.onerror = () => rej(q.error) })) }
+function loadImages(){
+  return idbAll().then(all => {
+    for (const k in all) {
+      const v = all[k];
+      try { const b = new Blob([v.buf], {type:v.type || 'image/jpeg'}); raws[k] = v; blobs[k] = URL.createObjectURL(b) } catch (e) {}
+    }
+  });
+}
+async function storeImage(blob){
+  const k = 'i' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), v = {type:blob.type || 'image/jpeg', buf:await blob.arrayBuffer()};
+  await idbPut(k, v);
+  raws[k] = v; blobs[k] = URL.createObjectURL(blob);
+  return 'idb:' + k;
+}
+function imgSrc(ref){ ref = ref || ''; return ref.startsWith('idb:') ? blobs[ref.slice(4)] || '' : ref }
+/* Removes stored pictures nothing uses any more (replaced covers, deleted games) */
+function gcImages(){
+  if (!imagesReady) return;
+  const used = new Set(games.map(g => g.cover).concat(ui.wall, draft ? draft.cover : '').filter(r => r && r.startsWith('idb:')).map(r => r.slice(4)));
+  for (const k of Object.keys(blobs)) if (!used.has(k)) { URL.revokeObjectURL(blobs[k]); delete blobs[k]; delete raws[k]; idbDel(k) }
+}
+/* Pictures saved by older versions were kept inside the settings; move them out to make room */
+async function moveOldImages(){
+  if (!imagesReady) return;
+  let changed = false;
+  for (const g of games) if (g.cover.startsWith('data:')) { try { const old = g.cover, r = await storeImage(dataToBlob(old)); if (g.cover === old) { g.cover = r; changed = true } } catch (e) {} }
+  if (ui.wall.startsWith('data:')) { try { const old = ui.wall, r = await storeImage(dataToBlob(old)); if (ui.wall === old) { ui.wall = r; changed = true } } catch (e) {} }
+  if (changed) save();
+}
+
 function cover(g){
-  const [k, b] = split(g.title);
-  return `<div class="art" style="--ch:${Math.round(g.hue)}">${k ? `<span class="kick">${esc(k)}</span>` : ''}<span class="big">${esc(b)}</span></div>` + (g.cover ? `<img alt="" src="${esc(g.cover)}">` : '');
+  const [k, b] = split(g.title), s = imgSrc(g.cover);
+  return `<div class="art" style="--ch:${Math.round(g.hue)}">${k ? `<span class="kick">${esc(k)}</span>` : ''}<span class="big">${esc(b)}</span></div>` + (s ? `<img alt="" src="${esc(s)}">` : '');
 }
 function hookImgs(root){ root.querySelectorAll('img').forEach(im => im.addEventListener('error', () => im.remove(), {once:true})) }
 function loadFont(key){
@@ -633,7 +675,7 @@ function applyUI(){
   set('--ts', String(u.tscale)); set('--tw', u.tweight); set('--tt', u.tcase === 'upper' ? 'uppercase' : 'none'); set('--track', u.track + 'em');
   set('--wdim', String(u.wallDim)); set('--sh', String(u.shadow)); set('--dim', String(u.dim)); set('--fxo', String(u.fxAmt));
   set('--psz', String(u.playSize)); set('--spd', String(+(1 / u.spd).toFixed(3))); set('--gap', String(u.gap)); set('--size', String(u.size));
-  wallEl.hidden = !u.wall; wallEl.style.backgroundImage = u.wall ? `url("${u.wall}")` : 'none';
+  const ws = imgSrc(u.wall); wallEl.hidden = !ws; wallEl.style.backgroundImage = ws ? `url("${ws}")` : 'none';
   const ia = u.ialign !== 'auto' ? u.ialign : {carousel:'center', tiles:'left', hero:'left', grid:'left', list:'center'}[u.layout];
   Object.assign(BODY.dataset, {layout:u.layout, style:u.style, ffx:u.ffx, border:u.border, play:u.playStyle, ia, backdrop:u.backdrop, bar:u.barStyle, fit:u.fit, launch:u.launchFx});
   const C = BODY.classList;
@@ -662,7 +704,7 @@ function effects(){
 }
 function startStars(){
   const cv = $('#stars'); if (!cv) return;
-  const x = cv.getContext('2d'), r = Math.min(2, devicePixelRatio || 1);
+  const x = cv.getContext('2d'), r = Math.min(3, devicePixelRatio || 1);
   let w = 0, h = 0, pts = [], last = 0;
   starSize = () => { w = cv.width = Math.round(innerWidth * r); h = cv.height = Math.round(innerHeight * r); pts = Array.from({length:160}, () => ({x:Math.random() * w, y:Math.random() * h, z:Math.random() * .8 + .2, t:Math.random() * 6.3})) };
   starSize(); addEventListener('resize', starSize);
@@ -832,32 +874,71 @@ function launch(g){
   if (!u) { const i = games.indexOf(g); if (i >= 0) editSheet(i, true); return }
   sfx('go'); if (ui.launchFx !== 'none') showGo(g); armLaunch(g); openUrl(u);
 }
-/* Shrinks a photo for storage and picks its main colour for the glow */
-function readImage(file, max = 960, q = .82){
+/* Picks a photo's main colour for the glow */
+function hueOf(im){
+  try {
+    const t = document.createElement('canvas'); t.width = t.height = 12;
+    const x = t.getContext('2d'); x.drawImage(im, 0, 0, 12, 12);
+    const d = x.getImageData(0, 0, 12, 12).data; let r = 0, gr = 0, b = 0, n = 0;
+    for (let i = 0; i < d.length; i += 4) { const w = (Math.max(d[i], d[i+1], d[i+2]) - Math.min(d[i], d[i+1], d[i+2])) / 255 + .05; r += d[i] * w; gr += d[i+1] * w; b += d[i+2] * w; n += w }
+    r /= n; gr /= n; b /= n;
+    const mx = Math.max(r, gr, b), mn = Math.min(r, gr, b);
+    if (mx - mn > 8) { const h = mx === r ? ((gr - b) / (mx - mn)) % 6 : mx === gr ? (b - r) / (mx - mn) + 2 : (r - gr) / (mx - mn) + 4; return Math.round((h * 60 + 360) % 360) }
+  } catch (e) {}
+  return null;
+}
+/* Keeps the photo exactly as it is. Only photos over 4096 px (bigger than any iPhone screen can show)
+   or in a format other browsers can't open get redrawn, at the highest quality */
+const IMG_MAX = 4096;
+function prepImage(file){
   return new Promise((res, rej) => {
     const url = URL.createObjectURL(file), im = new Image();
     im.onload = () => {
-      const k = Math.min(1, max / Math.max(im.naturalWidth, im.naturalHeight));
-      const c = document.createElement('canvas');
-      c.width = Math.max(1, Math.round(im.naturalWidth * k));
-      c.height = Math.max(1, Math.round(im.naturalHeight * k));
-      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+      const w = im.naturalWidth, h = im.naturalHeight, big = Math.max(w, h), hue = hueOf(im);
+      if (/^image\/(jpeg|png|webp|gif|avif|svg\+xml)$/i.test(file.type) && big <= IMG_MAX) { URL.revokeObjectURL(url); res({blob:file, hue, w, h}); return }
+      if (!big) { URL.revokeObjectURL(url); rej(new Error('image')); return }
+      const k = Math.min(1, IMG_MAX / big), c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+      const x = c.getContext('2d'); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
+      x.drawImage(im, 0, 0, c.width, c.height);
       URL.revokeObjectURL(url);
-      let hue = null;
-      try {
-        const t = document.createElement('canvas'); t.width = t.height = 12;
-        const x = t.getContext('2d'); x.drawImage(c, 0, 0, 12, 12);
-        const d = x.getImageData(0, 0, 12, 12).data; let r = 0, gr = 0, b = 0, n = 0;
-        for (let i = 0; i < d.length; i += 4) { const w = (Math.max(d[i], d[i+1], d[i+2]) - Math.min(d[i], d[i+1], d[i+2])) / 255 + .05; r += d[i] * w; gr += d[i+1] * w; b += d[i+2] * w; n += w }
-        r /= n; gr /= n; b /= n;
-        const mx = Math.max(r, gr, b), mn = Math.min(r, gr, b);
-        if (mx - mn > 8) { const h = mx === r ? ((gr - b) / (mx - mn)) % 6 : mx === gr ? (b - r) / (mx - mn) + 2 : (r - gr) / (mx - mn) + 4; hue = Math.round((h * 60 + 360) % 360) }
-      } catch (e) {}
-      res({url:c.toDataURL('image/jpeg', q), hue});
+      const png = /png|gif/i.test(file.type);
+      c.toBlob(b => b ? res({blob:b, hue, w:c.width, h:c.height}) : rej(new Error('image')), png ? 'image/png' : 'image/jpeg', .95);
     };
     im.onerror = () => { URL.revokeObjectURL(url); rej(new Error('image')) };
     im.src = url;
   });
+}
+/* Only used if this browser can't store pictures (very rare): a smaller copy kept with the settings */
+function smallDataURL(blob, max = 1600){
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(blob), im = new Image();
+    im.onload = () => {
+      const k = Math.min(1, max / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(im.naturalWidth * k)); c.height = Math.max(1, Math.round(im.naturalHeight * k));
+      const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(im, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg', .85));
+    };
+    im.onerror = () => { URL.revokeObjectURL(url); rej(new Error('image')) };
+    im.src = url;
+  });
+}
+async function keepImage(file){
+  const r = await prepImage(file);
+  try { return {ref:await storeImage(r.blob), hue:r.hue, w:r.w, h:r.h} }
+  catch (e) { return {ref:await smallDataURL(r.blob), hue:r.hue, small:true} }
+}
+function dataToBlob(u){
+  const i = u.indexOf(','), meta = u.slice(5, i), body = u.slice(i + 1), type = meta.split(';')[0] || 'image/jpeg';
+  if (!/;base64$/i.test(meta)) return new Blob([decodeURIComponent(body)], {type});
+  const bin = atob(body), a = new Uint8Array(bin.length);
+  for (let j = 0; j < bin.length; j++) a[j] = bin.charCodeAt(j);
+  return new Blob([a], {type});
+}
+function b64(buf){
+  const u8 = new Uint8Array(buf); let s = '';
+  for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+  return btoa(s);
 }
 
 /* Short synthesized UI sounds; "ambient" keeps them quiet when the ring switch is on silent */
@@ -882,7 +963,7 @@ function sfx(kind){
 }
 
 function openSheet(t, html){ custHide(); sheetT.textContent = t; sheetB.innerHTML = html; hookImgs(sheetB); if (sheet.hidden) sfx('open'); sheet.hidden = false; sheet.querySelector('.panel').scrollTop = 0 }
-function closeSheet(){ if (!sheet.hidden) sfx('back'); sheet.hidden = true; sheetB.innerHTML = ''; draft = null; editing = -1 }
+function closeSheet(){ if (!sheet.hidden) sfx('back'); sheet.hidden = true; sheetB.innerHTML = ''; draft = null; editing = -1; gcImages() }
 function libSheet(){
   const n = games.length;
   const rows = games.map((g, i) => {
@@ -893,7 +974,7 @@ function libSheet(){
 <div class="btns"><button class="btn pri" data-act="add"><svg><use href="#i-plus"/></svg>Add game</button><button class="btn" data-act="custom"><svg><use href="#i-palette"/></svg>Customize look</button></div>
 <p class="txt small" style="margin-top:16px">Play opens each game through the URL scheme in its Info.plist. Add the scheme in the game’s options. If iOS asks “Open in …?”, tap Open.</p>
 <div class="btns"><button class="btn dan" data-act="reset">Reset library</button></div>
-<p class="txt small" style="margin-top:14px">Game Launcher, version 5</p>`);
+<p class="txt small" style="margin-top:14px">Game Launcher, version 6</p>`);
 }
 function padSheet(){
   const p = pad();
@@ -981,7 +1062,7 @@ function ctrlHTML(c){
 function renderTabs(){ custTabs.innerHTML = TABS.map(([k, l]) => `<button class="tab${tab === k ? ' on' : ''}" data-tab="${k}">${l}</button>`).join('') }
 function custHTML(){ return (CTRL[tab] || []).map(ctrlHTML).join('') }
 function refreshCust(){ const top = cust.scrollTop; custB.innerHTML = custHTML(); cust.scrollTop = top }
-function custOpen(){ if (!sheet.hidden) { sheet.hidden = true; sheetB.innerHTML = ''; draft = null; editing = -1 } renderTabs(); custB.innerHTML = custHTML(); cust.hidden = false; cust.scrollTop = 0; BODY.classList.add('custom'); if (tab === 'text') loadAllFonts(); sfx('open') }
+function custOpen(){ if (!sheet.hidden) { sheet.hidden = true; sheetB.innerHTML = ''; draft = null; editing = -1; gcImages() } renderTabs(); custB.innerHTML = custHTML(); cust.hidden = false; cust.scrollTop = 0; BODY.classList.add('custom'); if (tab === 'text') loadAllFonts(); sfx('open') }
 function custHide(){ if (cust.hidden) return; cust.hidden = true; BODY.classList.remove('custom') }
 function custClose(){ if (cust.hidden) return; custHide(); sfx('back') }
 function setUI(k, v, redraw){
@@ -1000,7 +1081,13 @@ function themeCode(){ const o = lookOf(ui); o.css = ui.css; return 'GL1:' + btoa
 function readCode(s){ s = String(s || '').trim(); if (/^GL1:/i.test(s)) s = decodeURIComponent(escape(atob(s.slice(4).replace(/\s+/g, '')))); return JSON.parse(s) }
 async function backup(){
   if (framed) { toast('Back up from the Home Screen version of the launcher.', 4000); return }
-  const data = JSON.stringify({app:'game-launcher', v:5, saved:new Date().toISOString(), games, cur, ui, mine});
+  /* Built right away (no waiting) so iPhone still counts it as your tap when the share sheet opens */
+  const images = {};
+  for (const r of games.map(g => g.cover).concat(ui.wall)) {
+    const k = r && r.startsWith('idb:') ? r.slice(4) : '';
+    if (k && raws[k] && !images[k]) { try { images[k] = 'data:' + raws[k].type + ';base64,' + b64(raws[k].buf) } catch (e) {} }
+  }
+  const data = JSON.stringify({app:'game-launcher', v:6, saved:new Date().toISOString(), games, cur, ui, mine, images});
   const name = 'game-launcher-backup.json';
   try {
     const file = new File([data], name, {type:'application/json'});
@@ -1074,7 +1161,7 @@ sheetB.addEventListener('click', e => {
   else if (act === 'edit') editSheet(i);
   else if (act === 'add') editSheet(-1);
   else if (act === 'custom') custOpen();
-  else if (act === 'reset') { if (!arm(b, 'Tap again to reset')) return; games = DEF.map(clean); cur = 0; save(); render(); libSheet(); toast('Library reset') }
+  else if (act === 'reset') { if (!arm(b, 'Tap again to reset')) return; games = DEF.map(clean); cur = 0; save(); gcImages(); render(); libSheet(); toast('Library reset') }
   else if (act === 'testdraft') {
     const u = normLink(draft.link);
     if (u === null) toast(`That isn’t a URL scheme. Use letters and numbers only, like ${suggest(draft.title)}`, 4000);
@@ -1111,7 +1198,7 @@ custB.addEventListener('click', e => {
   if (b) { setUI(b.dataset.k, b.dataset.v, true); sfx('tick'); return }
   const a = e.target.closest('[data-act]'); if (!a) return;
   const act = a.dataset.act;
-  if (act === 'nowall') { ui.wall = ''; applyUI(); save(); refreshCust() }
+  if (act === 'nowall') { ui.wall = ''; applyUI(); save(); gcImages(); refreshCust() }
   else if (act === 'backup') backup();
   else if (act === 'resetui') { if (!arm(a, 'Tap again to reset')) return; const keep = {wall:ui.wall}; ui = {...UI_DEF, ...keep}; applyUI(); save(); refreshCust(); toast('Look reset to default') }
   else if (act === 'savemine') {
@@ -1143,40 +1230,66 @@ custB.addEventListener('change', e => {
   if (t.type === 'checkbox') { setUI(k, t.checked, true); if (k === 'sound' && t.checked) { unlockAudio(); setTimeout(() => sfx('open'), 60) } }
   else if (t.type === 'color') refreshCust();
 });
+function busy(){ const t = setTimeout(() => toast('Adding the photo at full resolution…', 15000), 350); return () => { clearTimeout(t); toastEl.classList.remove('on') } }
 fileIn.addEventListener('change', async () => {
   const f = fileIn.files && fileIn.files[0];
   fileIn.value = '';
   if (!f || !draft) return;
-  try { const r = await readImage(f); draft.cover = r.url; if (r.hue !== null) draft.hue = r.hue; const u = $('#fUrl'); if (u) u.value = ''; drawPrev() }
-  catch (e) { toast('Couldn’t read that image') }
+  const d = draft, done = busy();
+  try {
+    const r = await keepImage(f); done();
+    if (draft !== d) { gcImages(); return }
+    draft.cover = r.ref; if (r.hue !== null) draft.hue = r.hue;
+    const u = $('#fUrl'); if (u) u.value = '';
+    drawPrev();
+    if (r.small) toast('This browser can’t store big photos, so a smaller copy was kept', 4000);
+  } catch (e) { done(); toast('Couldn’t read that image') }
 });
 wallIn.addEventListener('change', async () => {
   const f = wallIn.files && wallIn.files[0];
   wallIn.value = '';
   if (!f) return;
+  const done = busy();
   try {
-    const r = await readImage(f, 1400, .78), old = ui.wall;
-    ui.wall = r.url; applyUI();
+    const r = await keepImage(f), old = ui.wall; done();
+    ui.wall = r.ref; applyUI();
     if (!save()) { ui.wall = old; applyUI(); toast('That photo is too big to keep. Try a smaller one.', 4000) }
+    else if (r.small) toast('This browser can’t store big photos, so a smaller copy was kept', 4000);
+    gcImages();
     if (!cust.hidden) refreshCust();
-  } catch (e) { toast('Couldn’t read that image') }
+  } catch (e) { done(); toast('Couldn’t read that image') }
 });
 restoreIn.addEventListener('change', async () => {
   const f = restoreIn.files && restoreIn.files[0];
   restoreIn.value = '';
   if (!f) return;
+  let s;
+  try { s = JSON.parse(await f.text()); if (!s || !Array.isArray(s.games)) throw new Error('not a backup') }
+  catch (e) { toast('That file isn’t a launcher backup'); return }
+  const done = busy();
   try {
-    const s = JSON.parse(await f.text());
-    if (!s || !Array.isArray(s.games)) throw new Error('not a backup');
-    games = s.games.filter(g => g && g.title).map(clean);
-    ui = Object.assign({}, UI_DEF, sanitizeUI(migrateUI(s.ui, s.v)));
+    /* Pictures in the backup go back into storage first */
+    const map = {};
+    if (s.images && typeof s.images === 'object') {
+      for (const [k, v] of Object.entries(s.images)) {
+        if (!/^[a-z0-9]+$/i.test(k) || typeof v !== 'string' || !/^data:image\//i.test(v)) continue;
+        try { map['idb:' + k] = await storeImage(dataToBlob(v)) }
+        catch (e) { try { map['idb:' + k] = await smallDataURL(dataToBlob(v)) } catch (e2) {} }
+      }
+    }
+    done();
+    const fix = r => typeof r === 'string' && r.startsWith('idb:') ? map[r] || (blobs[r.slice(4)] ? r : '') : r;
+    games = s.games.filter(g => g && g.title).map(g => ({...g, cover:fix(g.cover)})).map(clean);
+    const su = s.ui && typeof s.ui === 'object' ? {...s.ui, wall:fix(s.ui.wall)} : s.ui;
+    ui = Object.assign({}, UI_DEF, sanitizeUI(migrateUI(su, s.v)));
     mine = cleanMine(s.mine);
     cur = Math.max(0, s.cur | 0);
-    shownLayout = ''; applyUI();
+    shownLayout = ''; ambKey = ''; pvKey = ''; applyUI();
     if (!save()) toast('Restored, but it’s too big to keep after you close the launcher.', 5000);
     else toast(`Restored ${games.length} game${games.length === 1 ? '' : 's'} and your look`);
     if (!cust.hidden) { renderTabs(); refreshCust() }
-  } catch (e) { toast('That file isn’t a launcher backup') }
+    moveOldImages().then(gcImages);
+  } catch (e) { done(); toast('That file isn’t a launcher backup') }
 });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
@@ -1206,7 +1319,16 @@ addEventListener('online', netUpd);
 addEventListener('offline', netUpd);
 
 load();
-applyUI();
+/* Waits a moment for saved photos so the first screen shows them, not the stand-in art */
+const ready = loadImages().then(() => { imagesReady = true }).catch(() => {});
+const begin = () => { if (started) return; started = true; applyUI() };
+Promise.race([ready, new Promise(r => setTimeout(r, 700))]).then(begin);
+ready.then(() => {
+  if (!started) begin();
+  else if (imagesReady && Object.keys(blobs).length) { shownLayout = ''; ambKey = ''; pvKey = ''; applyUI() }
+  return moveOldImages();
+}).then(gcImages);
+if (!framed && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 setInterval(tick, 10000);
 netUpd();
 if (framed) showChip('Preview: Play opens games from the Home Screen version');
