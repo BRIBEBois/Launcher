@@ -1,0 +1,57 @@
+name: Build iPhone app
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - index.html
+      - Launcher.swift
+      - LauncherApp.plist
+      - .github/workflows/build-app.yml
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build the app
+        run: |
+          set -euo pipefail
+          APP=build/Payload/GameLauncher.app
+          mkdir -p "$APP"
+          xcrun --sdk iphoneos swiftc -O -swift-version 5 -parse-as-library -module-name GameLauncher \
+            -target arm64-apple-ios15.0 -sdk "$(xcrun --sdk iphoneos --show-sdk-path)" \
+            Launcher.swift -o "$APP/GameLauncher"
+          cp LauncherApp.plist "$APP/Info.plist"
+          cp index.html "$APP/index.html"
+          BUILD=$(grep -o 'name="launcher-build" content="[0-9]*"' index.html | grep -o '[0-9][0-9]*' | head -1 || true)
+          BUILD=${BUILD:-1}
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD" -c "Set :CFBundleShortVersionString 1.$BUILD" "$APP/Info.plist"
+          python3 - "$APP" <<'PY'
+          import base64, re, sys
+          html = open('index.html', encoding='utf-8').read()
+          m = re.search(r'apple-touch-icon[^>]*href="data:image/png;base64,([A-Za-z0-9+/=]+)"', html) or re.search(r'data:image/png;base64,([A-Za-z0-9+/=]+)', html)
+          open(sys.argv[1] + '/AppIcon60x60@3x.png', 'wb').write(base64.b64decode(m.group(1)))
+          PY
+          sips -z 120 120 "$APP/AppIcon60x60@3x.png" --out "$APP/AppIcon60x60@2x.png" >/dev/null
+          plutil -convert binary1 "$APP/Info.plist"
+          printf 'APPL????' > "$APP/PkgInfo"
+          codesign --force --sign - --timestamp=none "$APP" || echo "Skipped ad-hoc signing; FlareStore signs the app anyway"
+          cd build
+          zip -qry GameLauncher.ipa Payload
+          ls -l GameLauncher.ipa
+
+      - name: Put it on the Releases page
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view app >/dev/null 2>&1; then
+            gh release upload app build/GameLauncher.ipa --clobber
+          else
+            gh release create app build/GameLauncher.ipa --title "Launcher app" --notes "Paste this link into FlareStore: https://github.com/${GITHUB_REPOSITORY}/releases/download/app/GameLauncher.ipa"
+          fi
