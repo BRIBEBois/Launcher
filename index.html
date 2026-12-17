@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Game Launcher</title>
+<meta name="launcher-build" content="7">
 <meta name="claude:search" content="A deeply customizable console-style game launcher for iPhone: switch between carousel, showcase, tile row, grid and list layouts, ten complete themes, animated backgrounds, sixteen fonts, card and button styles and custom CSS, all with live preview. Each game opens directly through its URL scheme. Resembles a handheld or living-room console home screen.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -521,7 +522,8 @@ const sheet = $('#sheet'), sheetT = $('#sheetT'), sheetB = $('#sheetB'), toastEl
 const net = $('#net'), clock = $('#clock'), dateEl = $('#date'), padBtn = $('#padBtn'), goEl = $('#go'), abA = $('#abA'), abB = $('#abB'), wallEl = $('#wall'), fxb = $('#fxb'), fxf = $('#fxf');
 const cust = $('#cust'), custB = $('#custB'), custTabs = $('#custTabs'), userCss = $('#userCss'), themeMeta = $('meta[name=theme-color]');
 const framed = (() => { try { return window.self !== window.top } catch (e) { return true } })();
-const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+const inApp = /GameLauncherApp\//.test(navigator.userAgent);
+const standalone = inApp || navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 let games = [], cur = 0, seen = {}, ui = {...UI_DEF}, mine = [], items = [], cards = [], rings = [], shades = [], onIdx = -1;
 let cw = 360, step = 224, raf = 0, svT = 0, tT = 0, ambT = 0, cssT = 0, pend = null, pendT = 0, draft = null, editing = -1, gpPrev = {}, gpOn = false, actx = null;
@@ -869,6 +871,13 @@ function armLaunch(g){
     pend = null;
   }, framed ? 1200 : 4000);
 }
+/* The iPhone app calls this when no installed app answers the URL scheme */
+window.launcherOpenFailed = () => {
+  if (!pend) return;
+  clearTimeout(pendT); hideGo();
+  toast(`${pend.title} didn’t open. Check that its URL scheme is ${pend.url}`, 7000);
+  pend = null;
+};
 function launch(g){
   const u = urlFor(g);
   if (!u) { const i = games.indexOf(g); if (i >= 0) editSheet(i, true); return }
@@ -974,7 +983,7 @@ function libSheet(){
 <div class="btns"><button class="btn pri" data-act="add"><svg><use href="#i-plus"/></svg>Add game</button><button class="btn" data-act="custom"><svg><use href="#i-palette"/></svg>Customize look</button></div>
 <p class="txt small" style="margin-top:16px">Play opens each game through the URL scheme in its Info.plist. Add the scheme in the game’s options. If iOS asks “Open in …?”, tap Open.</p>
 <div class="btns"><button class="btn dan" data-act="reset">Reset library</button></div>
-<p class="txt small" style="margin-top:14px">Game Launcher, version 6</p>`);
+<p class="txt small" style="margin-top:14px">Game Launcher, version 7${inApp ? ' · iPhone app' : ''}</p>`);
 }
 function padSheet(){
   const p = pad();
@@ -1089,6 +1098,7 @@ async function backup(){
   }
   const data = JSON.stringify({app:'game-launcher', v:6, saved:new Date().toISOString(), games, cur, ui, mine, images});
   const name = 'game-launcher-backup.json';
+  try { if (inApp && window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.launcher) { window.webkit.messageHandlers.launcher.postMessage({type:'save', name, text:data}); return } } catch (e) {}
   try {
     const file = new File([data], name, {type:'application/json'});
     if (navigator.canShare && navigator.canShare({files:[file]})) { await navigator.share({files:[file], title:'Game launcher backup'}); return }
@@ -1333,7 +1343,8 @@ setInterval(tick, 10000);
 netUpd();
 if (framed) showChip('Preview: Play opens games from the Home Screen version');
 else if (!standalone && !seen.homeTip) showChip('Share → Add to Home Screen for the full-screen app', 'homeTip');
-if ('serviceWorker' in navigator && !framed && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+else if (inApp && !seen.appTip && !games.some(g => g.link)) showChip('Moving from the Home Screen version? Customize → Advanced → Restore your backup', 'appTip');
+if ('serviceWorker' in navigator && !framed && !inApp && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 </script>
 </body>
