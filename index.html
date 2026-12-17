@@ -4,30 +4,33 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Game Launcher</title>
-<meta name="claude:search" content="A console-style game launcher for iPhone: a dark carousel of game cover cards over a blurred backdrop of the focused game's art, with a big Play button that opens each installed game directly through its URL scheme. A Customize panel changes colours, wallpaper, card shape and size, carousel style, fonts, sounds and more with live preview, plus backup and restore. Resembles a handheld console home screen or a personal game library.">
+<meta name="claude:search" content="A deeply customizable console-style game launcher for iPhone: switch between carousel, showcase, tile row, grid and list layouts, ten complete themes, animated backgrounds, sixteen fonts, card and button styles and custom CSS, all with live preview. Each game opens directly through its URL scheme. Resembles a handheld or living-room console home screen.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Games">
 <meta name="theme-color" content="#0a0b0d">
 <link rel="apple-touch-icon" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAALQAAAC0CAIAAACyr5FlAABA60lEQVR4Xu19669tV3XfXmvv87ovPwiNTSgQQVygGEpo0yYVrYKUpKpAiiq1X6oqUvulUqtK/VT1W/6Eqmq/VGqUiCalgYAAAQ0FEvNMwBgSYxPiR2zwAz+w77Wv7+vsvVY1x/M3xpprP+45d59rwkzw3Wc95xzjN37jMedaq5nt7k3WbP2ax23cGjwj/LGibXLsybTNZAZHb3bipm09wc02uGy64tG6f32AWG9QN1HbTGZ2dB9OPJqkqV2X4DYBR2rD+603CDlvk+5ucux6ja64zmVlTOsNbWUD7S9t2DMFyrpdWGdU67UjgGPYlnZr0z5venylO0e/hAFo/FL9ukoLLWp/LaCsC6zjazOwn+sa5Vrj2qAdRaGboGHT+4wKJ930OrCyqdY3ANZ1NrnDDO5UlVcRyjqoqZ68fru+01ehQa96XZQWRz24hO8OBx4FK5uiZMwzrqMvbsu960q3Uk4Hwax/37XaUq3V21JA5MFex/WtrTiXdpM49MBaeIK9XZ9UrgMl2K7LFiptJThSOx5KW9r7WmvGTjlONFxHCwNpVmDFgLIuGx+by99Y3tw2BccYQNdilI37WMHE9aPB775xP6jpEJcMdU2sGBvfYJRc3zi9zUavsEQGlZb6kU/eoJsZEPW4YfkFky88nlbviOCmKq3gHeQP90ZEDF7QWBMofJkR5SyXytJWO9WylcHthkdvAJeaJFZ1biUKlgx9HTQsOX2jVhFDAnSfj8nO2FET6axRhKwSNcDuuoa11kkNMUfpSvXwpQH7+ADitUY6ApsrRyzfS205IIbXbJaGshu0QWA55Em/+zhQgtTlEjomCV+WsYQLYfVRI+r1VtGAxhyjwMiID205BJLAarfI25ZfcBUg8OxiybU7Dtvyo+rOYgCypiBgLLUdBQpYf1ReSIEmQC7QhkQPIxk3W2tryHoS6hzxovl0AXPPnnJlWyr1SKZLIAejWQov2ls7Yri1flS95WPjuP2vCMZm0hu5hDMUKIl6AkoGKQrv3SiIGw5RTxc5LdefnR5ijhVyo93+H6Gz5TeqKX7kNpXNNfsHYFUAcx2w26DR1W3Afi/d5DoInCub/UTdm4LQjAO4SPlJ528gbiHbit2sULQ2S2Wrx6/RExfDsoOX9GZDTFQQIVfIVFdrQdxriiiGDXG+VAxEryT/ghZJMxkLAV4GOEOWdjwLFOwy78pt3aFpqx8/G9VuiJfWgWwwlhW3pZZ7lEmJj5Gt6eAhIEaulqxvMynyMAJ/SfyusGAxJXeDA0GgoA3LdjmT9ySGyUQCbWTXRphYYkyyC4tg1aMB5S6CVcCNVeOBRuBOyeYUM6b7CibG1J1QVLnyALGrhFn2D0cNRFDNYRErCSiKNpjtDTRDf8RUZSlEpCsr9ZEZIgx8VAorK6SoikCH2WHm+1c2oOVUdgM01sUEXTGxSAXjUYejwqg2h4Kfx7EC/S3q5F8xNSnbTGZMxKbMAUrYe4WhIHcbTKs4WAKgkcm1tWSAbmVlzINX5IHgYDaLOXLvVHAZFkOeWAaIxB6VuzgEN2mkeGoGBoGGb1YcFMno8bBXQxdEiUXzaDZho98zaHkJRPSUofrXAEQ038QcIlxo2o1BdOQWVRH4spgj9BFuiNtrmNCO63H+LxisX2Q4FOtoFME6zbPTqoTVUpxGBEYZKAIa0n/5bULEMwV2EYsxTxmhijT6YTgEbXjsoI2Xz6PKaRgp7kpGiHvrJZmkFOse9jNutHjUScCRkMimhoZqNayq31WtllWLigcERVihaKOwiXuWxtMaRUmRqqEEvJWL3305RCcg+qFiQodksNEis6XXWzPLHtuajdwb3mGY0mE3AlCG0uOQC04IdQE8wbpnB/MPvFmknCiGBOCBHpcDJQ0jyFTUGy8QGEAt19MQObgvSHNksXrhegSXoSUC4yXtsl2sUvkSrqhBn6bsY3IGmM1F3XBzu1MmENRdCr3timjQUbVqEwAQ+9nUMREqH1XQIAp9fMtxAcOIQYAUyi0NkfHzP5kxwa30ZWcvcauEqno4oYEuQPcKdUxkBmcRPjgRgmzENjLIisFWGk/ZJ/gPPAirVXHvl7GRcFdjM0Xj2QEKAETTn21ETEgX0aOAIoaAoHN180A+YcNyiHAoQMfo8NzTOU30fZgBEaCoYOVPtSKpjejgKUmxW7iCcdF5NOwUsVZZJOgDBb2sZf7gbCXquwKX7CZUW5Xt42zhDe+QQJC0DnsDyAwu/EMPQ1ToMSFeWcOqKoe4E/QBKxNwj4sQIbnFwwy8coAqjlFCLobAB1GtQ0S9heMtQs4GN+rmBwQDaqhZBmxjtwL4qNKDM7eOOjsTiCGyUmAXQnOYYsQA0+7JindG0V+KiQCIIYtYCliTRH2jNWcLbSIpjSddcI4V6ivrKjEKWkcvsCBUMUERRAwNBhoQKHM635RtJTmawHDQ50Qejt1lLMrrORj84vAG8hqhB+Qb0F1Gje3KbGFjFkaQ1iBEYBdSiOMDgAIHj/LHEkvBXSDx7CtFebBcVOSmfKAaVqGad3C1o/mEjDaTB60EYPAniKSBQC9FJLnfgzmA2IkYz+rVZ6hXoBm4O5gHel7n8tATvwZWgd3uAQTYQT5NRFqhConRcBfARU4Id8lV0cxU40DB+AF07ubNZi+NjdiCE9WieGKnlmbSeL1U8xPwCmygolT6h8iDCUh6yySMcQCTFHdm4OOr+QuOO8goCqT8hWtIaW+AnMkjnoiVYx+fo2FgzzykIam4uZulOTCMQvjHwLNYyhPPVSK0TsgP+KeGC2h5N+IA+ucBqa1xQaAAhZBO1Y8UlUOlXKko+mursXKKixcr9w1oMGQAROKY2RflbSNDhtHjE28jyZGCmc7y/4DlOBr0yikEkdOse2jiI4oXS8K97E70f44Jh4HAZJUvWwGOevNsU+VgFtxwrMnRQDFkjg3M0PB+VtDQ0wVZGtLaYFK4CpGpEQygQTnGUmI1ErEV6EPYVRGFb0rZikJUKdM0AaEIU56pCdegGjf4DegKASuiwUTzMdQowSadGcHhNEWny996jArC5AtICtQDElmOkwFR89B9syLAUz7RnPug4l+8jpFvWEhAPJAq1sIaFnGvcMLKilZLXT8xKDFqGQ7VTSMBCHyAtDK3ktPbcsEUNSmHAnmAmwgSNnzZVmc01a7uEn4Uv8F7wZt4FGInQg7D4DGoqYlUiqoIbUXcWi2avN0i5AhmK0YV5DdIrxaMCKooMbE/WLM6meuhndCQ8ZBc0IAJ56mdkhINsxKpOIsMTQDY1ZscZteZQX0x2kkwj1D709WkwYkkkKkVx0o5dRdizxxmoqaND4w8nCEigCaTSYusAQSTQi43NIXSauYw+yJNa6RIWtGU1WaoE1AsWlTFc7xhoUmI70IyzA25hCkL8lu5uWa2pqEKRMxeqygxqwL08091KzlI4Os4f9Bffl+VshxgTIBRCTCHKEl0z4JVnhDEyDFMB7rRfjDSTeshVg2nRJAaseCtXQaJUYZNxgPyZnfBMYVSgNu8FTj0yn0XLiqZBgWnEmhmgHjuo79A6sxEzD7COL48ANk+1T90nk+BMFjRXrORRsChnCT90O4kbhiWwtyBsRjtHnJ30KbZPQkOjJv9iHKGok43lg12gGMieBOjFotR0i08PBHw4D/LGsoMHK1bCWeb0VdIgMEwaunyxBaCIZuwLRAxn4KRpJkaF9YYUZRvVKuonkgbcWkGEBe3RnOHP2GcgXV9gTF3WndaQCUzAS4mHYdzletCuNYDQXIrqnjFLSsrYMLA4ZxhKmdmwD8jhThzpGtiN6qwqNlLbk6GLnoL90QIjBvVBGldzB4AkYqJXDyVtNYa9MhKropKpBqlEOES4TCVBDCd8pyO38IR2aDGyEqMNBZiDtC3pykY6DBi6HpMrKJByF5si2YoEmyarQoOSDJDTND1OYCI4CB2AeYI4YvfoxKfgjEoxAGmETXQjD0jWhghwpMSghTkGtUzu/eyBcXt3od8TUBm00w6S0sg2uDjOhuEFUtUPpriuuOoVtahzsHXdIXgAFNQpssEKU9XkrOeA5WGIoivEdScxalF12qggxDzMwoxbaYwQlwM8IeCYBCW2jEWeOOIhZgcvEB9mUShiQWi7mCpjm0u9M5NOCMyhFqprAp1p6B3ajW0xVpnWyqosgN4ulyajs/xKcFC+jRSpR0uSlVMADJ9WKECWiSob/YBbpZRG58K1qxKi8YWyMMMUmMIizxUV6QY4gC9ulJCyTjUfThnxGjDYtgSm9bYhWlNTkd6yKMjNbuAghEDeAQlaQWPzHdg7kAD1TRE9EiZiUCLZl+lLKoGJ2mLo0xlwlO1djk4QOkhug2LHgzadl9n+TjiAP+K+5WWFhhbSuLBpXGDdRODXd1qSRbqXslDFNZzdMZqLYoHhnClyhXEjxhzhBB1qYvR2/ndAZzaYQiex5sMzvwB6FXAbfGAhY04SWaMwkwuhRCJM/wKVknznnDZVAMEjkzFxUgs4tEGFE9lyBY7ehwgZUtntWE5XJQDvRi8MC6cD25FPCk4rAgI1bownfCXRx4QhBomiPYEMRoLN7wFOQMCDiWVClaUd8x5gSAACgAZFYdD1q0Uf6rI3WJlQl7vZaxOwYcXPS0IZXdhdEC4wGVh5YASWMAUP2+RS/NYKLtp1VjlphyTwgAZSLH04kTpnAHmn+Iqs6CZ1I8kYoHDoORL1zZRhJSEriRxtGGOh+IM4dGlZy4cqmNMipxB++SYSaGcOnMwO4CLUVDiOjEFSXIjA5R4A+OxJwoM/WLVEqNRYxBo7UHEwZMsHGVyMIfeoGOsmCcgr5oW7EiowbdgnbOs+TRjLbm1i0FyYFIL3MFHnNwKS9HGYlajU/ZlC6pfFngEwtBuIkwFAdJtqGc7IDCbDcozNJibkJQEshjaQmJxH5QgBQGNx6RKRO7GIlF4rApIqDQJIMwI+EQOMnziDaZH1HBxryQvQu30Twk/TRuc7tvfYmugkGCYxo10LzpLbmo6Z1MWCGFXXSwx6k6GI+IZTNlrLibUHoRgiTSdrcmNAZrvoLQhZ+LiHdrE6b0Rg3gQcSXRg8jsmm10LpErmI7VNykYDLOOUSUQQ0Dgh9zUygl5+oeZPkeXHmc0obYxYY/AmFfgME/IJJyCjUnF6ZoOEodS61IRHpRESz8weKLhY3IrCAZmcPzo+MFZ5EAsTdlLmBKPIhSGCMxvpzUuQwb7J0WGHok1UAaT1y0oyMBFGw4duhSfgIGIsAjvhSjIglxJW5RsDAfIEiG4GjQ9EpgjRBiiBqt+8pjlEZRewMqFUeAYNTVCTPD0Vp0gDLVp5pcu3kH3BQHKDeLReK0yrktNtCGWaPW6FIt4tMHNs5WclbhYzB4tcRUStIBa2cJv1ghDOH9wl1TH4iksWUVwOA4s8nBGESvINTRDJLgkH6t7nrARG+ImGBNgQi0+qJy4wbHCf0GR1FNWDkuBJ3yxYe9kAw3KIMUT9ZOOR0d4C96di+sMUI1vzJFa+QqCnhSEDmdGytk8KwuxjTTBHBoQzqQoN1hQZVsEBGDTFoTKRANo2vnDlNqCEylzE3CnyCgS0IovG2ICppttGM4l9cYXs4KNNjFQ2ie8LMJVZYT5FIlAxaHEJAVMmQDhqU0JP3H5oacq0iOKVKxayvvNkQRMaEDKqiXXJlaBQbEDGsepjpmZA2wJjsdjzK1YSMV7NS6xCIlux7AwLrHlWxpVYMyh/AEhSI0tXKkts5gySi5+xOCUR2YezaPlaJyDhiSC1qbjZ1LVZ9ZEARo+YsrK97dgs7gGTnT1lh6WYq00Jgb4J/FH05m7lEWE0mFPbjlW1ejEYmR3KwYHiWijHWgbvryFpG+Rs0FHcCb9sPRVJebRqJ2vVS7WpbheS18TDRQPRfvydtWu8w2LRgjGmYMxav1I4YhGpq74AIHxhlpjk0glBDYdmFsxEXnMwR0uVYowK2XNslGMTnMEILKmiKTjGVqlNLFK4IkBZN1BuE5Bu6Jw73tpGJACpp01kVMh6vSOAQjcuTgiLfiIagaHIuhxWMjEG8BCWSdDx1ydhixKWuZlMKdVaYsnWoKI2Fhwlr+4G6ZlGagGuhsCRXIdT0m0iI7rPDgf8njTimW5i4IFc+EcapCz86gq1FSIQKAGA3pNs8QqHUxxSxHM55G8Oxw8hSjVPAUgw0J+dDHyqIWkrMFlKH+oFodOhDMX5wZa5RXC1biX2UbLKoFIlC3CqDy8XruZy7CHlMDCxf+aAtivCGRwfZSEnJJNFOvXQJFhx/GEtwSR4GuMMVTZqi7md1awxYO+bFGqL4HbROmmSbeEhibegGxtlyekts5EEyE9xjRhFRdPwklhghiLFnk9HziOHJBaTmtowOPLbH6CDvfewRF40RCTCNqHC6aJVpqTTJZpLDiqfizWsya3K5pWEPG/PBnrAQcntGDXnI8EHAhEZGDYB8QRuhh2AJi2aBPOY6qjjWJMKTszccWYQz2PSkogyGVKlQPOnoQKqQaLDmxd2im1L66C+80H8QTu8mqJDS6oXlrpGxQJJInBLTadbNRpDR/jikbrVgJCsUhMsKI4YGPFaTZVz7jvsj0xzvATaAhaPJAgltlFn5dSZcuRagOaP6S01ugE8w6BSAp1VFLxhXHOwJr7xJhDycOK+9IhH4VGsxqNUpgpWSdj1dmihbkVk0pwQxxj+ll8bog8MA7FKjtiyxURlTWuOkcesojyh4NY1/tIN3zZn22RsBTARiPqUr6s+hGyVXALl3gLI7DyhincS5Ca6JorAcIQE0pDq6wEi87GKnPmljyY4FgdrNsYIvCTpLLkVuw3R2quWjc6ygrF1+iMhScjgJVBQcxCChmrXlPzOFVwIowQggQHsrxR/hoSBIcCLe+0qMBlBGs+QiuTqz3HHB6tmIVplMvGhDEkoiR4H144okOTqVqVkFmeeTm8LQSaonXj05KtQOINkgvuI8zEpgoHl8N5IOaPPJShblOsEN06x046pJTHSje1AobDRD42T5Hr6OEMsDupLK2kjErjsD0YB7VgmjoR0/C6c1giSuFh0GjqRIg42VMYHs3do7+XK4o/YxOQGh3bx4A8MAqK+MgQ4RvicytS3eExg14CKMU5yDE95Ad8ItMAY4PrXYgKRoPVwZppM5m2fIC4mwIjjTotTzF/JgVTcC5GMx7PKFVoJx3xQR/rI0QQYXAWULC5WprKiuFNPl+q4QhPuHRKzbKdAlKejcN4omS2/aTpyn+ZYPSyEJPadqthaMgs4YX2B7MVP1hoS/AGFCoYokcTEDUqL/rXvCJvDf4FTUhnCDwZgnKtWZfcRqBTMFESw0uH3aIrQmbPknMZdCu6V8JYPR7BofGHDE/AASAIlJHcTa2JyEByMDXiaGAt+Fya6rtMz8JvPoAjSgaE/JdQ1pfSlm8si57aZm+nnbbNouulMOqA0JxcCccWi9nEfYy2kTYqjkZHHywmvxOslhEIW+j5kKFYmq1GZWv/lDaMhn0hS1uSlslLlxdn96fveP3pt//M6TN7bTEU95pCLTm5Qex63iNKxmGNBp4DthhsCK0SkuimtCuARm3HIjicg3WCcZoR4+O6Uj8plvPMhcO/eu7Kw89euXhlcWZvVmZhLCvRe5tj4UBUJ7FgDSlZtNdgFBZYpzHvA4U+aeGdYEwYiiuRG4AKHW6emRNlaeCpsZb4CE06ih+ZL/pF13/g3a/59fe85k2v3d+b8YRJbkOrHWsVFd4EbTnspI2zV9dNri26x5+/8qE/ee6z95/f22lnbbOAvB0e6PZyBQNErVnnaU2lphXzRJFRckZzy5v/Fnd0wCwWfHAzXMqtzPWYxUs+wrkGLWSBEng5vZ1MFl13eq/9D7/yul99x21XDrurh13xqdtpa6lrjbadDtMSlr3dgonPPfDif/v8069c6Qo+KJcRT2SurVS5ZTaYNgqTS4hnFSrVs62BheaZrY1P5lZUbph9s9INIkm0BBEPM5RUrFd0ti/qkSVMBS6/+etv+Ls/e/b5lw+nVOio0sZN3Y4LZKtaP5lcurro+8k/ufv215zZ+U+//5hWXb0kKYGFVeI1TZSY1B9wtpjDez+ofLgWWZ38CgZrHlgE58I3Uc8Bk+Dm/VjFGiuYU5PNk77ppu3klSuLf/e+O/7OG04/+9K1nSn5V3vM9Cdt2DhObybPvnTt3W84/a/f+9P//Qs/PLM/nZcolwI3fmEQmyk9TiPy1oIRWDCUvCpeJjkP0Z+lssOKnQcowgKwxSoMRjkaTWa48Ajaprl62N11x8H733XbhUuLaTNxd7Idln6VNhLOtJlcuLR4/7tu+38PXnjkuat7s7YjrmC9SPyLISKZMYe3uOqdmlQaQOqBSyARhQepVXoYaowRSeAVr7hYiu9RkUQ8bTO5Ou/f99Zz+zvthUvzqU+6/KSt1ShWm73vree++/QzBztTAkeY80WHok+8xQKPpDsZFmNzO/5F6jHPYum00QbXtZxFgFV4ctAWFeuymNKdxaQ/tdu+7c6Dq4fFbxba2Jbn/nFoZLBXD7u33XlwandKj1zrpKV7e8YLeRiLBXX6nilDG+kM1jCPBR9lbgVdAzgfQIDXqSEZjvO9WheVtSb68jzuVql03XIwfe2ZncN5J+9k/Yk32aT1k8nhvHvtmZ1zB9MLlxbtVIp/NMWv7/Gwd+I4DDgUjLCAcoU4mkorJ+qD1A6tpLQAEWASyGI4Q5GZJytOmeuRGl7fl/IG14N/whqbNi6oL4pl+SsOpG7BGQKnI5o1chojf6njh9JIzEMATYiX4We88uSOAYJvrnpV0IQ4SBNpj5bteF5bX8ZWALJNdOBs6Tbve6yNPYm+FQabDUkcPD8pBS81HIYMQicYbQzi1tIG4HAeGnBGaFHBBc6GCO4dvvibNvWFN7ryn/Am3200WebQ9F18R9erpxXm6CbFrvwxOZhZ43WJhAj6RfrQRxqoeM/0LlyCrM58w6VLnAQIDzWZayq1/aaZhtV02WtBqYOvbfVTdnx8d3jUr8xglwkUoo6t66Rpum7RHV6b7h1QB7ffg6M2si5yypMpJSayYFKery4Sb6Yk+rIYUSJO4Qx7igKHrSRPl20nc3/Q1j1OWAnW0xT+2elsBxb4rWxB3fIGAqqJFyRyzlV+LLqSzZwEOJru8Nobf/k3Xn7iuz/6i6807XS6e1DkbG+JfjU0mbbtJ123T1Qg09u08lIKHhx18FpVXdm5svWL+aKdzeZ998pifjV+N8YfTegn/axpbp/t8gqVdY0LiUB+M3XbNWzRQslgu67Q41ZdfzPpFocHt73uzp9///N3/eITX/vwxR8+Ot071U5nXbdYKbybpMlcf+FeymQ1KdTnYOS1ZDQDK1UxyWJWNVb0TtPeOtt9aTG/3C0s8XXmaCbNLdMdClLWBcZY4/O5j9JTW/SyAe6Op/FE1OLwWnd4+bY3v+eWN7zj6fs+89Q3P3X1lfM7B2d5IcZWwXpdTebYRDe6UIzTEAaEPzsb1pSt2VhlZ6ezw76fq0AEHP1kstu0s/xw3EZNIeWgMP4QhHTsNbebrJTVvPyupKaZX7nYtrO/+Uv//Paf+4Unv/GJZx/4Ut93s91TXXF/2+3Who1T2UIaviAEFvocExe3k8l+2768YPJAcNCyis1IY5nzoTdYGH8Qc3QFHfmtvje88VscqfGz3IeXLuzfesdd//Tfv/Zt733sSx+68IMHp7sH7WyXQHSTsghLsgiQQ1N7O25c9qtEokK1B1rWa33xLz5Nji9vuZ7mYHLGU5/CYYcqxkOq7ZooPQcQYNy0035+7fDwyq1vvPvu1/3ccw9+5fGvfuTyi8/M9k83TVtY5OZrzBxOHPoMtUQW7FWiP1nPuzTTWa2cQSev/Jb9xk3DIWyasZxEQFre/1qSp8iJZXZ7Or/6StO0d777V25/888//rWPPf3tzy0OL8/2T51ITrW8cUBamENWq9KSO6ZDM0Z3LusBY0mji45/V3azllJoDUP5IpzB0rMd2w9IZe1vramXeWm2f/quX/03d77zfY/e83vPP3Rv085mewcll1k7abvRTZcim6NWWABAjrvJlD37qOOI2Q0kaqsWeDBATggcy7RcvMxifjg/PP3a17/zX/znZx748qNf+vDLzzy2s3+mnU5vkqKqgoMHwg9fmtLQn2wYZVSaFzjFrRwHLoarl/WpDKGPk8tWVhIALVdcHF6bTPo77v7Ht//su35w72e+/41PX71o6e4JByKYrQwUOnAiuOEIaDmmmANrIzEy1UaALyWcE6BqLQ2vMAF+CPfw0kvtzu5b3vcvf/rt//CRL/7+0/d/qWnbGRVVjyLoIzZjDiku+uMqViSHSgcI/ShmfyRw1PPeYULMLoZS2VIh3XK2QgHp+jM6TTud9N21i+dP3X7HO//Zf/yZd/3yQ3/8f154/IEZpbv9CRVVhTmcA6UUqtMnxxMUpHYkcAybFDfUjxiCpWZ6kwWk461p2mnxMn3/U295921v/Ns/+OZnH/7iH1x56Uc7+6eatt1+ICL2BXUBe8ln8Rv8HtajJymxHTM4ZN1yjVLUa26dOeAJ1Y0avRSmObz8StO2b/oHH7jj7b/0yJf+4PF7/3Bx5XDn4HQJoPouP1t3w5qksl4n0CBUXwqTqxzHAZRjB4c0gIdFg7zSZ+sxR1nGcf3zRU1LRdXLL+8cnHnHB/7tnXe/93uf+91nH7pvOtub7u33iy1N3fHiDHgel4giF0SPuR0rOEYIw5xMWSl4AsxB85hHS9U53b32yoXbXn/X3/+N33zi23/08Bc/dv7pR3dPnS27bnwg0k8mCy5/pWgzBZzHGnwcKzjE7ekbqVLTVGVlXnnsTVeVHK1xUfXa5cmkeePf+7U73voLD3/54w9/+ROHr1zYPThtc+ZHu8do05jjBl2+3nxW9jgbztlDK/NuJ5CtlLWJxwVJLqpee+XCdGfv7b/2r17/rn/0yFc/+f1v3aNzpTdKe/wME2Qr6L/zR7SOqx07c2CjJSn2uhKukR6bmtZvG+Sx67am7RaHbTc7d8cbb3ndmyff+mIJpipJ/LE1yFZsMceNYilrNxQcufFijm3XOSaThb8o48j1AAqqZ3sHbTt98sGv3//p3zn/1CM7++xWbmDywh3f3hsJqG0VHCUyPIFshZYYHQff992ine7s7p998cmHv/v5Dz9+3x830+nOwdniLNmh3Ei3UrKV7aJjq+A4oZVgtJh4QGMbNV4pvXv63NWXzz/wuQ99756Pz69e2jk4M5lMFlvJZpU5jjiOzdpWwXGCs7LX38CPPHbvF+7/v7/34lN/tXf67Gz/TMeEceN9vz1yojP2W2pbBccJza2UbOX6VhEXPzLb3d0/eObh+//8M7/79Pfua9t278wt/WLRlboDta1Ys2UrW8LFCcQcJ5atbDzh3ndd07Z7p8+9cv75+z7+Px/66qfn167tnjpd3hgwn29TQ4JAnrvcChBPIlvhFy2eRLayej0HNM62d0+dWVy7+sAXPnr/Zz906XyZb9vZP72YE1tsxY+kJm8E3CpxbNWt0GNmJ5OtrMv93WKxs3/Qtu2TD977rU998IcP3b+zf0D5yMIDzy2riH2Xzq1sEx5bjTlOzq2sFmnfLZp2enDutheeePRbn/rgo9/4o6ad7p0+Vx7kXMxveL1pVfsxdysnO2W/pHGaunfq7LWrl775yd/5zuc+cvnl83unzk0mvbHFanDd4HYzFMH8hR+bPt+0TjtB5qi+tpDCCyp3TqcP/ennv/2Z//38Dx7e3T+1e+ocw+Ikoot6u8HMUde7u5VSFu4WNmVGS26PmU1PMJUdirxbLGY7u7O9/ee//9DXP/Zbj//ZnzTT4ke6rrN8ZA13tKV241JZXmVjL2PBWjLGHGzY/JaPssDo2MFxkxTBOE09OHvLxRef+9pH/sd3v/jpw2tX9k6d6ft+PpfHRG+2dsOm7PvFfE4v3BB4oBn5owkLejKOCwLycpjjbidZPpepj75fLPZPnz28evk7f/zJez/xwQvPPrV36kxJUxcLme887lEfS7tx5fOmaWazHR51O5lc67peA3AHx9W+m/c9r1S9QQKil3Ns+5Vg5bXg5C27xWI629k9derxP//Gn370t5783p/t7p/aO3OuX3SdzY/coJEfualbOfKFas1qa91kcglSM4g5JpOLi8Wt0+ngudJjayflVvgVDPvnbn3usb+854P/9cGv/GF5Qc7ZW0uQxXWtm765W7lh8G0nk4tdd0j8wQ1f3jK50nfnF5Oz0yl/Lmm9btSD1tqizbLQd/uLfXiReDeff/2jv/31T/yviy8+v3/mbDNpFofzkb7fjE3AIW/Gt8dX8du98mZSzbGkproyp6D3izWLSf9St7jUdYaMvJ6jmRTncrjodsuTPfyKqfAEEt6JAlfGAHIN/eaYpeFJS97S0beNW57IXA92x9UWs929z//2f7nw3FOznb39M+dufidSbR0/Vt/Om/LyvVY+IlZyyvL1CSJANmpu8pk50kXlcxml6XPMfTe/2nUdfuAvMYdesijvCq0qIRAJOASr/n0kemsg656en9evAgpQWip66fsO6bCm6/ud8prJ7UKDn7K/+OLzuwclH3m1+JFh44m3pjmkr+cVQNDL1fjDuuX/+QepvKFvxtHn1MV8OQmF50QktKQD6EOm+MLrOjgMIv6sNb+bTNDoP/Cd12mvdsFfMMMo42i0vAt0JdkdY+P+tzPLR16VjYyVFhgrDRSh+mvo7QPwMLqjSnnZ3EplwaU+reu7eA3xEHXcfBm6vOROFtRtmTxGntJ8dTV6wa57CM7NwZUkda35Bqtlq2qXT7xlHcLTu0JRwlahwS6NS5rJZN5Prsz7vbbZ7jrIH582nRQBziWiq73GJys6/J2eh1rHPpeAY9y65aZlOXSWfQ4oxLW1zeTSvH/hcn/bbn+4oDmLo3LeX6dGz3PszCYvXu4vzbs9KjeoFvBpPlYZSVa0J+asT4kM1CWH1pUxBo6IDHshuxGF3lS9B7+IXR5U0URYL0KPdHb95ImLi7ecaxdcatuyZ3mVN3qrWfPIhfLJN440RaH2og54Y8cIhfADL1XB151LFRxL9Dayi1a++mtS1Z1wNkxv5pjstpMHfrR45+3TUzvN4gY+4fFj2Pp+MmsnL17t/vL8fKfF9+E7U0AbvFHVlQbUUiWRSCEJHLUgw6+C76HSHBk/z263rvm3aTN5+Vr/xacO3/+m3Wt930qR5if+ZbzZs21Up7rniWsXr/X7sxK06Vee5WNu9m/2JuhfvB4mQk/KVheTX4wfoFXzP8nLcPLMBBGzFXNA7vP4iPJ/+9PJ916Y33nQvOdvzC7PS+ZCX6BdIp6/1q2wcTeZts1OO/ns96/+xQuLgx36dLcGFfLZEvu+K1gaCZyOMzUF37GEQgxQ5W2Cy5VTgRfavCSJ/vJjON6+3URxK4ckO21zz5PXzl9Z/OKdu3vTZt6VSbHtl8Vu/tY0hWt3ps3lefeF7x9+54X5qZ1piTyo8gg64Ck5sXu1Wv3gmwLHo79g+8t5uye3knhhUEbVBjGyvP5Ni+v0plFZGyTkwSxVKYDMmsl9zx0+8fL87p+avf7M7MxOM2upbLpO/jJI5m/2hoNae4xNMzlc9Bfm/WMX5g++MH/+an8wa6kARmmeV69Ze1z8MLUhgfg3vwAf8K4SfSjLiR5ac9td7xjKV0fE95QCll1S81CvhNMnb5nF+EvZZQaFJ1/ktToyIcszK6XWfli+aN8dzCa377UzLvXy7ZxG9O7ULLbFl33DRIK36vq1DLx1gIgtZ2+VlgMt0Zw3MQDw7XpV6Y1+6bEsvrl02L902F9eTGbTdqdMRpR6uYCjpd/0pRUSvfyQ8jl/DUkjDDZZr6tKSskCd/lV3cfKVBaG4lpStpEvP+lXo5jd5Eb8h2ReqXH4PWuLW3n6lfKF5fJ2Y+mvJ1sy7cdcyQ7U3CgTFZBcBsoo/wGMVr7uZ405QqFT4F8TNO+CJFMzSbgsTmzyJ6VZ2W0zmbbtwaxIs+Pvk7v8PZV1xhXx+ddWqh5EEOxE4ZHjEO/1VHZpzizX58qGBUMEGEUSSSXUb02E+E45osmd8tItlBZNIyYVGnk4PvRbpWwXeoLxXMKG7GcrUibapBkr+yWsSe/FhzJjQi3K7EszvEgqdkHrMv8o+ZxUk5PioFAt0YYhgStNzkQyeQosZvtso+Ej28qSVNaZBkcKIgFSQYlVGQpjj0zRhozBF+g41CLHKaykMbemQA42liiD0PCFxwuMUNIVaxk06W3GhEXlfFkDnb8KxFWEe/U3xZFqZ3oBmhyV3sM7q0M3nRGwnsHZCXxGVkAs8gCRDwOfeB2ACIMj6VPMPIoubUToyGyQG5eylgbWkZ31A8gMchWsbNXv0UKXbE7YfIqFID5LLPvgEGkcIY1H2asaSMEpOAlMP68mb/fT2wlHaXrPfWBV4AcTbX7bCRMcXgaw/i3sLNeSc81dxPcZp8JG4M5k4sgxs0z+Nu5AHLFRgKA6kxFxidwVIl6FQuxAXG775BjSF9a17uGuWL5IyjLx/4aVJbQraREdDX8UD42C2wbM4TbE39czTuIdfnH4TLtImj+ap3MK4o6lEKEkL/BifuIvc2GEVWnOxRJ9+vfKYX7FoBQIAwwSbEhTAj6pfPPPwYagUVkM6is2eyIMbnYQjmTwaPfp9QdDZ6MyYy3x92ToMBsc04BpULIk5I9IFPFEvTAOfz08hFYDkG8bIM5e2CFoUJ4wzhjiMnioNZ+kYmmpFi2ZlXqSVcB4XiMYZ3IxaaLOkF4uXYpgFZNyO8GGClYvw4N2KPJ24KqhPuBryaJ9Ld6ATxFMGKriIjThLSGSSBIVFlGgBDvZpGURmSQMJnGL8biMVaNmWSdHBzOw4TyijTSYlJIp75rfphuQaYnPkw5F/vIcMhFohUIgggqrz2soQnQaAikuj95C3BN7QvlctnkcoUu9GHkfiBW9vipM4APVb7RLnGluxUliSB5WMhzJZq/jQT42gQSunCmow7RmMQeP1/6UfNWPZ29i8tfiko3WvQOYmpVGLbDVWpNhzrGoClOb5n8TtL0b3MazFYttwlhBQiYtuWFcacxOLhfGmeTK9szWnOGjZymbqFIDiGFMOGHo+LK9aZSRcDC46RrsoSOGTACav3o8XEqCDP0odyoAuccZGLijPsBAa6LiRxxHJEgsiQIZOKI5LZIqo9CP/2PEa9qSLVw+D8GnHuvosC2eTpsaxSSEn4i/FJ1Q6tATI/exqfDsgHkWGpP1l2g1hPboXyocbHKrlMjqWBhDiIw/ad1NAS1dmqkDLdw8SzZ7Gblxht8pRF5yo4AAnV2haRbNgugsnWbhEqSQAVJYoDOFCHFGQEG51mz4sqzh4kNbxQxw89/m0HrSYkibygZyIjxcSWfQP5thelLDYGCEa5IomBD5EYKcdFNcj2XTrFpvK1kjca4O2PoWbA+s1G8BtkRRAQbt5ljpl2hM2dOnSTSLGVoqTcniA4pcSrfJWLNfHIf81pWovsujIG2UrQRvB32IbsXqYJE84p+csKmXEUIo4xNSk+jV8hSpWznYgUtEesaulqo4LMTd0DFGNXaibhqGq3obuMdYwzhDD7dt/iZBle2wwMQWydkv5i8ScPAnpQVmJB7HVq3GK/V3NvRCPfxEQqzHs0AlVzTjE25nOgnK1TTAt6Jbkbq8ayI6KLQR2UUkp3kszR9Qh2S+Q2tfku5GJjb7EWMTHQtbMMOQlMhEh1Bgy03bNYar0IntwraSNhBBA/CK+5YoRLJ2s0qQo/52cqUhuYFJAJbJTt0K4teuwZLmiJ7tQ7DJExvsrQDVaqzOothFvZZhR3BbOjpLMSMfE2SnvogjTD7ZXtWg+tcekgciYIsXE58o3GE8ZePW6qXUSikI1aBTPkYEKje2cNqoAYUBgT4FDXLNUsKgeZ03fTfelI0wEvVZpqb8wJ0TVTNz6J+mcb2Oc4oEKOLgRcRcaCx/qEMBHZmjY4FapBq8pS+zEDyhU+T1HENukCwA6moa70LUJKrGhSU8Zp5g0shUpm65Gmq1wmyPVhvFYALUG+NQDVEh7jDHwkdiXJMYOsb3kBWkppfQjCTyvMb+Up7X90A6MRg6GA1MjVbGZBPUr48oC2AcJRDXOXe1aIns2FlJsZqPVYpu1H8DHulmQCdlLGq/+FRjIBVdCZadq8y9KoXxfQZocHpw10Fo5iN1SbpCzTJ7lhvECXJ7iyJIkJ6kODLkHA9fkeSQTuyBYHZDZt0o/hXORcdsp5inRk4ScbLDsKkTuyeYjie0lsE6Z3g3nVVjc6xycRRqFfB+Uiu+4A9dPwZKNNcl/iTEO7StfK7cYDHgfJx5Hio47BVZsDodQ5WzojOM6lFTUqPJVh2wo3vjtBxvtcvyGSJ4EHsVFkj8SUUCduhZSgYsqrbShU2pSA9gegWbk1wMbTAldZlJBCqTsOyAxdMbdJsy18/WoD+sHKKZkWUNJuOgfeFeBkfmDdnijoPvZj7FtW5ZDA+4MLCmU+7/rJzqRzFXswQcnhDt6++o6UC7gJUqHxDfAAyiW0BNo2vRE0ywSjoIfKrQ8YhTFughJyaVqgQbqqdwcvOc6CiWcCJUYjCsT7OK2NIlgBDvYRNzGnPQAGDpCeg9W49EBmVWNtqDadkbHyv5iG42rLAfwTDFkMQCZra13+5uhu4+qDK2AclbRxUZCQlqPqp6ZAv9vcSx+EBTBGOTAqySYPoecqm7GVreGEOY+wPBm4lYOYvAIGqWbJbxJWDQyEOxb2hwDCl9qPjTggqf7vEKqVuK6wxPk36KjuVo8SNMEu5cQpFUmcsjOD0ZAgvlKhWMzlpbmMKmZWat9WTQIfzOtQ2z3NyGlLlG05NEy8zButFHoLCIh1N+MnyOFDsymJpi05TnxjSWFM4Q5sE3/UndFBMQMW5PWsCFcqhkPXD6llQ2ykhIRZUaCFb7grBQZjNqoRUJ9ji10pxcR+ZwJSDVThFLWzfQv4SGCICV1fkYKy3J8RWCWMIZ1QYiUsGG7o6cBKfxT9OZM58ZhHJ4ER4fp85FH/OgK+h8is/Fc6HRshW9i5Q8uFAWYgQtyTqns7ZFKtJVylZ8BMmS0KGCKLiiL07MdY9hqYZDTiqSu3EcIEV7T4y1gMMRlvAGC0iTAO++qVz6ZOvvgSEMOh6YQb1klEpGuCXQgBCfatf+dAmJ7KMDInMJFqCHeTDJB4TeaQjHcxMibXt/Eom1LE5nGHFf6L9iquLUubNmgRYmiJtIeBeM5CJYFdmiJDV99AEepQFiMJLnZeWWKEkZzwmOOw2hrlVAVOUY8ckTGurG+LKqOXezOma3TqHOyBcykhiAVC3FlRqRAXQw/Al2B+qHK4hKxU5VgSxe81Pypx2MFQt+LkFNOKCKa9hudMZbuvTDyCNwmcxosOBmqvhhzgKMIpRUjjU0RO9jcnb+EA5sJq3U1gPHaIrp7ElGUPIwJQa6poavViSQTsCchJfhrMpkzYyI+u25nc0nwLgTbXIzcgp/DoIMU7DTh/5iYnCC0YDD1a+YlSMB0rpFtKTILHkYPUXIcYi/s0mLapK7OoVQWK6eRSzSx4eVdZIv90GYA8zFf0Iy7APlX04YKqdUJ9UCoEzF+kolu5RWUnl1p0VFBkBxDD4+xYdp2UppfIyEbEonNg4QQkxB1mqgKsIK/q26YtXpX4ADemhF4aUewc5S/qOjZPLMTapgiC/MFwypqbwtjglR/BXL2GCkQuEtnnLZKl2NC9xnWtghXY51DsAIjtfZQkGtmNSxaKSFFVV0LpqpuEXbFcobwjDch0ersQCNRVV79FJWaDpYwzyFwMRacD/a5eWBqQtEh4pMQ8yNlGB/8ErrgAMNOERkdkDCjqJBD3OQs1VKUKJBg9qORaMKI6KKUOjmLUL4QKQyIrQhuVeKOaDnABTrP0iS8Yizv1TtUD2B2sDRaHxg1xH1gw64wfpZMhmNJfnAMjunhuEr/akz8jI6HykXKuWi8q8GJyqX5U07Z8xgJgKelRnCV4QrYchzfCQr64ZZHrOCsYVJX7hE+idRCJMEj5v7or9FFpqt8HkQgsjhXupA/yqw5zguAgWess8qQmGAeJnj9DKCES8fy5GQ1kpqIzrXHFhiCIgojeYYAKZQqQtq/KHQKaPBN6oqecn9DAC+6iI3GwhUdrwhRzi2wGSCjlH9pnt6iaN3DCMPxYRmrZFXpKmr4psKG7nviL4GZsO8k5yeWG4C5OEVMOEYoETdWVaCRaHJlVwe/tOORLditBITN6gV8qUELrbQhIUWMw2LzNx5QiwjuIDIQV7jDw+G2JyWHcZ5s1CJMopIyRPLAXdhGyT7brgYtbsnBhxoEOjeR/JVxpMGIgIOzQgFbHaWBGhGLWHehDwxs4fnsVamRA8yjDwwHDGh6KjyGlJFQoU2OPhxVGsO4+VcBQFIySoi6lwSQnURJDcshA1nt/kIEYAnHnJXoxpZEhLgLcjFiQol42VBx8BykEJRVaJpIwB2DAa+YfARIUJg8msY94hDUZLiP12CvkSUSBBSWceK+AsoifKEPvCm4AegIw1jDgREMipUqb1tQQfB6Yaebrc1ZwoqFyb3O6UwCB7bNNOHqEG6BfrUnwpMc2fenDb1mhg6DdfBA/xDS+Lx6FOFBY4GolESHYQgAUCOAycJgJTxSoKFGIhm/WgoyiImdVlNaLMP9kgARv6gBuePYRFsBUQgYzPsORuI7llw5hDsSI0HlCHUIdaNVxFnHcfDMHzCRlGh1nfoBA6P7FymvnSpuCFwjv8Bnkfo3b0Lq1zgE/aC+gExRBVwOhwG9OPFhCpKRDDSL5kwA9uUtZZhizQnD+VrF5DbMjxI7YOX/imGowwCeszN2Jt1Zch6h0Ab6DUsnuaNstrKw33wMWwgvJAWl06JkylXsBIZ1wsQT8qwlTlbayEQMiaAFpwhR3hAGE6zxhDOBMIc6GKCx1FYKaQ8dx16EK1pMOrBd8geW0GlUZbox9ITUwtPURBGpC4vFiKioDtgQKro0IHn+ECHzrboZAp2Y8/FoIbMmzEXRIgorzQluvQ6TmrMMTaH4g1wLOYv8weJbyRk163AAmw7mbwwBg0oGfAHAMJRY2BKHCN/xtA1QCqDycMkjUs06hR1GkQ4uNR6kMNCkaN8LfVQup5GLSoXX5detqSJNws5o/RCHGp/Kdg84hbIAN+hNxNYYPcFKI4XiVthS27iFzisyss60aM6PmxFsY0qYWEMCtYiq2bytL1OpBA6+gvxgFfCbwxKEl87zKwKIgIAgEG24k7JVh3zIEjEEn5pf925YAro8QcFpGnoiTHt74qEnCCh1g5TrDksdhZB67dFU5pCYGAq45JymRAkWY9lsFYlo+JYLUYRjKbIw8RWjTkSu4hUjDFNLoFwlTwqOBAiTkiyKT2/MtzCseLAi7BgCYvfNcPhzVBVhjqYQAXKT0Sd6ApETpCtqDcZpdFoMHSYO1+Ho1+IqEVuqjSjKYOcqXENlDwsqZAhewYDBCOOBiiGLIUMB8qpFpLikdjMCQ8Yioc3aIFkYigOI00YCkEG6p5/B8ABDwMiFPN2f4UIk4G5DpeLxCUizVThITkRomSGW4fq/oVjjoEQKltQSjAgi4qAXXg32GiABdZSrWQTtOXLVlQ/vETb1RiiCmQgMRxDVxmyPdFe9Slp5mIZQrLtQN4mhoIUEqzfzEp0YpdSCzNDM1ux3kaPrlavykRhGRoILqxXexmWV8ex7CgzQ9IfXG9FmzDmGNjJOCYMQC4QwTbIkE53DyYoCSoEpxEO9WZsYdwZSMZwY6NPJBEdiuuMLcsMcqT58UE4bD7ZYhIBIFYGiavgIR0DVISdswvDHcG5WJhNaJD6gDCKuTeYYqJd8Fgthqjc1K2EIuCQM7Bj3rVsI8JrEDOYsC3LFkDRHlq/T2VfpG6Vgb3FiyU0BEpIW+QSWXnuUPANQtoqr6ZDCoLeq1XnBqJSFQdw+AEY1CVUIYXYTWEkphxkOJjtDILXNIB0Dw5B1++IqfLlRfpq0Yg6rHOMBF6h40lECUMRX5h5iHVmSs9Ll5wHbVlGTGs5MUlAYWKyN2FIrAJBBEQ/YA5A3RiIBnDZgPPWOPKIhhAiyC7VfmQIZB1cYwb4cKziTYCdDVeWwovdeR9D4g5Ox+IPlrLbkds4N3gcEr3bUCjjtOHQ8XEwSt2DmOT4MuhrmP9suw5RpGbxlncATpateicOYuyFriGExzAXWKJuGtU2gAKiwSJClFMmA/BEdQqxUYZI0AMR3Q9vGvVTQC4iUxC2JyOW05rcsZt8EQnpNVupCCkJw43A+EAJBaEkrJWiej5yNEql/UYN4DUZVaRmIZVBMbPCKAxNOZcu7X+FVe4btjhQZ5EqIGKu4b3JXsbD1dBla4AoQ4mU9EwBINxI1jpaeVLXs8chklBeEt/VFvvkklBGCVwnwoLEhc4bPG/4GYyfFekvbFUWgdvaEkC/fpCM/lEvvko0qD4ZiaNW4MAG48s0AM4ySAGQkkAzcphtT7FLEKQJQ6fgx3x1MAbnbitDsX5wEaWB3CuK4l/oiTfsNWAcxw9DQIjxMcoW4QyYJNALocsAZzL0NaRl1Lj20LbD9C3E9T4QKJ0ORhfwWxn7SNMjh2egE0DxBLlUExwVWQ03eKWhZ0FyxGkFNClw4Eamwb/EfC19eZJmZYHABnpfignbm+xLR6X/Ri6pgJGHblcB+4es3FIbOs4zXA3G/ax0Oce7Pd86pv/VLQQDyZIielw8MZKm7dHCSEKpU/Zn0jbYI8SSfjN4tsAFCkwtzIGaNSvELpSNg7mVSBfj0MlWIf0LQ4wioCs7UFJRzqNSJRKQSkpWwnIyvSTbRkXMFs5X1u5cT6uMClESLAUsD7dHINTmL6rf7bZgKkYbaH36xGwIYJw2PMBxhxpWQIUrD95gHDA8HEQENMTKtsciIuChzE7RneZgWDweuBUztqT9fGT6aHt6vK/aEq2lVuMY3Ib0oLQbCCSOvBK6mwyZECP7iAoHFscb0vDC7JYckC6gKJEHQaTHKGhnm9XMEWKqwfBdad4GSVhNwGgrgNUghCwncSvOJ+B9xLtSudy7ootDZFOwH2s19VfbkDBCjK3QSOlo3V9ko4sICSoN2ootvuQRY0zrmsduQTJOQTmYGWeObOBhaIHl66lvFvSAEoaGBsGG9KuWq3JHXE6RnaAcyNMwmpiwLMGVRle1MlcBhWsbGDEcFOGThDGsFWQSrjNO0BazCxgAMIRLB+bfTeD+mr44gmwx9ne5kb6fY2zQGRMVeeVjkrXAKXCTHKXyVapBucnC5aQXkkALAplaMCq8Ih2NLi0Z44oW9FexkKEUhzdwTNRuPtjm6nUc1jRqfCNnmKmJxgBGhmcjXOc30EAz/GqCHbgS+Qk3yc6Wo21Q8EygQw0GIaZABE4ToEQ6oLGafHVwfvXlEUfs1EpdJuhA81OrdYOq680bnRl8GNglVyvyalo8B1lAmpPKkigcjJ8OpVvh/XBMqa2uqCZ1R9Eih+iV0f8lSfi1kobg22fY2cDFQwDQodE1LWs1VLgRDX56I1RGaMZWu3I1T6EGsRPk8mEoNGOAy7qMSJIUYD40XCyEJoNXMIzqgZBTH+kAVRFl/tqFpSqIdS3tSKQKa8oZIN4qUBTuQ7IYVfmSNs4NoWOpjDFoy4xOdtZEFdcZhUfjETuso7pb8XeZBR3hcktgY514Q4JO2JfrVIW5AhYJTZkFI4bqvibpg8YcnI6rJVhMMpUl+jh6w5yuKiZM+attcFYQVf2aUm8OLOmy4XPkVBCYrwLwUGxQmBQpjzBHANYILEa6rJKo79ZWDSSi/aE5+HkRQ9HAkmlpA9aoGeRGLSp/xKRwIEvFsGQn7BI9j8BK97rTQSioIocjR1vK1xYpj3xXdvgcoMNl3DZWy6oee9kVhwKokQ1AJe6uM8pQzqmNIaY20Nq20MoB1wuIpacuEZKZPlt8jDlEcQlDcassbsjNv5pQizGDDdSRayNagYxo8uu0gc6WAyUsvR0pYSwhuyO1VYOr39fait2pVZ7e0cb9iCs26koMwiVAp06UakptgfGwLQk4VraVpgQtWMegt9UjhzAYojRI4iieZcD1S9oyjQ/2LTu4og6tCq0ey4BvUDrLvGxx0f8fZ0GwlV93hHoAAAAASUVORK5CYII=">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <style>
 @property --gh{syntax:'<number>';inherits:true;initial-value:38}
-:root{color-scheme:dark;--bg:#0a0b0d;--ink:#f4f1ea;--mute:rgba(244,241,234,.58);--line:rgba(255,255,255,.1);--accent:#f4ead6;--on-accent:#141414;--ok:#74da90;--warn:#f2b84b;--panel:#14171b;--field:#0d0f12;--font:-apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,"Segoe UI",Roboto,sans-serif;--glow:hsl(var(--gh) 58% 44% / .3);--blur:46px;--radius:14px;--ar:1.7778;--fs:1;--ts:1;--wdim:.55;--cw:360px;--step:224px;--gh:38;transition:--gh .8s ease}
+:root{color-scheme:dark;--bg:#0a0b0d;--bgimg:#0a0b0d;--ink:#f4f1ea;--mute:rgba(244,241,234,.6);--line:rgba(255,255,255,.1);--fill:rgba(255,255,255,.06);--fill2:rgba(255,255,255,.15);--panel:#14171b;--field:#0d0f12;--fline:#2a2e35;--accent:#f4ead6;--on-accent:#141414;--accglow:transparent;--ok:#74da90;--warn:#f2b84b;--font:-apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,"Segoe UI",Roboto,sans-serif;--glow:transparent;--vigc:transparent;--heroL:transparent;--heroB:transparent;--goBg:rgba(5,6,8,.78);--blur:46px;--bd:.6;--radius:14px;--ar:1.7778;--fs:1;--fk:1;--ts:1;--tw:700;--tt:none;--track:-.02em;--tsh:0 2px 18px rgba(0,0,0,.45);--wdim:.55;--sh:1;--shc:.5;--dim:.4;--fxo:.6;--psz:1;--spd:1;--gap:1;--size:1;--cw:360px;--step:224px;--gtc:repeat(auto-fill,minmax(150px,1fr));--gh:38;transition:--gh .8s ease}
 [hidden]{display:none!important}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
-html{height:100%;background:var(--bg)}
-body{margin:0;height:100%;height:100dvh;overflow:hidden;overscroll-behavior:none;color:var(--ink);font:16px/1.45 var(--font);display:grid;grid-template-rows:auto minmax(0,1fr) auto;padding:max(8px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-button,input,a,label,output{font:inherit;color:inherit}
+html{height:100%;background:var(--bg);background:var(--bgimg)}
+body{margin:0;height:100%;height:100dvh;overflow:hidden;overscroll-behavior:none;color:var(--ink);font:16px/1.45 var(--font);display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;grid-template-areas:"top" "stage" "info";column-gap:28px;padding:max(8px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+button,input,textarea,a,label,output{font:inherit;color:inherit}
 button{cursor:pointer;background:none;border:0;padding:0}
 svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+code{font-family:ui-monospace,Menlo,monospace;font-size:.92em}
 :focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 @keyframes rise{from{opacity:0;transform:translateY(14px)}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 body.still *,body.still *::before,body.still *::after{animation:none!important;transition:none!important}
 </style>
 </head>
-<body>
+<body data-layout="carousel">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
 <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.8v14.4c0 .8.9 1.3 1.6.9l11.3-7.2c.6-.4.6-1.3 0-1.7L8.6 3.9C7.9 3.5 7 4 7 4.8z"/></symbol>
 <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol>
@@ -45,34 +48,65 @@ body.still *,body.still *::before,body.still *::after{animation:none!important;t
 </svg>
 
 <style>
-.wall{position:fixed;inset:0;z-index:-3;pointer-events:none;background:center/cover no-repeat}
+.wall{position:fixed;inset:0;z-index:-4;pointer-events:none;background:center/cover no-repeat}
 .wall::after{content:"";position:absolute;inset:0;background:var(--bg);opacity:var(--wdim)}
-.amb{position:fixed;inset:-10%;z-index:-2;pointer-events:none;overflow:hidden}
-.amb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:blur(var(--blur)) saturate(1.3) brightness(.6);opacity:0;transition:opacity .8s ease}
-.amb img.on{opacity:.6}
-body.noamb .amb{display:none}
-.bg{position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(38% 52% at 50% 50%,var(--glow),transparent 72%),radial-gradient(55% 75% at 0% 55%,hsl(192 46% 22% / .26),transparent 72%),radial-gradient(55% 75% at 100% 55%,hsl(192 46% 22% / .26),transparent 72%),linear-gradient(180deg,color-mix(in srgb,var(--bg) 60%,transparent),color-mix(in srgb,var(--bg) 12%,transparent) 45%,color-mix(in srgb,var(--bg) 72%,transparent))}
-.top{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px}
+.amb{position:fixed;inset:-10%;z-index:-3;pointer-events:none;overflow:hidden}
+.ab{position:absolute;inset:0;container-type:inline-size;opacity:0;transition:opacity calc(.8s*var(--spd)) ease;filter:blur(var(--blur)) saturate(1.3) brightness(var(--bd))}
+.ab.on{opacity:.7}
+.ab .kick,.ab .big,.ab .art::after{display:none}
+.ab img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+body[data-backdrop=off] .amb{display:none}
+body[data-backdrop=sharp] .amb{inset:0}
+body[data-backdrop=sharp] .ab{filter:brightness(var(--bd))}
+body[data-backdrop=sharp] .ab.on{opacity:1}
+.fxb,.fxf{position:fixed;inset:0;pointer-events:none;overflow:hidden;opacity:var(--fxo)}
+.fxb{z-index:-2}
+.fxf{z-index:30}
+.bg{position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(40% 55% at 50% 50%,var(--glow),transparent 72%),radial-gradient(130% 120% at 50% 45%,transparent 48%,var(--vigc))}
+body[data-backdrop=sharp] .bg{background:linear-gradient(90deg,var(--heroL),transparent 72%),linear-gradient(0deg,var(--heroB),transparent 58%),radial-gradient(40% 55% at 50% 50%,var(--glow),transparent 72%)}
+.au{position:absolute;width:80vmax;height:80vmax;border-radius:50%;opacity:.55;will-change:transform}
+.a1{left:-25vmax;top:-32vmax;background:radial-gradient(closest-side,var(--accent),transparent);animation:au1 calc(18s*var(--spd)) ease-in-out infinite alternate}
+.a2{right:-32vmax;top:2vmax;background:radial-gradient(closest-side,hsl(var(--gh) 85% 55%),transparent);animation:au2 calc(23s*var(--spd)) ease-in-out infinite alternate}
+.a3{left:2vmax;bottom:-44vmax;background:radial-gradient(closest-side,hsl(calc(var(--gh) + 140) 80% 55%),transparent);animation:au3 calc(27s*var(--spd)) ease-in-out infinite alternate}
+@keyframes au1{to{transform:translate(22vmax,14vmax) scale(1.15)}}
+@keyframes au2{to{transform:translate(-18vmax,12vmax) scale(.9)}}
+@keyframes au3{to{transform:translate(16vmax,-14vmax) scale(1.2)}}
+#stars{position:absolute;inset:0;width:100%;height:100%}
+.sun{position:absolute;left:50%;top:14%;width:40vmin;height:40vmin;margin-left:-20vmin;border-radius:50%;background:linear-gradient(var(--accent),#ff3d8b);opacity:.5;-webkit-mask-image:linear-gradient(#000 48%,transparent 48% 53%,#000 53% 63%,transparent 63% 68%,#000 68% 76%,transparent 76% 80%,#000 80%);mask-image:linear-gradient(#000 48%,transparent 48% 53%,#000 53% 63%,transparent 63% 68%,#000 68% 76%,transparent 76% 80%,#000 80%)}
+.grid{position:absolute;left:-60%;right:-60%;bottom:-8%;height:58%;transform-origin:50% 100%;transform:perspective(300px) rotateX(64deg);background-image:linear-gradient(var(--accent) 2px,transparent 2px),linear-gradient(90deg,var(--accent) 2px,transparent 2px);background-size:64px 64px;opacity:.55;-webkit-mask-image:linear-gradient(transparent,#000 55%);mask-image:linear-gradient(transparent,#000 55%);animation:gridmv calc(1.4s*var(--spd)) linear infinite}
+@keyframes gridmv{from{transform:perspective(300px) rotateX(64deg) translateY(0)}to{transform:perspective(300px) rotateX(64deg) translateY(64px)}}
+.bub{position:absolute;left:var(--x);bottom:-140px;width:var(--s);height:var(--s);border-radius:50%;background:radial-gradient(circle at 32% 30%,rgba(255,255,255,.55),color-mix(in srgb,var(--accent) 35%,transparent) 58%,transparent 70%);animation:bub calc(var(--d)*var(--spd)) linear var(--l) infinite}
+@keyframes bub{to{transform:translateY(calc(-100vh - 180px))}}
+.scan{position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(0,0,0,.34) 0 1px,transparent 1px 3px);animation:flick calc(.16s*var(--spd)) steps(2) infinite}
+@keyframes flick{50%{opacity:.84}}
+.grain{position:absolute;inset:-60%;opacity:.55;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .6 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");animation:grain calc(1s*var(--spd)) steps(6) infinite}
+@keyframes grain{20%{transform:translate(-8%,6%)}40%{transform:translate(6%,-4%)}60%{transform:translate(-4%,-8%)}80%{transform:translate(8%,4%)}}
+
+.top{grid-area:top;position:relative;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px}
 .count{margin:0;display:flex;align-items:baseline;gap:10px;font-size:13px;color:var(--mute);white-space:nowrap}
 .count b{color:var(--ink);font-weight:600;letter-spacing:.16em}
-body.nocount #count{display:none}
 .tools{display:flex;align-items:center;gap:10px}
-.ib{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.06);border:1px solid var(--line);transition:background .2s,color .3s,border-color .3s}
-.ib:active{background:rgba(255,255,255,.16)}
+body[data-bar=glass] .tools,body[data-bar=glass] .count{padding:5px 12px 5px 5px;border-radius:999px;background:color-mix(in srgb,var(--panel) 55%,transparent);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid var(--line)}
+body[data-bar=glass] .count{padding:10px 16px}
+.ib{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--fill);border:1px solid var(--line);transition:background .2s,color .3s,border-color .3s}
+.ib:active{background:var(--fill2)}
 .ib:disabled{opacity:.3}
-.ib.live{color:var(--ok);border-color:rgba(116,218,144,.5)}
-.clock{margin-left:6px;font-weight:600;font-variant-numeric:tabular-nums}
+.ib.live{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 50%,transparent)}
+.clock,.date{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.clock{margin-left:4px}
+.date{color:var(--mute)}
 .net{display:grid;place-items:center}
 .net.off{opacity:.45}
-body.noclock .clock,body.noclock .net{display:none}
-.chip{display:flex;align-items:center;gap:2px;padding:2px 2px 2px 12px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid var(--line);font-size:13px;color:var(--mute)}
+body.nocount #count,body.nopad #padBtn,body.nocust #custBtn,body.noclock .clock,body.nonet .net,body.nodate .date{display:none}
+.chip{display:flex;align-items:center;gap:2px;padding:2px 2px 2px 12px;border-radius:999px;background:var(--fill);border:1px solid var(--line);font-size:13px;color:var(--mute)}
 .chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .chip button{width:32px;height:32px;display:grid;place-items:center;flex:none}
 .chip svg{width:16px;height:16px}
-@media (orientation:portrait){.clock,.net{display:none}.top{flex-wrap:wrap}.chip{order:3;flex-basis:100%;justify-content:space-between}}
+@media (orientation:portrait){.clock,.net,.date{display:none}.top{flex-wrap:wrap}.chip{order:3;flex-basis:100%;justify-content:space-between}}
 </style>
 <div class="wall" id="wall" hidden aria-hidden="true"></div>
-<div class="amb" aria-hidden="true"><img id="ambA" alt=""><img id="ambB" alt=""></div>
+<div class="amb" aria-hidden="true"><div class="ab" id="abA"></div><div class="ab" id="abB"></div></div>
+<div class="fxb" id="fxb" aria-hidden="true"></div>
 <div class="bg" aria-hidden="true"></div>
 <header class="top">
   <p class="count"><b id="headTxt">YOUR GAMES</b><span id="count"></span></p>
@@ -81,35 +115,88 @@ body.noclock .clock,body.noclock .net{display:none}
     <button class="ib" id="padBtn" aria-label="Controller"><svg><use href="#i-pad"/></svg></button>
     <button class="ib" id="custBtn" aria-label="Customize"><svg><use href="#i-palette"/></svg></button>
     <button class="ib" id="libBtn" aria-label="Library"><svg><use href="#i-gear"/></svg></button>
+    <span class="date" id="date"></span>
     <span class="clock" id="clock"></span>
     <span class="net" id="net"><svg><use href="#i-wifi"/></svg></span>
   </div>
 </header>
 
 <style>
-.stage{position:relative;z-index:0;animation:rise .6s ease both}
-@media (orientation:portrait){body{grid-template-rows:auto minmax(0,1fr) auto auto minmax(0,1.5fr)}.top{grid-row:1}.stage{grid-row:3;height:64vw;max-height:60vh}.info{grid-row:4}}
-.sc{position:absolute;inset:0;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain;touch-action:pan-x;-webkit-mask-image:linear-gradient(transparent,#000 9%,#000 91%,transparent);mask-image:linear-gradient(transparent,#000 9%,#000 91%,transparent)}
+.stage{grid-area:stage;position:relative;z-index:1;min-height:0;animation:rise calc(.6s*var(--spd)) ease both}
+.sc{position:absolute;inset:0;scrollbar-width:none;overscroll-behavior:contain}
 .sc::-webkit-scrollbar{display:none}
-.sp{flex:0 0 calc(50% - var(--step)/2)}
-.slot{position:relative;flex:0 0 var(--step);scroll-snap-align:center}
-.card{position:absolute;left:calc(50% - var(--cw)/2);top:calc(50% - var(--cw)/var(--ar)/2);width:var(--cw);aspect-ratio:var(--ar);border-radius:var(--radius);overflow:hidden;isolation:isolate;background:#1a1d22;box-shadow:0 16px 36px rgba(0,0,0,.55),0 0 0 1px rgba(255,255,255,.07);will-change:transform;cursor:pointer}
-.card,.thumb,.prev,.gocard{container-type:inline-size}
-.card img,.thumb img,.prev img,.gocard img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.shade,.ring{position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0}
-.shade{background:#05060a}
+.card{position:relative;width:var(--cw);aspect-ratio:var(--ar);border-radius:var(--radius);overflow:hidden;isolation:isolate;background:var(--fill);box-shadow:0 calc(16px*var(--sh)) calc(36px*var(--sh)) rgba(0,0,0,calc(var(--shc)*var(--sh)));cursor:pointer;container-type:inline-size;transition:transform calc(.28s*var(--spd)) cubic-bezier(.2,.8,.2,1),box-shadow calc(.28s*var(--spd)) ease}
+body[data-border=thin] .card{box-shadow:0 calc(16px*var(--sh)) calc(36px*var(--sh)) rgba(0,0,0,calc(var(--shc)*var(--sh))),0 0 0 1px var(--line)}
+body.reflect .card{-webkit-box-reflect:below 8px linear-gradient(transparent 60%,rgba(0,0,0,.3))}
+.card img,.thumb img,.prev img,.pv img,.gocard img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+body[data-fit=contain] .card img,body[data-fit=contain] .pv img,body[data-fit=contain] .gocard img{object-fit:contain;background:rgba(0,0,0,.4)}
+.shade,.ring{position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity calc(.25s*var(--spd))}
+.shade{background:var(--bg)}
 .ring{box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.6),inset 0 1px 0 rgba(255,255,255,.4)}
+body[data-border=none] .ring{display:none}
+body[data-border=thick] .ring{box-shadow:inset 0 0 0 3px var(--accent)}
+body[data-border=glow] .ring{box-shadow:inset 0 0 0 1.5px var(--accent),inset 0 0 22px color-mix(in srgb,var(--accent) 55%,transparent)}
 .dot{position:absolute;left:4cqw;top:4cqw;width:calc(3.6cqw * var(--fs));height:calc(3.6cqw * var(--fs));border-radius:50%;background:var(--ok);box-shadow:0 0 0 .8cqw rgba(0,0,0,.35)}
 .dot.warn{background:var(--warn)}
 body.nodots .dot{display:none}
 .art{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;padding:6cqw 7cqw;color:#fff;overflow:hidden;background:radial-gradient(90% 130% at 88% -10%,hsl(var(--ch) 90% 62% / .6),transparent 60%),radial-gradient(70% 90% at -5% 110%,hsl(calc(var(--ch) + 35) 80% 45% / .55),transparent 60%),linear-gradient(155deg,hsl(var(--ch) 42% 24%),hsl(calc(var(--ch) + 20) 50% 8%))}
 .art::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(118deg,rgba(255,255,255,.045) 0 1px,transparent 1px 7px)}
 .art::after{content:"";position:absolute;right:-12cqw;top:-30cqw;width:70cqw;aspect-ratio:1;border-radius:50%;border:1.2cqw solid hsl(var(--ch) 90% 75% / .18)}
-.kick,.big{position:relative;text-shadow:0 2px 12px rgba(0,0,0,.35)}
-.kick{font-size:calc(3.6cqw * var(--fs));font-weight:600;opacity:.8;margin-bottom:1cqw}
-.big{font-size:calc(8.4cqw * var(--fs));font-weight:800;line-height:.98;letter-spacing:-.02em;text-wrap:balance}
+.kick,.big{position:relative;text-shadow:0 2px 12px rgba(0,0,0,.35);text-transform:var(--tt)}
+.kick{font-size:calc(3.6cqw * var(--fs) * var(--fk));font-weight:600;opacity:.8;margin-bottom:1cqw}
+.big{font-size:calc(8.4cqw * var(--fs) * var(--fk));font-weight:var(--tw);line-height:1;letter-spacing:var(--track);text-wrap:balance}
 body.nonames .card .kick,body.nonames .card .big,body.nonames .gocard .kick,body.nonames .gocard .big{display:none}
+.cap{display:none;max-width:var(--cw);font-size:calc(14px*var(--fk));font-weight:600;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-transform:var(--tt);letter-spacing:var(--track)}
+body.caps .cap{display:block}
+.it.on .cap{color:var(--ink)}
+.it .ring{opacity:0}
+.it.on .ring{opacity:1}
+.it:not(.on) .shade{opacity:var(--dim)}
+body[data-ffx=scale] .it.on .card{transform:scale(1.07)}
+body[data-ffx=lift] .it.on .card{transform:translateY(-7%);box-shadow:0 calc(26px*var(--sh)) calc(46px*var(--sh)) rgba(0,0,0,calc(var(--shc)*var(--sh)*1.2))}
+body[data-ffx=glow] .it.on .card{box-shadow:0 0 0 2px var(--accent),0 0 34px color-mix(in srgb,var(--accent) 60%,transparent)}
+body[data-ffx=outline] .it.on .card{outline:3px solid var(--accent);outline-offset:4px}
 .empty{position:absolute;inset:0;margin:0;display:grid;place-items:center;text-align:center;color:var(--mute)}
+
+/* Carousel */
+body[data-layout=carousel] .sc{display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;touch-action:pan-x;-webkit-mask-image:linear-gradient(transparent,#000 9%,#000 91%,transparent);mask-image:linear-gradient(transparent,#000 9%,#000 91%,transparent)}
+body[data-layout=carousel] .sp{flex:0 0 calc(50% - var(--step)/2)}
+body[data-layout=carousel] .it{position:relative;flex:0 0 var(--step);scroll-snap-align:center}
+body[data-layout=carousel] .card{position:absolute;left:calc(50% - var(--cw)/2);top:calc(50% - var(--cw)/var(--ar)/2);will-change:transform;transition:box-shadow .25s}
+body.reflect[data-layout=carousel] .card{top:calc(44% - var(--cw)/var(--ar)/2)}
+body[data-layout=carousel] .cap{display:none}
+/* Tile row and showcase */
+body[data-layout=tiles] .sc,body[data-layout=hero] .sc{display:flex;align-items:center;gap:calc(18px*var(--gap));overflow-x:auto;overflow-y:hidden;padding:0 12px;touch-action:pan-x}
+body[data-layout=hero] .sc{gap:calc(12px*var(--gap))}
+body[data-layout=tiles] .sc::after,body[data-layout=hero] .sc::after{content:"";flex:0 0 1px}
+body[data-layout=tiles] .it,body[data-layout=hero] .it{flex:none;display:grid;gap:8px;justify-items:start}
+body[data-layout=hero]{grid-template-areas:"top" "info" "stage"}
+body[data-layout=hero] .info{align-self:end;padding-bottom:14px}
+body[data-layout=hero] .stage{height:clamp(96px,27vh,220px)}
+body[data-layout=hero] .info h1{font-size:calc(clamp(26px,3.2vw + 14px,58px) * var(--ts) * var(--fk))}
+/* Grid */
+body[data-layout=grid] .sc{display:grid;grid-template-columns:var(--gtc);gap:calc(16px*var(--gap));align-content:start;overflow-y:auto;overflow-x:hidden;padding:14px 12px 28px;touch-action:pan-y;-webkit-mask-image:linear-gradient(transparent,#000 14px,#000 calc(100% - 24px),transparent);mask-image:linear-gradient(transparent,#000 14px,#000 calc(100% - 24px),transparent)}
+body[data-layout=grid] .it{display:grid;gap:8px;min-width:0}
+body[data-layout=grid] .card{width:100%}
+body[data-layout=grid] .cap{max-width:100%}
+/* List */
+body[data-layout=list]{grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);grid-template-rows:auto minmax(0,1fr);grid-template-areas:"top top" "stage info"}
+body[data-layout=list] .sc{display:flex;flex-direction:column;gap:calc(6px*var(--gap));overflow-y:auto;overflow-x:hidden;padding:8px 4px 24px;touch-action:pan-y;-webkit-mask-image:linear-gradient(transparent,#000 10px,#000 calc(100% - 22px),transparent);mask-image:linear-gradient(transparent,#000 10px,#000 calc(100% - 22px),transparent)}
+body[data-layout=list] .it{display:flex;align-items:center;gap:14px;flex:none;padding:8px 12px 8px 8px;border-radius:calc(var(--radius)*.5 + 6px);cursor:pointer;transition:background calc(.2s*var(--spd))}
+body[data-layout=list] .it.on{background:var(--fill2);box-shadow:inset 3px 0 0 var(--accent)}
+body[data-layout=list] .card{width:calc(76px*var(--size));flex:none;border-radius:calc(var(--radius)*.5)}
+body[data-layout=list] .card .kick,body[data-layout=list] .card .big,body[data-layout=list] .card .dot{display:none}
+.nm{display:none}
+body[data-layout=list] .nm{display:grid;min-width:0}
+.nm b{font-size:calc(17px*var(--fk));font-weight:var(--tw);text-transform:var(--tt);letter-spacing:var(--track);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nm small{font-size:12px;color:var(--mute)}
+.nm small.warn{color:var(--warn)}
+@media (orientation:portrait){
+  body[data-layout=carousel],body[data-layout=tiles]{grid-template-rows:auto minmax(0,1fr) auto auto minmax(0,1.5fr);grid-template-areas:"top" "." "stage" "info" "."}
+  body[data-layout=carousel] .stage{height:64vw;max-height:60vh}
+  body[data-layout=tiles] .stage{height:58vw;max-height:52vh}
+  body[data-layout=list]{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr);grid-template-areas:"top" "info" "stage"}
+}
 </style>
 <main class="stage">
   <div class="sc" id="sc"></div>
@@ -117,21 +204,41 @@ body.nonames .card .kick,body.nonames .card .big,body.nonames .gocard .kick,body
 </main>
 
 <style>
-.info{display:grid;justify-items:center;gap:4px;text-align:center;padding-top:4px;animation:rise .6s .08s ease both}
-.info h1{margin:0;max-width:min(92vw,760px);font-size:calc(clamp(22px,1.6vw + 16px,34px) * var(--ts));line-height:1.1;font-weight:700;letter-spacing:-.02em;text-wrap:balance;text-shadow:0 2px 18px rgba(0,0,0,.45)}
+.info{grid-area:info;position:relative;z-index:1;display:grid;justify-items:center;align-content:start;gap:4px;text-align:center;padding-top:4px;animation:rise calc(.6s*var(--spd)) calc(.08s*var(--spd)) ease both}
+body.noentr .stage,body.noentr .info{animation:none}
+body[data-ia=left] .info{justify-items:start;text-align:left}
+body[data-ia=right] .info{justify-items:end;text-align:right}
+.pv{display:none}
+.info h1{margin:0;max-width:min(92vw,820px);font-size:calc(clamp(22px,1.6vw + 16px,34px) * var(--ts) * var(--fk));line-height:1.1;font-weight:var(--tw);text-transform:var(--tt);letter-spacing:var(--track);text-wrap:balance;text-shadow:var(--tsh)}
 .meta{margin:0;min-height:1.4em;font-size:13px;color:var(--mute)}
 .meta.warn{color:var(--warn)}
 body.nometa .meta{display:none}
-.acts{display:flex;align-items:center;gap:12px;margin-top:8px}
-.play{display:inline-flex;align-items:center;gap:9px;height:50px;padding:0 30px 0 26px;border-radius:999px;background:var(--accent);color:var(--on-accent);font-size:18px;font-weight:700;text-decoration:none;box-shadow:0 10px 32px color-mix(in srgb,var(--accent) 24%,transparent);transition:transform .15s,background .25s,color .25s}
+.acts{--ph:calc(50px*var(--psz));display:flex;align-items:center;gap:12px;margin-top:8px}
+.acts .ib{width:var(--ph);height:var(--ph)}
+body.noopt #optBtn{display:none}
+.play{display:inline-flex;align-items:center;justify-content:center;gap:9px;height:var(--ph);padding:0 calc(var(--ph)*.6) 0 calc(var(--ph)*.52);border-radius:999px;background:var(--accent);color:var(--on-accent);font-size:calc(18px*var(--psz)*var(--fk));font-weight:700;text-decoration:none;text-transform:var(--tt);letter-spacing:var(--track);box-shadow:0 10px 32px var(--accglow);transition:transform .15s,background .25s,color .25s}
 .play:active{transform:scale(.96)}
-.play svg{width:18px;height:18px;fill:currentColor;stroke:none}
-.play.setup{background:rgba(242,184,75,.12);color:var(--warn);box-shadow:inset 0 0 0 1.5px var(--warn)}
+.play svg{width:calc(18px*var(--psz));height:calc(18px*var(--psz));fill:currentColor;stroke:none}
+body[data-play=rounded] .play{border-radius:calc(var(--ph)*.26)}
+body[data-play=square] .play{border-radius:0}
+body[data-play=outline] .play{background:transparent;color:var(--accent);box-shadow:inset 0 0 0 2px var(--accent)}
+body[data-play=text] .play{background:transparent;color:var(--accent);box-shadow:none;padding:0 6px}
+body[data-play=icon] .play{width:var(--ph);padding:0;border-radius:50%}
+body[data-play=icon] .play span{display:none}
+body .play.setup{background:color-mix(in srgb,var(--warn) 14%,transparent);color:var(--warn);box-shadow:inset 0 0 0 1.5px var(--warn)}
 .play.setup svg{fill:none;stroke:currentColor}
-.acts .ib{width:50px;height:50px}
-@media (max-height:500px){.top{min-height:46px}.info h1{font-size:calc(23px * var(--ts))}.acts{margin-top:6px}.play{height:44px;font-size:17px}.acts .ib{width:44px;height:44px}}
+body[data-layout=grid] .info{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"title acts" "meta acts";justify-items:start;text-align:left;align-items:center;column-gap:16px;padding:10px 4px 0;border-top:1px solid var(--line)}
+body[data-layout=grid] .info h1{grid-area:title;font-size:calc(22px*var(--ts)*var(--fk))}
+body[data-layout=grid] .meta{grid-area:meta}
+body[data-layout=grid] .acts{grid-area:acts;margin:0}
+body[data-layout=list] .info{align-content:center}
+body[data-layout=list] .pv{display:block;position:relative;width:min(100%,calc(50vh*var(--ar)),580px);aspect-ratio:var(--ar);margin-bottom:12px;border-radius:var(--radius);overflow:hidden;container-type:inline-size;background:var(--fill);box-shadow:0 calc(18px*var(--sh)) calc(40px*var(--sh)) rgba(0,0,0,calc(var(--shc)*var(--sh)))}
+body.reflect[data-layout=list] .pv{-webkit-box-reflect:below 8px linear-gradient(transparent 70%,rgba(0,0,0,.25))}
+@media (orientation:portrait){body[data-layout=list] .pv{width:min(100%,calc(26vh*var(--ar)))}}
+@media (max-height:500px){.top{min-height:46px}.info h1{font-size:calc(23px*var(--ts)*var(--fk))}.acts{--ph:calc(44px*var(--psz));margin-top:6px}body[data-layout=hero] .info h1{font-size:calc(32px*var(--ts)*var(--fk))}body[data-layout=list] .pv{width:min(100%,calc(46vh*var(--ar)))}}
 </style>
 <section class="info">
+  <div class="pv" id="pv"></div>
   <h1 id="title"></h1>
   <p class="meta" id="meta"></p>
   <div class="acts" id="acts">
@@ -139,30 +246,31 @@ body.nometa .meta{display:none}
     <button class="ib" id="optBtn" aria-label="Game options"><svg><use href="#i-sliders"/></svg></button>
   </div>
 </section>
+<div class="fxf" id="fxf" aria-hidden="true"></div>
 
 <style>
-.go{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:24px;background:color-mix(in srgb,var(--bg) 76%,transparent);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);opacity:0;transition:opacity .25s}
+.go{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:24px;background:var(--goBg);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);opacity:0;transition:opacity calc(.25s*var(--spd))}
 .go.on{opacity:1}
 .goc{display:grid;justify-items:center;gap:8px;text-align:center}
-.gocard{position:relative;width:min(420px,78vw,calc(58vh * var(--ar)));aspect-ratio:var(--ar);border-radius:calc(var(--radius) + 2px);overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.6),0 0 60px var(--glow),0 0 0 1px rgba(255,255,255,.1)}
-.go.on .gocard{animation:pop .55s cubic-bezier(.2,.9,.25,1.15)}
+.gocard{position:relative;width:min(420px,78vw,calc(58vh * var(--ar)));aspect-ratio:var(--ar);border-radius:var(--radius);overflow:hidden;container-type:inline-size;box-shadow:0 30px 80px rgba(0,0,0,.5),0 0 60px var(--glow),0 0 0 1px var(--line)}
+body[data-launch=zoom] .go.on .gocard{animation:pop calc(.55s*var(--spd)) cubic-bezier(.2,.9,.25,1.15)}
 @keyframes pop{from{transform:scale(.82);opacity:.2}}
-.gotitle{margin:10px 0 0;font-size:22px;font-weight:700;letter-spacing:-.01em}
+.gotitle{margin:10px 0 0;font-size:calc(22px*var(--fk));font-weight:var(--tw);text-transform:var(--tt);letter-spacing:var(--track)}
 .gosub{margin:0;font-size:13px;color:var(--mute)}
-.bar{position:relative;display:block;width:140px;height:3px;margin-top:6px;border-radius:3px;background:rgba(255,255,255,.14);overflow:hidden}
-.bar::after{content:"";position:absolute;inset:0;width:40%;border-radius:inherit;background:var(--accent);animation:slide 1.1s ease-in-out infinite}
+.bar{position:relative;display:block;width:140px;height:3px;margin-top:6px;border-radius:3px;background:var(--fill2);overflow:hidden}
+.bar::after{content:"";position:absolute;inset:0;width:40%;border-radius:inherit;background:var(--accent);animation:slide calc(1.1s*var(--spd)) ease-in-out infinite}
 @keyframes slide{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
 </style>
 <div class="go" id="go" hidden aria-live="polite"><div class="goc"><div class="gocard" id="goCard"></div><p class="gotitle" id="goTitle"></p><p class="gosub">Starting…</p><i class="bar"></i></div></div>
 
 <style>
-.toast{position:fixed;left:50%;top:calc(max(8px,env(safe-area-inset-top)) + 56px);z-index:70;width:max-content;max-width:min(92vw,520px);padding:12px 16px;border-radius:14px;background:rgba(26,29,34,.96);border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.4);font-size:14px;line-height:1.4;text-align:center;opacity:0;transform:translate(-50%,-10px);transition:opacity .25s,transform .25s;pointer-events:none}
+.toast{position:fixed;left:50%;top:calc(max(8px,env(safe-area-inset-top)) + 56px);z-index:70;width:max-content;max-width:min(92vw,520px);padding:12px 16px;border-radius:14px;background:color-mix(in srgb,var(--panel) 96%,transparent);color:var(--ink);border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.35);font-size:14px;line-height:1.4;text-align:center;opacity:0;transform:translate(-50%,-10px);transition:opacity .25s,transform .25s;pointer-events:none}
 .toast.on{opacity:1;transform:translate(-50%,0)}
-.sheet{position:fixed;inset:0;z-index:40;display:grid;place-items:center;padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));background:rgba(0,0,0,.6);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
-.panel{width:min(560px,100%);max-height:100%;overflow:auto;overscroll-behavior:contain;padding:0 18px 18px;border-radius:22px;background:var(--panel);border:1px solid var(--line);-webkit-user-select:text;user-select:text}
+.sheet{position:fixed;inset:0;z-index:40;display:grid;place-items:center;padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));background:rgba(0,0,0,.55);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.panel{width:min(560px,100%);max-height:100%;overflow:auto;overscroll-behavior:contain;padding:0 18px 18px;border-radius:22px;background:var(--panel);color:var(--ink);border:1px solid var(--line);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,"Segoe UI",Roboto,sans-serif;-webkit-user-select:text;user-select:text}
 .ph{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 0 10px;background:var(--panel)}
 .ph h2{margin:0;font-size:20px;line-height:1.2;letter-spacing:-.01em}
-.txt{margin:6px 0 10px;font-size:15px;color:rgba(244,241,234,.82)}
+.txt{margin:6px 0 10px;font-size:15px;color:color-mix(in srgb,var(--ink) 82%,transparent)}
 .small{font-size:13px;color:var(--mute)}
 .sec{margin:20px 0 4px;font-size:13px;font-weight:600;color:var(--mute)}
 .row{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
@@ -172,23 +280,25 @@ body.nometa .meta{display:none}
 .okc{color:var(--ok)}
 .wc{color:var(--warn)}
 .btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-.btn{height:44px;padding:0 16px;border-radius:12px;display:inline-flex;align-items:center;justify-content:center;gap:8px;background:rgba(255,255,255,.08);border:1px solid var(--line);font-size:15px;font-weight:600;text-decoration:none;white-space:nowrap;cursor:pointer}
+.btn{height:44px;padding:0 16px;border-radius:12px;display:inline-flex;align-items:center;justify-content:center;gap:8px;background:var(--fill);border:1px solid var(--line);font-size:15px;font-weight:600;text-decoration:none;white-space:nowrap;cursor:pointer}
 .btn.sm{height:36px;padding:0 12px;border-radius:10px;font-size:14px}
 .btn.pri{background:var(--accent);color:var(--on-accent);border-color:transparent}
-.btn.dan{color:#ff8f86}
+.btn.dan{color:#e5484d}
 .btn svg{width:18px;height:18px}
 .ib.sm{width:36px;height:36px}
 .ib.sm svg{width:18px;height:18px}
-.thumb{position:relative;flex:none;width:88px;aspect-ratio:16/9;border-radius:8px;overflow:hidden;background:#1a1d22}
-.prev{position:relative;width:min(100%,calc(230px * var(--ar)));margin:0 auto;aspect-ratio:var(--ar);border-radius:var(--radius);overflow:hidden;background:#1a1d22}
+.thumb{position:relative;flex:none;width:88px;aspect-ratio:16/9;border-radius:8px;overflow:hidden;background:var(--fill);container-type:inline-size}
+.prev{position:relative;width:min(100%,calc(230px * var(--ar)));margin:0 auto;aspect-ratio:var(--ar);border-radius:var(--radius);overflow:hidden;background:var(--fill);container-type:inline-size}
 .f{display:grid;gap:6px;margin-top:14px;font-size:14px;color:var(--mute)}
-.f input{width:100%;height:46px;padding:0 12px;border-radius:12px;border:1px solid #2a2e35;background:var(--field);color:var(--ink);font-size:16px;-webkit-user-select:text;user-select:text}
-.f input:focus{outline:none;border-color:var(--accent)}
+.f input,.f textarea{width:100%;padding:0 12px;border-radius:12px;border:1px solid var(--fline);background:var(--field);color:var(--ink);font-size:16px;-webkit-user-select:text;user-select:text}
+.f input{height:46px}
+.f textarea{padding:10px 12px;font-family:ui-monospace,Menlo,monospace;font-size:14px;line-height:1.45;resize:vertical}
+.f input:focus,.f textarea:focus{outline:none;border-color:var(--accent)}
 .sw{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--line);font-size:15px;cursor:pointer}
 .sw input{width:24px;height:24px;margin:0;flex:none;accent-color:var(--ok)}
 .map{display:grid;gap:10px;margin:8px 0 4px}
 .map div{display:flex;align-items:center;gap:12px;font-size:15px}
-kbd{min-width:52px;padding:5px 8px;border-radius:8px;border:1px solid var(--line);background:rgba(255,255,255,.06);font-family:inherit;font-size:13px;font-weight:600;text-align:center}
+kbd{min-width:52px;padding:5px 8px;border-radius:8px;border:1px solid var(--line);background:var(--fill);font-family:inherit;font-size:13px;font-weight:600;text-align:center}
 .vh{position:fixed;left:-200vw;top:0;width:1px;height:1px;opacity:0}
 </style>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -200,32 +310,57 @@ kbd{min-width:52px;padding:5px 8px;border-radius:8px;border:1px solid var(--line
 </div>
 
 <style>
-.cust{position:fixed;z-index:45;top:0;right:0;bottom:0;width:min(400px,46vw);overflow:auto;overscroll-behavior:contain;padding:0 16px max(16px,env(safe-area-inset-bottom));padding-top:env(safe-area-inset-top);padding-right:max(16px,env(safe-area-inset-right));background:color-mix(in srgb,var(--panel) 94%,transparent);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border-left:1px solid var(--line);-webkit-user-select:text;user-select:text}
-.cust .ph{background:var(--panel);padding-top:12px}
-body.custom{padding-right:calc(min(400px,46vw) + 16px)}
-@media (orientation:portrait){.cust{top:auto;left:0;width:auto;height:46vh;padding-top:0;padding-right:16px;border-left:0;border-top:1px solid var(--line);border-radius:22px 22px 0 0}body.custom{padding-right:max(16px,env(safe-area-inset-right));padding-bottom:calc(46vh + 8px)}body.custom .stage{height:26vh}}
-.crow{display:grid;gap:8px;padding:10px 0;border-top:1px solid var(--line);font-size:15px}
+.cust{position:fixed;z-index:45;top:0;right:0;bottom:0;width:min(420px,48vw);overflow:auto;overscroll-behavior:contain;padding:0 16px max(16px,env(safe-area-inset-bottom));padding-right:max(16px,env(safe-area-inset-right));background:var(--panel);color:var(--ink);border-left:1px solid var(--line);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,"Segoe UI",Roboto,sans-serif;-webkit-user-select:text;user-select:text}
+.chead{position:sticky;top:0;z-index:3;margin:0 -16px;padding:env(safe-area-inset-top) 16px 0;background:var(--panel)}
+.chead .ph{position:static;padding:12px 0 6px}
+.tabs{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px 0 10px;border-bottom:1px solid var(--line)}
+.tabs::-webkit-scrollbar{display:none}
+.tab{flex:none;height:34px;padding:0 12px;border-radius:999px;background:var(--fill);border:1px solid var(--line);font-size:13px;font-weight:600;color:var(--mute);white-space:nowrap}
+.tab.on{background:var(--ink);color:var(--panel);border-color:transparent}
+body.custom{padding-right:calc(min(420px,48vw) + 16px)}
+@media (orientation:portrait){
+  .cust{top:auto;left:0;width:auto;height:48vh;padding-right:16px;border-left:0;border-top:1px solid var(--line);border-radius:22px 22px 0 0}
+  .chead{padding-top:0}
+  body.custom{padding-right:max(16px,env(safe-area-inset-right));padding-bottom:calc(48vh + 8px)}
+  body.custom[data-layout=carousel] .stage,body.custom[data-layout=tiles] .stage{height:24vh}
+  body.custom[data-layout=hero] .stage{height:13vh}
+  body.custom[data-layout=list] .pv{width:min(100%,calc(13vh*var(--ar)))}
+}
+.crow{display:grid;gap:8px;padding:12px 0 10px;border-top:1px solid var(--line);font-size:15px}
+.crow > span small{color:var(--mute);font-size:13px}
 .rng{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 10px;padding:10px 0 4px;border-top:1px solid var(--line);font-size:15px}
 .rng output{font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums}
 .rng input{grid-column:1/-1;width:100%;height:30px;margin:0;accent-color:var(--accent)}
-.seg{display:flex;padding:3px;border-radius:12px;background:rgba(255,255,255,.06);border:1px solid var(--line)}
-.seg button{flex:1;height:34px;border-radius:9px;font-size:14px;font-weight:600;color:var(--mute)}
-.seg button.on{background:rgba(255,255,255,.16);color:var(--ink)}
+.seg{display:flex;flex-wrap:wrap;gap:3px;padding:3px;border-radius:12px;background:var(--fill);border:1px solid var(--line)}
+.seg button{flex:1 1 auto;min-width:56px;height:34px;padding:0 8px;border-radius:9px;font-size:13px;font-weight:600;color:var(--mute)}
+.seg button.on{background:var(--fill2);color:var(--ink)}
 .sws{display:flex;flex-wrap:wrap;gap:9px}
-.swb{position:relative;width:34px;height:34px;border-radius:50%;background:var(--c);box-shadow:inset 0 0 0 1px rgba(255,255,255,.22);cursor:pointer}
-.swb.on{box-shadow:inset 0 0 0 1px rgba(255,255,255,.22),0 0 0 2px var(--panel),0 0 0 4px var(--ink)}
+.swb{position:relative;width:34px;height:34px;border-radius:50%;background:var(--c);box-shadow:inset 0 0 0 1px rgba(127,127,127,.35);cursor:pointer}
+.swb.on{box-shadow:inset 0 0 0 1px rgba(127,127,127,.35),0 0 0 2px var(--panel),0 0 0 4px var(--ink)}
+.swb.none{background:linear-gradient(135deg,transparent 46%,#e5484d 46% 54%,transparent 54%),var(--fill)}
 .pick{background:conic-gradient(#ff5e5e,#ffd166,#74da90,#7cf7ff,#6b8cff,#d96bff,#ff5e5e)}
 .pick input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
-.pre{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px;padding-top:4px}
-.pchip{display:grid;gap:6px;padding:7px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.04);font-size:13px;font-weight:600;text-align:left}
-.pchip.on{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
-.pchip i{position:relative;display:block;height:34px;border-radius:8px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
-.pchip b{position:absolute;left:8px;bottom:8px;width:44%;height:8px;border-radius:4px}
+.thg{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;padding-top:8px}
+.thc{position:relative;display:grid;gap:6px;padding:6px;border-radius:14px;border:1px solid var(--line);background:var(--fill);text-align:left;font-size:13px;font-weight:600;cursor:pointer}
+.thc.on{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.thc > span:last-child small{display:block;font-weight:500;font-size:11px;color:var(--mute)}
+.mini{position:relative;display:block;aspect-ratio:16/9;border-radius:9px;overflow:hidden;box-shadow:inset 0 0 0 1px rgba(127,127,127,.25)}
+.mini i{position:absolute;display:block}
+.thc.mine{padding:0;cursor:default}
+.mapply{display:grid;gap:6px;padding:6px;text-align:left;font-size:13px;font-weight:600}
+.mdel{position:absolute;top:10px;right:10px;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:rgba(0,0,0,.55);color:#fff}
+.mdel svg{width:14px;height:14px}
+.saverow{display:flex;gap:8px;margin-top:12px}
+.saverow input{flex:1;height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--fline);background:var(--field);color:var(--ink);font-size:16px}
+.fonts{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:8px}
+.fontb{height:46px;padding:0 6px;border-radius:10px;background:var(--fill);border:1px solid var(--line);font-size:15px;line-height:1.1}
+.fontb.on{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
 </style>
 <aside class="cust" id="cust" hidden aria-label="Customize">
-  <div class="ph"><h2>Customize</h2><button class="ib" id="custX" aria-label="Close"><svg><use href="#i-x"/></svg></button></div>
+  <div class="chead"><div class="ph"><h2>Customize</h2><button class="ib" id="custX" aria-label="Close"><svg><use href="#i-x"/></svg></button></div><div class="tabs" id="custTabs"></div></div>
   <div id="custB"></div>
 </aside>
+<style id="userCss"></style>
 <input type="file" id="file" class="vh" accept="image/*" tabindex="-1" aria-hidden="true">
 <input type="file" id="wallFile" class="vh" accept="image/*" tabindex="-1" aria-hidden="true">
 <input type="file" id="restoreFile" class="vh" accept=".json,application/json" tabindex="-1" aria-hidden="true">
@@ -242,68 +377,155 @@ const DEF = [
   {id:'schedule1', title:'Schedule I', link:'', hue:280},
   {id:'oot', title:'The Legend of Zelda: Ocarina of Time', link:'', hue:168}
 ];
-/* Everything the Customize panel can change, with its default */
-const UI_DEF = {preset:'console', accent:'#f4ead6', bg:'#0a0b0d', glow:'game', coverBg:true, blur:46, wall:'', wallDim:.55, size:1, shape:'wide', radius:14, style:'flow', tilt:14, gap:1, dots:true, names:true, font:'system', header:'YOUR GAMES', titleSize:'m', showCount:true, showClock:true, showMeta:true, motion:true, launchScreen:true, tapPlay:true, sound:true, volume:.6};
-const PRESETS = {
-  console:{label:'Console', set:{accent:'#f4ead6', bg:'#0a0b0d', glow:'game', coverBg:true, radius:14, font:'system', style:'flow', tilt:14}},
-  oled:{label:'OLED', set:{accent:'#ffffff', bg:'#000000', glow:'off', coverBg:false, radius:12, font:'system', style:'flow', tilt:10}},
-  neon:{label:'Neon', set:{accent:'#7cf7ff', bg:'#07060d', glow:'accent', coverBg:true, radius:18, font:'rounded', style:'flow', tilt:20}},
-  soft:{label:'Soft', set:{accent:'#ffb3c7', bg:'#151219', glow:'game', coverBg:true, radius:26, font:'rounded', style:'flat', tilt:0}},
-  retro:{label:'Retro', set:{accent:'#b8f36b', bg:'#0b0f0a', glow:'accent', coverBg:false, radius:4, font:'mono', style:'flat', tilt:0}}
+const AR = {wide:16 / 9, square:1, box:3 / 4, tall:2 / 3, circle:1}, FS = {wide:1, square:1.3, box:1.55, tall:1.7, circle:1.25};
+const FONTS = {
+  system:{n:'System', css:'-apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,"Segoe UI",Roboto,sans-serif'},
+  rounded:{n:'Rounded', css:'ui-rounded,"SF Pro Rounded",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif'},
+  serif:{n:'Serif', css:'ui-serif,"New York",Georgia,"Times New Roman",serif'},
+  mono:{n:'Mono', css:'ui-monospace,"SF Mono",Menlo,Consolas,monospace', k:.9},
+  inter:{n:'Inter', g:'Inter:wght@400;600;700;800;900', css:'Inter,-apple-system,sans-serif'},
+  poppins:{n:'Poppins', g:'Poppins:wght@400;600;700;800;900', css:'Poppins,-apple-system,sans-serif'},
+  montserrat:{n:'Montserrat', g:'Montserrat:wght@400;600;700;800;900', css:'Montserrat,-apple-system,sans-serif'},
+  grotesk:{n:'Space Grotesk', g:'Space+Grotesk:wght@400;600;700', css:'"Space Grotesk",-apple-system,sans-serif'},
+  exo:{n:'Exo 2', g:'Exo+2:wght@400;600;700;800;900', css:'"Exo 2",-apple-system,sans-serif'},
+  rajdhani:{n:'Rajdhani', g:'Rajdhani:wght@400;600;700', css:'Rajdhani,-apple-system,sans-serif', k:1.1},
+  bebas:{n:'Bebas Neue', g:'Bebas+Neue', css:'"Bebas Neue",Impact,sans-serif', k:1.25},
+  orbitron:{n:'Orbitron', g:'Orbitron:wght@400;600;700;900', css:'Orbitron,-apple-system,sans-serif', k:.82},
+  audiowide:{n:'Audiowide', g:'Audiowide', css:'Audiowide,-apple-system,sans-serif', k:.88},
+  russo:{n:'Russo One', g:'Russo+One', css:'"Russo One",-apple-system,sans-serif', k:.92},
+  playfair:{n:'Playfair', g:'Playfair+Display:wght@400;600;700;800;900', css:'"Playfair Display",Georgia,serif'},
+  pixel:{n:'Pixel', g:'Press+Start+2P', css:'"Press Start 2P",ui-monospace,monospace', k:.56}
 };
-const LOOK = Object.keys(PRESETS.console.set);
-const ENUMS = {preset:['', ...Object.keys(PRESETS)], glow:['game', 'accent', 'off'], shape:['wide', 'square', 'box'], style:['flow', 'flat'], font:['system', 'rounded', 'serif', 'mono'], titleSize:['s', 'm', 'l']};
-const RANGES = {blur:[0, 80], wallDim:[0, .9], size:[.75, 1.25], radius:[0, 30], tilt:[0, 30], gap:[.8, 1.4], volume:[0, 1]};
-const AR = {wide:16 / 9, square:1, box:3 / 4}, FS = {wide:1, square:1.3, box:1.55}, TS = {s:.82, m:1, l:1.22};
-const FONTS = {system:'-apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,"Segoe UI",Roboto,sans-serif', rounded:'ui-rounded,"SF Pro Rounded",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif', serif:'ui-serif,"New York",Georgia,"Times New Roman",serif', mono:'ui-monospace,"SF Mono",Menlo,Consolas,monospace'};
-const pct = v => Math.round(v * 100) + '%', px = v => v + 'px', deg = v => v + '°';
-/* The Customize panel, top to bottom */
-const CTRL = [
-  {sec:'Theme'}, {type:'presets'},
-  {sec:'Colours'},
-  {k:'accent', label:'Accent', type:'color', sw:['#f4ead6', '#ffffff', '#ffd166', '#ff8a5c', '#ff6b8b', '#b39cff', '#7cf7ff', '#74da90']},
-  {k:'bg', label:'Background', type:'color', sw:['#0a0b0d', '#000000', '#0d1117', '#10131c', '#17111a', '#0f1410']},
-  {k:'glow', label:'Glow behind the game', type:'seg', opts:[['game', 'Game colour'], ['accent', 'Accent'], ['off', 'Off']]},
-  {sec:'Background'},
-  {k:'coverBg', label:'Blurred cover art', type:'switch'},
-  {k:'blur', label:'Blur amount', type:'range', min:0, max:80, step:2, fmt:px},
-  {type:'wall'},
-  {k:'wallDim', label:'Wallpaper dimming', type:'range', min:0, max:.9, step:.05, fmt:pct},
-  {sec:'Cards'},
-  {k:'shape', label:'Shape', type:'seg', opts:[['wide', 'Wide'], ['square', 'Square'], ['box', 'Box art']]},
-  {k:'size', label:'Size', type:'range', min:.75, max:1.25, step:.05, fmt:pct},
-  {k:'radius', label:'Corner rounding', type:'range', min:0, max:30, step:1, fmt:px},
-  {k:'style', label:'Carousel', type:'seg', opts:[['flow', 'Cover flow'], ['flat', 'Flat row']]},
-  {k:'tilt', label:'Tilt', type:'range', min:0, max:30, step:1, fmt:deg},
-  {k:'gap', label:'Spacing', type:'range', min:.8, max:1.4, step:.05, fmt:pct},
-  {k:'dots', label:'Status dots', type:'switch'},
-  {k:'names', label:'Names on default covers', type:'switch'},
-  {sec:'Text'},
-  {k:'font', label:'Font', type:'seg', opts:[['system', 'System'], ['rounded', 'Rounded'], ['serif', 'Serif'], ['mono', 'Mono']]},
-  {k:'header', label:'Header text', type:'text', max:24},
-  {k:'titleSize', label:'Title size', type:'seg', opts:[['s', 'Small'], ['m', 'Medium'], ['l', 'Large']]},
-  {k:'showCount', label:'Game count', type:'switch'},
-  {k:'showClock', label:'Clock and Wi-Fi', type:'switch'},
-  {k:'showMeta', label:'Status line under the title', type:'switch'},
-  {sec:'Motion and sound'},
-  {k:'motion', label:'Animations', type:'switch'},
-  {k:'launchScreen', label:'Launch screen', type:'switch'},
-  {k:'tapPlay', label:'Tap the front card to play', type:'switch'},
-  {k:'sound', label:'Sounds', type:'switch'},
-  {k:'volume', label:'Volume', type:'range', min:0, max:1, step:.05, fmt:pct},
-  {sec:'Backup'}, {type:'backup'}, {type:'reset'}
-];
+/* Everything Customize can change. Themes set the "look" keys; the rest are your own preferences. */
+const UI_DEF = {
+  preset:'console',
+  layout:'carousel', style:'flow', tilt:14, size:1, gap:1, cols:'0', ialign:'auto', caps:false, showMeta:true,
+  shape:'wide', fit:'cover', radius:14, border:'thin', ffx:'outline', shadow:1, dim:.4, reflect:false, dots:true, names:true,
+  accent:'#f4ead6', bg:'#0a0b0d', bg2:'none', ink:'auto', glow:'game', glowAmt:.6,
+  backdrop:'blur', blur:46, bright:.6, wall:'', wallDim:.55, fx:'none', fxAmt:.6, vignette:.5,
+  font:'system', tscale:1, tweight:'700', tcase:'none', track:-.02, header:'YOUR GAMES',
+  barStyle:'plain', showCount:true, showPad:true, showCust:true, showDate:false, showClock:true, clock24:false, showNet:true,
+  playStyle:'pill', playLabel:'Play', playSize:1, showOpt:true,
+  motion:true, spd:1, entrance:true, launchFx:'zoom', tapPlay:true, sound:true, pack:'soft', volume:.6,
+  css:''
+};
+const PERSONAL = ['preset', 'wall', 'wallDim', 'header', 'playLabel', 'showCount', 'showPad', 'showCust', 'showDate', 'showClock', 'clock24', 'showNet', 'tapPlay', 'motion', 'sound', 'volume', 'css'];
+const LOOK = Object.keys(UI_DEF).filter(k => !PERSONAL.includes(k));
+const THEMES = {
+  console:{label:'Console', tag:'Carousel · warm glow', set:{}},
+  showcase:{label:'Showcase', tag:'Full-screen art · bold', set:{layout:'hero', radius:10, ffx:'outline', dim:.35, accent:'#ffffff', bg:'#07080a', glow:'off', backdrop:'sharp', bright:.78, font:'inter', tscale:1.6, tweight:'900', track:-.03, barStyle:'glass', playStyle:'rounded', ialign:'left', caps:true, vignette:.3}},
+  handheld:{label:'Handheld', tag:'Tile row · light', set:{layout:'tiles', shape:'square', radius:12, border:'none', ffx:'outline', dim:0, accent:'#2f6bff', bg:'#ebedf0', glow:'off', backdrop:'off', font:'rounded', tweight:'700', track:0, playStyle:'rounded', ialign:'left', shadow:.6, vignette:0, pack:'glass'}},
+  library:{label:'Library', tag:'Grid · box art', set:{layout:'grid', shape:'box', radius:10, border:'none', ffx:'lift', dim:0, accent:'#74da90', bg:'#0e1116', bg2:'#161b24', glow:'off', backdrop:'off', font:'grotesk', tscale:.95, track:-.01, caps:true, size:1, vignette:.2}},
+  arcade:{label:'Arcade', tag:'List · CRT pixels', set:{layout:'list', shape:'square', radius:0, border:'thick', ffx:'outline', dim:.3, accent:'#ff3df2', bg:'#09020f', bg2:'#140326', glow:'accent', glowAmt:.7, backdrop:'off', fx:'scan', fxAmt:.7, font:'pixel', tscale:1, tweight:'400', tcase:'upper', track:.04, playStyle:'square', pack:'retro', vignette:.8}},
+  neon:{label:'Neon', tag:'Tall cards · synth grid', set:{layout:'carousel', tilt:24, size:1.35, shape:'tall', radius:18, border:'glow', ffx:'glow', dim:.5, reflect:true, accent:'#22e4ff', bg:'#05030c', bg2:'#1a0533', glow:'accent', glowAmt:.5, backdrop:'off', fx:'grid', fxAmt:.7, font:'orbitron', tweight:'700', tcase:'upper', track:.08, barStyle:'glass', playStyle:'outline', pack:'glass', vignette:.6}},
+  glass:{label:'Glass', tag:'Tiles · aurora', set:{layout:'tiles', radius:28, border:'thin', ffx:'scale', dim:.25, accent:'#ffffff', bg:'#1b1f3a', bg2:'#3a1f4f', glow:'game', backdrop:'blur', blur:60, fx:'aurora', fxAmt:.7, font:'poppins', tscale:1.15, tweight:'600', track:-.01, barStyle:'glass', ialign:'center', caps:true, pack:'glass', vignette:.3}},
+  oled:{label:'OLED', tag:'List · pure black', set:{layout:'list', radius:8, border:'none', ffx:'none', dim:.6, accent:'#ffffff', bg:'#000000', glow:'off', backdrop:'off', font:'inter', tscale:1.3, tweight:'800', track:-.03, playStyle:'text', shadow:0, vignette:0}},
+  paper:{label:'Paper', tag:'Grid · light serif', set:{layout:'grid', radius:4, border:'thin', ffx:'lift', dim:0, accent:'#c2410c', bg:'#efe9dd', glow:'off', backdrop:'off', fx:'grain', fxAmt:.5, font:'playfair', tscale:1.15, tweight:'700', track:-.01, playStyle:'rounded', caps:true, shadow:.5, vignette:0}},
+  starfield:{label:'Starfield', tag:'Box carousel · stars', set:{layout:'carousel', style:'flat', size:1.15, shape:'box', radius:16, border:'thin', ffx:'glow', dim:.45, reflect:true, accent:'#ffd166', bg:'#04060d', bg2:'#0b1230', glow:'accent', glowAmt:.4, backdrop:'off', fx:'stars', fxAmt:.9, font:'grotesk', track:0, barStyle:'glass', pack:'glass', vignette:.6}}
+};
+const LAYOUTS = [['carousel', 'Carousel'], ['hero', 'Showcase'], ['tiles', 'Tile row'], ['grid', 'Grid'], ['list', 'List']];
+const ENUMS = {preset:['', ...Object.keys(THEMES)], layout:LAYOUTS.map(l => l[0]), style:['flow', 'flat'], cols:['0', '2', '3', '4', '5', '6'], ialign:['auto', 'left', 'center', 'right'], shape:Object.keys(AR), fit:['cover', 'contain'], border:['none', 'thin', 'thick', 'glow'], ffx:['scale', 'lift', 'glow', 'outline', 'none'], glow:['game', 'accent', 'off'], backdrop:['off', 'blur', 'sharp'], fx:['none', 'aurora', 'stars', 'grid', 'bubbles', 'scan', 'grain'], font:Object.keys(FONTS), tweight:['400', '600', '700', '800', '900'], tcase:['none', 'upper'], barStyle:['plain', 'glass'], playStyle:['pill', 'rounded', 'square', 'outline', 'text', 'icon'], launchFx:['zoom', 'fade', 'none'], pack:['soft', 'retro', 'glass']};
+const RANGES = {tilt:[0, 40], size:[.6, 1.5], gap:[.5, 1.8], radius:[0, 40], shadow:[0, 2], dim:[0, .85], glowAmt:[0, 1], blur:[0, 100], bright:[.1, 1], wallDim:[0, .9], fxAmt:[.1, 1], vignette:[0, 1], tscale:[.5, 2.2], track:[-.06, .3], playSize:[.8, 1.4], spd:[.5, 2], volume:[0, 1]};
+const TEXTMAX = {header:24, playLabel:16, css:20000};
+const pct = v => Math.round(v * 100) + '%', px = v => v + 'px', deg = v => v + '°', em = v => (v < 0 ? '−' : '') + Math.abs(v).toFixed(2) + 'em', times = v => (+v).toFixed(1) + '×';
+const TABS = [['themes', 'Themes'], ['layout', 'Layout'], ['cards', 'Cards'], ['colours', 'Colours'], ['back', 'Background'], ['text', 'Text'], ['bar', 'Top bar'], ['buttons', 'Buttons'], ['motion', 'Motion & sound'], ['adv', 'Advanced']];
+const CTRL = {
+  themes:[{type:'themes'}, {sec:'My themes'}, {type:'mine'}],
+  layout:[
+    {k:'layout', label:'Layout', type:'layouts'},
+    {k:'style', label:'Carousel style', type:'seg', opts:[['flow', 'Cover flow'], ['flat', 'Flat']], when:u => u.layout === 'carousel'},
+    {k:'tilt', label:'Tilt', type:'range', min:0, max:40, step:1, fmt:deg, when:u => u.layout === 'carousel' && u.style === 'flow'},
+    {k:'cols', label:'Columns', type:'seg', opts:[['0', 'Auto'], ['2', '2'], ['3', '3'], ['4', '4'], ['5', '5'], ['6', '6']], when:u => u.layout === 'grid'},
+    {k:'size', label:'Size', type:'range', min:.6, max:1.5, step:.05, fmt:pct},
+    {k:'gap', label:'Spacing', type:'range', min:.5, max:1.8, step:.05, fmt:pct},
+    {k:'ialign', label:'Title and buttons', type:'seg', opts:[['auto', 'Auto'], ['left', 'Left'], ['center', 'Centre'], ['right', 'Right']], when:u => u.layout !== 'grid'},
+    {k:'caps', label:'Names under games', type:'switch', when:u => ['tiles', 'grid', 'hero'].includes(u.layout)},
+    {k:'showMeta', label:'Status line under the title', type:'switch'}
+  ],
+  cards:[
+    {k:'shape', label:'Shape', type:'seg', opts:[['wide', 'Wide'], ['square', 'Square'], ['box', 'Box'], ['tall', 'Tall'], ['circle', 'Circle']]},
+    {k:'fit', label:'Cover image', type:'seg', opts:[['cover', 'Fill the card'], ['contain', 'Show all of it']]},
+    {k:'radius', label:'Corner rounding', type:'range', min:0, max:40, step:1, fmt:px, when:u => u.shape !== 'circle'},
+    {k:'border', label:'Border', type:'seg', opts:[['none', 'None'], ['thin', 'Thin'], ['thick', 'Thick'], ['glow', 'Glow']]},
+    {k:'ffx', label:'Selected game', type:'seg', opts:[['scale', 'Grow'], ['lift', 'Lift'], ['glow', 'Glow'], ['outline', 'Outline'], ['none', 'None']]},
+    {k:'shadow', label:'Shadow', type:'range', min:0, max:2, step:.1, fmt:pct},
+    {k:'dim', label:'Dim the other games', type:'range', min:0, max:.85, step:.05, fmt:pct},
+    {k:'reflect', label:'Reflection', type:'switch'},
+    {k:'dots', label:'Status dots', type:'switch'},
+    {k:'names', label:'Names on default covers', type:'switch'}
+  ],
+  colours:[
+    {k:'accent', label:'Accent', type:'color', sw:['#f4ead6', '#ffffff', '#ffd166', '#ff8a5c', '#ff4d6d', '#ff3df2', '#b39cff', '#2f6bff', '#22e4ff', '#74da90']},
+    {k:'bg', label:'Background', type:'color', sw:['#0a0b0d', '#000000', '#0e1116', '#10131c', '#1b1f3a', '#17111a', '#09020f', '#ebedf0', '#efe9dd', '#e8eef7']},
+    {k:'bg2', label:'Fade background to', type:'color', none:'No gradient', sw:['#161b24', '#1a0533', '#3a1f4f', '#0b1230', '#140326', '#d8dde6', '#f7d9c4']},
+    {k:'ink', label:'Text', type:'color', none:'Automatic', sw:['#ffffff', '#f4f1ea', '#16171a', '#ffd166', '#22e4ff']},
+    {k:'glow', label:'Glow behind the game', type:'seg', opts:[['game', 'Game colour'], ['accent', 'Accent'], ['off', 'Off']]},
+    {k:'glowAmt', label:'Glow strength', type:'range', min:0, max:1, step:.05, fmt:pct, when:u => u.glow !== 'off'}
+  ],
+  back:[
+    {k:'backdrop', label:'Game art behind everything', type:'seg', opts:[['off', 'Off'], ['blur', 'Blurred'], ['sharp', 'Sharp']]},
+    {k:'blur', label:'Blur', type:'range', min:0, max:100, step:2, fmt:px, when:u => u.backdrop === 'blur'},
+    {k:'bright', label:'Art brightness', type:'range', min:.1, max:1, step:.05, fmt:pct, when:u => u.backdrop !== 'off'},
+    {type:'wall'},
+    {k:'wallDim', label:'Wallpaper dimming', type:'range', min:0, max:.9, step:.05, fmt:pct, when:u => !!u.wall},
+    {k:'fx', label:'Animated effect', type:'seg', opts:[['none', 'None'], ['aurora', 'Aurora'], ['stars', 'Stars'], ['grid', 'Retro grid'], ['bubbles', 'Bubbles'], ['scan', 'Scanlines'], ['grain', 'Film grain']]},
+    {k:'fxAmt', label:'Effect strength', type:'range', min:.1, max:1, step:.05, fmt:pct, when:u => u.fx !== 'none'},
+    {k:'vignette', label:'Dark edges', type:'range', min:0, max:1, step:.05, fmt:pct}
+  ],
+  text:[
+    {k:'font', label:'Font', type:'fonts'},
+    {k:'tscale', label:'Title size', type:'range', min:.5, max:2.2, step:.05, fmt:pct},
+    {k:'tweight', label:'Title weight', type:'seg', opts:[['400', 'Regular'], ['600', 'Semi'], ['700', 'Bold'], ['800', 'Heavy'], ['900', 'Black']]},
+    {k:'tcase', label:'Letters', type:'seg', opts:[['none', 'As typed'], ['upper', 'ALL CAPS']]},
+    {k:'track', label:'Letter spacing', type:'range', min:-.06, max:.3, step:.01, fmt:em},
+    {k:'header', label:'Header text', type:'text'}
+  ],
+  bar:[
+    {k:'barStyle', label:'Style', type:'seg', opts:[['plain', 'Plain'], ['glass', 'Glass']]},
+    {k:'showCount', label:'Game count', type:'switch'},
+    {k:'showPad', label:'Controller button', type:'switch'},
+    {k:'showCust', label:'Customize button (also in the gear menu)', type:'switch'},
+    {k:'showDate', label:'Date', type:'switch'},
+    {k:'showClock', label:'Clock', type:'switch'},
+    {k:'clock24', label:'24-hour clock', type:'switch', when:u => u.showClock},
+    {k:'showNet', label:'Wi-Fi status', type:'switch'}
+  ],
+  buttons:[
+    {k:'playStyle', label:'Play button', type:'seg', opts:[['pill', 'Pill'], ['rounded', 'Rounded'], ['square', 'Square'], ['outline', 'Outline'], ['text', 'Text'], ['icon', 'Icon']]},
+    {k:'playLabel', label:'Play button text', type:'text'},
+    {k:'playSize', label:'Button size', type:'range', min:.8, max:1.4, step:.05, fmt:pct},
+    {k:'showOpt', label:'Game options button', type:'switch'}
+  ],
+  motion:[
+    {k:'motion', label:'Animations', type:'switch'},
+    {k:'spd', label:'Animation speed', type:'range', min:.5, max:2, step:.1, fmt:times, when:u => u.motion},
+    {k:'entrance', label:'Fade in when opened', type:'switch', when:u => u.motion},
+    {k:'launchFx', label:'Launch screen', type:'seg', opts:[['zoom', 'Zoom'], ['fade', 'Fade'], ['none', 'Off']]},
+    {k:'tapPlay', label:'Tap the selected game to play', type:'switch'},
+    {k:'sound', label:'Sounds', type:'switch'},
+    {k:'pack', label:'Sound style', type:'seg', opts:[['soft', 'Soft'], ['retro', 'Retro'], ['glass', 'Glass']], when:u => u.sound},
+    {k:'volume', label:'Volume', type:'range', min:0, max:1, step:.05, fmt:pct, when:u => u.sound}
+  ],
+  adv:[{sec:'Custom CSS'}, {type:'css'}, {sec:'Share a look'}, {type:'code'}, {sec:'Backup'}, {type:'backup'}, {type:'reset'}]
+};
+const PACKS = {
+  soft:{tick:[1800, 1800, .016, .035, 'sine'], open:[880, 1320, .07, .04, 'sine'], back:[990, 660, .07, .035, 'sine'], go:[520, 1040, .16, .06, 'triangle']},
+  retro:{tick:[880, 880, .03, .025, 'square'], open:[660, 990, .08, .025, 'square'], back:[990, 440, .08, .025, 'square'], go:[440, 1760, .22, .035, 'square']},
+  glass:{tick:[2600, 2400, .03, .03, 'triangle'], open:[1760, 2640, .12, .035, 'triangle'], back:[2200, 1320, .1, .03, 'triangle'], go:[1320, 2640, .25, .05, 'sine']}
+};
 const KEY = 'game-launcher-v1';
 const $ = s => document.querySelector(s);
-const rs = document.documentElement.style;
-const sc = $('#sc'), title = $('#title'), meta = $('#meta'), count = $('#count'), play = $('#play'), playTxt = $('#playTxt'), acts = $('#acts'), empty = $('#empty'), headTxt = $('#headTxt');
+const rs = document.documentElement.style, BODY = document.body;
+const sc = $('#sc'), title = $('#title'), meta = $('#meta'), count = $('#count'), play = $('#play'), playTxt = $('#playTxt'), acts = $('#acts'), empty = $('#empty'), headTxt = $('#headTxt'), pv = $('#pv');
 const sheet = $('#sheet'), sheetT = $('#sheetT'), sheetB = $('#sheetB'), toastEl = $('#toast'), chip = $('#chip'), fileIn = $('#file'), wallIn = $('#wallFile'), restoreIn = $('#restoreFile');
-const net = $('#net'), clock = $('#clock'), padBtn = $('#padBtn'), goEl = $('#go'), ambA = $('#ambA'), ambB = $('#ambB'), wallEl = $('#wall'), cust = $('#cust'), custB = $('#custB'), themeMeta = $('meta[name=theme-color]');
+const net = $('#net'), clock = $('#clock'), dateEl = $('#date'), padBtn = $('#padBtn'), goEl = $('#go'), abA = $('#abA'), abB = $('#abB'), wallEl = $('#wall'), fxb = $('#fxb'), fxf = $('#fxf');
+const cust = $('#cust'), custB = $('#custB'), custTabs = $('#custTabs'), userCss = $('#userCss'), themeMeta = $('meta[name=theme-color]');
 const framed = (() => { try { return window.self !== window.top } catch (e) { return true } })();
 const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-let games = [], cur = 0, seen = {}, ui = {...UI_DEF}, slots = [], cards = [], rings = [], shades = [];
-let cw = 360, step = 224, raf = 0, svT = 0, tT = 0, ambT = 0, pend = null, pendT = 0, draft = null, editing = -1, gpPrev = {}, gpOn = false, actx = null;
+let games = [], cur = 0, seen = {}, ui = {...UI_DEF}, mine = [], items = [], cards = [], rings = [], shades = [], onIdx = -1;
+let cw = 360, step = 224, raf = 0, svT = 0, tT = 0, ambT = 0, cssT = 0, pend = null, pendT = 0, draft = null, editing = -1, gpPrev = {}, gpOn = false, actx = null;
+let tab = 'themes', shownLayout = '', fxShown = '', ambKey = '', ambOn = null, pvKey = '', starRAF = 0, starSize = null;
 
 function esc(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])) }
 function hasScheme(s){ return /^[a-z][a-z0-9+.-]*:/i.test(String(s || '').trim()) }
@@ -315,19 +537,23 @@ function hueOf(s){ let h = 0; for (const ch of s) h = (h * 31 + ch.codePointAt(0
 function uid(){ return 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) }
 function split(t){ const i = t.indexOf(': '); return i > 0 && i < t.length - 2 ? [t.slice(0, i), t.slice(i + 2)] : ['', t] }
 function ago(t){ const m = Math.round((Date.now() - t) / 6e4); if (m < 1) return 'just now'; if (m < 60) return m + ' min ago'; const h = Math.round(m / 60); if (h < 24) return h + (h > 1 ? ' hours ago' : ' hour ago'); const d = Math.round(h / 24); return d > 1 ? d + ' days ago' : 'yesterday' }
-function onColor(h){ const n = parseInt(h.slice(1), 16); return ((n >> 16 & 255) * 299 + (n >> 8 & 255) * 587 + (n & 255) * 114) / 1000 > 150 ? '#141414' : '#ffffff' }
+function rgb(h){ const n = parseInt(h.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255] }
+function lum(h){ const f = c => { c /= 255; return c <= .03928 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4 }; const [r, g, b] = rgb(h); return .2126 * f(r) + .7152 * f(g) + .0722 * f(b) }
+function onColor(h){ return lum(h) > .36 ? '#141414' : '#ffffff' }
+function mix(c, p){ return `color-mix(in srgb, ${c} ${Math.round(Math.max(0, Math.min(1, p)) * 100)}%, transparent)` }
+function clamp(i){ return Math.max(0, Math.min(games.length - 1, i)) }
 function clean(g){
   const t = String(g.title || 'Untitled');
   let link = String(g.link || '').trim();
   if (!link && g.run) {                                   // older versions kept app links in "run"
     const r = String(g.run).trim();
-    if (hasScheme(r)) link = r;                           // typed as mariokartworld://
-    else if (/^[a-z][a-z0-9+.-]*$/i.test(r) && r !== t) link = r + '://';   // typed as just mariokartworld
+    if (hasScheme(r)) link = r;
+    else if (/^[a-z][a-z0-9+.-]*$/i.test(r) && r !== t) link = r + '://';
   }
   const cover = typeof g.cover === 'string' && /^(data:image\/|https?:\/\/)/i.test(g.cover) ? g.cover : '';
   return {id:String(g.id || uid()), title:t, link, hue:Number.isFinite(+g.hue) ? +g.hue : hueOf(t), cover, played:+g.played || 0};
 }
-/* Only accepts values the panel could have made, so an odd backup file can't break the page */
+/* Only accepts values Customize could have made, so an odd backup or theme code can't break the page */
 function sanitizeUI(o){
   const u = {};
   if (!o || typeof o !== 'object') return u;
@@ -335,29 +561,45 @@ function sanitizeUI(o){
     if (!(k in o)) continue;
     const d = UI_DEF[k], v = o[k];
     if (k === 'accent' || k === 'bg') { if (/^#[0-9a-f]{6}$/i.test(v)) u[k] = v.toLowerCase() }
+    else if (k === 'bg2') { if (v === 'none' || /^#[0-9a-f]{6}$/i.test(v)) u[k] = String(v).toLowerCase() }
+    else if (k === 'ink') { if (v === 'auto' || /^#[0-9a-f]{6}$/i.test(v)) u[k] = String(v).toLowerCase() }
     else if (k === 'wall') { if (v === '' || /^data:image\/[a-z+.-]+;base64,[a-z0-9+/=]+$/i.test(v)) u[k] = v }
-    else if (ENUMS[k]) { if (ENUMS[k].includes(v)) u[k] = v }
+    else if (ENUMS[k]) { if (ENUMS[k].includes(String(v))) u[k] = String(v) }
     else if (RANGES[k]) { const n = +v; if (Number.isFinite(n)) u[k] = Math.min(RANGES[k][1], Math.max(RANGES[k][0], n)) }
     else if (typeof d === 'boolean') u[k] = !!v;
-    else if (typeof d === 'string') u[k] = String(v).slice(0, 24);
+    else if (typeof d === 'string') u[k] = String(v).slice(0, TEXTMAX[k] || 24);
   }
   return u;
 }
+/* Settings saved by version 4 */
+function migrateUI(o, v){
+  if (!o || typeof o !== 'object') return {};
+  const u = {...o};
+  if ((v | 0) < 5) {
+    if (typeof u.coverBg === 'boolean') u.backdrop = u.coverBg ? 'blur' : 'off';
+    if (typeof u.titleSize === 'string') u.tscale = {s:.82, m:1, l:1.22}[u.titleSize] || 1;
+    if (typeof u.launchScreen === 'boolean') u.launchFx = u.launchScreen ? 'zoom' : 'none';
+    if (u.preset !== 'console') u.preset = '';
+  }
+  return u;
+}
+function cleanMine(list){ return Array.isArray(list) ? list.filter(t => t && t.name).slice(0, 30).map(t => ({id:String(t.id || uid()), name:String(t.name).slice(0, 24), ui:sanitizeUI(t.ui)})) : [] }
 
 function load(){
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || 'null');
     if (s && Array.isArray(s.games)) {
       games = s.games.filter(g => g && g.title).map(clean); cur = s.cur | 0; seen = s.seen || {};
-      ui = Object.assign({}, UI_DEF, sanitizeUI(s.ui));
-      if (!s.ui && s.prefs && s.prefs.sound === false) ui.sound = false;   // the sound switch used to live here
+      ui = Object.assign({}, UI_DEF, sanitizeUI(migrateUI(s.ui, s.v)));
+      if (!s.ui && s.prefs && s.prefs.sound === false) ui.sound = false;
       if ((s.v | 0) < 2) games.forEach(g => { if (g.id === 'pokopia' && g.title === 'Pokémon Pokopia') g.title = 'Pokemon Pokopia' });
+      mine = cleanMine(s.mine);
       return;
     }
   } catch (e) {}
   games = DEF.map(clean);
 }
-function save(){ try { localStorage.setItem(KEY, JSON.stringify({v:4, games, cur, seen, ui})); return true } catch (e) { return false } }
+function save(){ try { localStorage.setItem(KEY, JSON.stringify({v:5, games, cur, seen, ui, mine})); return true } catch (e) { return false } }
 function saveSoon(){ clearTimeout(svT); svT = setTimeout(save, 400) }
 
 function cover(g){
@@ -365,62 +607,119 @@ function cover(g){
   return `<div class="art" style="--ch:${Math.round(g.hue)}">${k ? `<span class="kick">${esc(k)}</span>` : ''}<span class="big">${esc(b)}</span></div>` + (g.cover ? `<img alt="" src="${esc(g.cover)}">` : '');
 }
 function hookImgs(root){ root.querySelectorAll('img').forEach(im => im.addEventListener('error', () => im.remove(), {once:true})) }
+function loadFont(key){
+  const f = FONTS[key]; if (!f || !f.g || document.getElementById('gf-' + key)) return;
+  const l = document.createElement('link'); l.id = 'gf-' + key; l.rel = 'stylesheet'; l.href = `https://fonts.googleapis.com/css2?family=${f.g}&display=swap`; document.head.appendChild(l);
+}
+function loadAllFonts(){ Object.keys(FONTS).forEach(loadFont) }
 
-/* Pushes every Customize setting into CSS variables and body classes */
+/* Pushes every Customize setting into CSS variables, data attributes and classes */
 function applyUI(){
-  const u = ui;
-  rs.setProperty('--accent', u.accent);
-  rs.setProperty('--on-accent', onColor(u.accent));
-  rs.setProperty('--bg', u.bg);
-  rs.setProperty('--glow', u.glow === 'off' ? 'transparent' : u.glow === 'accent' ? 'color-mix(in srgb, var(--accent) 30%, transparent)' : 'hsl(var(--gh) 58% 44% / .3)');
-  rs.setProperty('--blur', u.blur + 'px');
-  rs.setProperty('--radius', u.radius + 'px');
-  rs.setProperty('--ar', String(AR[u.shape]));
-  rs.setProperty('--fs', String(FS[u.shape]));
-  rs.setProperty('--ts', String(TS[u.titleSize]));
-  rs.setProperty('--font', FONTS[u.font]);
-  rs.setProperty('--wdim', String(u.wallDim));
-  wallEl.hidden = !u.wall;
-  wallEl.style.backgroundImage = u.wall ? `url("${u.wall}")` : 'none';
-  const B = document.body.classList;
-  B.toggle('nodots', !u.dots); B.toggle('nonames', !u.names); B.toggle('nocount', !u.showCount); B.toggle('noclock', !u.showClock);
-  B.toggle('nometa', !u.showMeta); B.toggle('still', !u.motion); B.toggle('noamb', !u.coverBg);
+  const u = ui, light = lum(u.bg) > .45, set = (k, v) => rs.setProperty(k, v);
+  const ink = /^#/.test(u.ink) ? u.ink : light ? '#16171a' : '#f4f1ea';
+  set('color-scheme', light ? 'light' : 'dark');
+  set('--bg', u.bg); set('--bgimg', /^#/.test(u.bg2) ? `linear-gradient(160deg, ${u.bg}, ${u.bg2})` : u.bg);
+  set('--ink', ink); set('--mute', mix(ink, .6));
+  set('--line', light ? 'rgba(0,0,0,.12)' : 'rgba(255,255,255,.1)'); set('--fill', light ? 'rgba(0,0,0,.05)' : 'rgba(255,255,255,.06)'); set('--fill2', light ? 'rgba(0,0,0,.1)' : 'rgba(255,255,255,.15)');
+  set('--panel', light ? '#f7f7f8' : '#14171b'); set('--field', light ? '#ffffff' : '#0d0f12'); set('--fline', light ? 'rgba(0,0,0,.16)' : '#2a2e35');
+  set('--ok', light ? '#1f9d55' : '#74da90'); set('--warn', light ? '#b7791f' : '#f2b84b');
+  set('--shc', light ? '.22' : '.5'); set('--tsh', light ? 'none' : '0 2px 18px rgba(0,0,0,.45)');
+  set('--accent', u.accent); set('--on-accent', onColor(u.accent)); set('--accglow', mix(u.accent, .24));
+  set('--glow', u.glow === 'off' ? 'transparent' : u.glow === 'accent' ? mix(u.accent, .5 * u.glowAmt) : `hsl(var(--gh) 58% 44% / ${(.5 * u.glowAmt).toFixed(2)})`);
+  set('--vigc', mix(u.bg, u.vignette * .92)); set('--heroL', mix(u.bg, .9)); set('--heroB', mix(u.bg, .95)); set('--goBg', mix(u.bg, .8));
+  set('--blur', u.blur + 'px'); set('--bd', String(u.bright));
+  set('--radius', u.shape === 'circle' ? '50%' : u.radius + 'px'); set('--ar', String(AR[u.shape])); set('--fs', String(FS[u.shape]));
+  const F = FONTS[u.font] || FONTS.system; set('--font', F.css); set('--fk', String(F.k || 1)); loadFont(u.font);
+  set('--ts', String(u.tscale)); set('--tw', u.tweight); set('--tt', u.tcase === 'upper' ? 'uppercase' : 'none'); set('--track', u.track + 'em');
+  set('--wdim', String(u.wallDim)); set('--sh', String(u.shadow)); set('--dim', String(u.dim)); set('--fxo', String(u.fxAmt));
+  set('--psz', String(u.playSize)); set('--spd', String(+(1 / u.spd).toFixed(3))); set('--gap', String(u.gap)); set('--size', String(u.size));
+  wallEl.hidden = !u.wall; wallEl.style.backgroundImage = u.wall ? `url("${u.wall}")` : 'none';
+  const ia = u.ialign !== 'auto' ? u.ialign : {carousel:'center', tiles:'left', hero:'left', grid:'left', list:'center'}[u.layout];
+  Object.assign(BODY.dataset, {layout:u.layout, style:u.style, ffx:u.ffx, border:u.border, play:u.playStyle, ia, backdrop:u.backdrop, bar:u.barStyle, fit:u.fit, launch:u.launchFx});
+  const C = BODY.classList;
+  C.toggle('light', light); C.toggle('nodots', !u.dots); C.toggle('nonames', !u.names); C.toggle('nocount', !u.showCount); C.toggle('nopad', !u.showPad); C.toggle('nocust', !u.showCust);
+  C.toggle('noclock', !u.showClock); C.toggle('nodate', !u.showDate); C.toggle('nonet', !u.showNet); C.toggle('nometa', !u.showMeta); C.toggle('noopt', !u.showOpt);
+  C.toggle('still', !u.motion); C.toggle('noentr', !u.entrance); C.toggle('reflect', u.reflect); C.toggle('caps', u.caps);
   headTxt.textContent = u.header.trim() || 'YOUR GAMES';
   if (themeMeta) themeMeta.setAttribute('content', u.bg);
-  layout();
+  if (userCss.textContent !== u.css) userCss.textContent = u.css;
+  effects(); tick();
+  if (shownLayout !== u.layout) { shownLayout = u.layout; render() } else { layout(); info() }
 }
 
+/* Animated background effects */
+function effects(){
+  const key = ui.fx + '|' + ui.motion;
+  if (key === fxShown) return;
+  fxShown = key; stopStars(); fxb.innerHTML = ''; fxf.innerHTML = '';
+  const f = ui.fx;
+  if (f === 'aurora') fxb.innerHTML = '<i class="au a1"></i><i class="au a2"></i><i class="au a3"></i>';
+  else if (f === 'stars') { fxb.innerHTML = '<canvas id="stars"></canvas>'; startStars() }
+  else if (f === 'grid') fxb.innerHTML = '<i class="sun"></i><i class="grid"></i>';
+  else if (f === 'bubbles') fxb.innerHTML = Array.from({length:14}, (_, i) => `<i class="bub" style="--x:${(i * 7.3 + 3) % 100}%;--s:${18 + (i * 37) % 70}px;--d:${9 + (i * 5) % 11}s;--l:-${((i * 1.7) % 9).toFixed(1)}s"></i>`).join('');
+  else if (f === 'scan') fxf.innerHTML = '<i class="scan"></i>';
+  else if (f === 'grain') fxf.innerHTML = '<i class="grain"></i>';
+}
+function startStars(){
+  const cv = $('#stars'); if (!cv) return;
+  const x = cv.getContext('2d'), r = Math.min(2, devicePixelRatio || 1);
+  let w = 0, h = 0, pts = [], last = 0;
+  starSize = () => { w = cv.width = Math.round(innerWidth * r); h = cv.height = Math.round(innerHeight * r); pts = Array.from({length:160}, () => ({x:Math.random() * w, y:Math.random() * h, z:Math.random() * .8 + .2, t:Math.random() * 6.3})) };
+  starSize(); addEventListener('resize', starSize);
+  const draw = () => { x.clearRect(0, 0, w, h); x.fillStyle = '#fff'; for (const p of pts) { x.globalAlpha = Math.max(.05, .35 + .45 * Math.sin(p.t) * p.z); const s = p.z * 2 * r; x.fillRect(p.x, p.y, s, s) } };
+  const loop = t => { starRAF = requestAnimationFrame(loop); if (t - last < 33) return; last = t; for (const p of pts) { p.x -= p.z * .5 * r * ui.spd; if (p.x < 0) { p.x = w; p.y = Math.random() * h } p.t += .06 * ui.spd } draw() };
+  if (ui.motion && !reduce) starRAF = requestAnimationFrame(loop); else draw();
+}
+function stopStars(){ cancelAnimationFrame(starRAF); starRAF = 0; if (starSize) { removeEventListener('resize', starSize); starSize = null } }
+
 function render(){
-  cur = Math.max(0, Math.min(cur, games.length - 1));
-  sc.innerHTML = '<div class="sp"></div>' + games.map((g, i) => `<div class="slot"><div class="card" data-i="${i}" role="button" aria-label="${esc(g.title)}">${cover(g)}<i class="dot${urlFor(g) ? '' : ' warn'}"></i><i class="ring"></i><i class="shade"></i></div></div>`).join('') + '<div class="sp"></div>';
-  slots = [...sc.querySelectorAll('.slot')];
-  cards = slots.map(s => s.firstElementChild);
-  rings = cards.map(c => c.querySelector('.ring'));
-  shades = cards.map(c => c.querySelector('.shade'));
+  cur = clamp(cur);
+  const L = ui.layout, card = g => `<div class="card">${cover(g)}<i class="dot${urlFor(g) ? '' : ' warn'}"></i><i class="ring"></i><i class="shade"></i></div>`;
+  const it = (g, i, inner) => `<div class="it" data-i="${i}" role="button" aria-label="${esc(g.title)}">${inner}</div>`;
+  let html = '';
+  if (L === 'carousel') html = '<div class="sp"></div>' + games.map((g, i) => it(g, i, card(g))).join('') + '<div class="sp"></div>';
+  else if (L === 'list') html = games.map((g, i) => { const u = urlFor(g); return it(g, i, card(g) + `<span class="nm"><b>${esc(g.title)}</b><small${u ? '' : ' class="warn"'}>${u ? (g.played ? 'Played ' + ago(g.played) : 'Ready to play') : 'Needs its URL scheme'}</small></span>`) }).join('');
+  else html = games.map((g, i) => it(g, i, card(g) + `<span class="cap">${esc(g.title)}</span>`)).join('');
+  sc.innerHTML = html;
+  items = [...sc.querySelectorAll('.it')];
+  cards = items.map(x => x.querySelector('.card')); rings = cards.map(c => c.querySelector('.ring')); shades = cards.map(c => c.querySelector('.shade'));
+  onIdx = -1; pvKey = '';
   hookImgs(sc);
   empty.hidden = games.length > 0;
   acts.hidden = !games.length;
+  sc.scrollTop = 0; sc.scrollLeft = 0;
   layout();
+  if (L !== 'carousel' && items[cur]) { items[cur].classList.add('on'); onIdx = cur; reveal(cur, false) }
   info();
 }
 function layout(){
   const W = sc.clientWidth, H = sc.clientHeight;
   if (!W || !H) return;
-  const ar = AR[ui.shape] || 16 / 9, land = innerWidth > innerHeight;
-  const base = Math.min(W * (land ? .5 : .86), H * .82 * ar, 820);
-  cw = Math.round(Math.min(base * ui.size, W * .96, H * .94 * ar));
-  step = Math.max(1, Math.round(cw * (ui.style === 'flat' ? 1.08 : .62) * ui.gap));
-  rs.setProperty('--cw', cw + 'px');
-  rs.setProperty('--step', step + 'px');
-  sc.scrollLeft = cur * step;
-  paint();
+  const L = ui.layout, ar = AR[ui.shape] || 16 / 9, land = innerWidth > innerHeight;
+  if (L === 'carousel') {
+    const base = Math.min(W * (land ? .5 : .86), H * (ui.reflect ? .64 : .82) * ar, 820);
+    cw = Math.round(Math.min(base * ui.size, W * .96, H * .94 * ar));
+    step = Math.max(1, Math.round(cw * (ui.style === 'flat' ? 1.08 : .62) * ui.gap));
+    rs.setProperty('--cw', cw + 'px'); rs.setProperty('--step', step + 'px');
+    sc.scrollLeft = cur * step;
+    paint();
+  } else if (L === 'tiles' || L === 'hero') {
+    const capH = ui.caps ? 26 : 0, th = (H - capH) * (L === 'hero' ? .8 : .72) * ui.size;
+    cw = Math.round(Math.max(40, Math.min(th * ar, W * (L === 'hero' ? .42 : .64))));
+    rs.setProperty('--cw', cw + 'px');
+    reveal(cur, false);
+  } else if (L === 'grid') {
+    const per = {wide:1.45, square:1, box:.8, tall:.7, circle:1}[ui.shape] || 1, gw = Math.round((land ? 150 : 140) * ui.size * per);
+    rs.setProperty('--gtc', ui.cols === '0' ? `repeat(auto-fill,minmax(min(${gw}px,100%),1fr))` : `repeat(${ui.cols},minmax(0,1fr))`);
+    reveal(cur, false);
+  } else reveal(cur, false);
 }
 function paint(){
-  if (!cards.length) return;
+  if (ui.layout !== 'carousel' || !cards.length) return;
   const pos = step ? sc.scrollLeft / step : 0, flat = ui.style === 'flat';
   for (let i = 0; i < cards.length; i++) {
     const d = i - pos, a = Math.abs(d), s = Math.sign(d);
-    const p = flat ? a : a <= 1 ? a : 1 + (a - 1) * .32;      // distance from the middle, in card steps
+    const p = flat ? a : a <= 1 ? a : 1 + (a - 1) * .32;
     const dx = (s * p - d) * step;
     const k = flat ? 1 - .1 * Math.min(a, 1) : a <= 1 ? 1 - .18 * a : Math.max(.5, .82 - .08 * (a - 1));
     const ry = flat ? 0 : -s * Math.min(a, 1) * ui.tilt;
@@ -428,49 +727,89 @@ function paint(){
     c.style.transform = `translateX(${dx.toFixed(1)}px) scale(${k.toFixed(3)}) perspective(${cw * 3}px) rotateY(${ry.toFixed(2)}deg)`;
     c.style.opacity = a > fade ? Math.max(0, fade + 1 - a).toFixed(2) : 1;
     c.style.visibility = a > fade + 1 ? 'hidden' : '';
-    shades[i].style.opacity = (Math.min(a, 1.5) * .4).toFixed(2);
+    shades[i].style.opacity = (Math.min(a, 1.5) * ui.dim).toFixed(2);
     rings[i].style.opacity = Math.max(0, 1 - a * 2.5).toFixed(2);
-    slots[i].style.zIndex = 100 - Math.round(a * 10);
+    items[i].style.zIndex = 100 - Math.round(a * 10);
   }
-  const n = Math.max(0, Math.min(games.length - 1, Math.round(pos)));
+  const n = clamp(Math.round(pos));
+  if (onIdx !== n) { if (items[onIdx]) items[onIdx].classList.remove('on'); if (items[n]) items[n].classList.add('on'); onIdx = n }
   if (n !== cur) { cur = n; info(); sfx('tick') }
+}
+/* Keeps the selected game in view in the scrolling layouts */
+function reveal(i, smooth){
+  const it = items[i]; if (!it || ui.layout === 'carousel') return;
+  const r = it.getBoundingClientRect(), b = sc.getBoundingClientRect(), pad = 16;
+  let dx = 0, dy = 0;
+  if (r.left < b.left + pad) dx = r.left - b.left - pad; else if (r.right > b.right - pad) dx = Math.min(r.right - b.right + pad, r.left - b.left - pad);
+  if (r.top < b.top + pad) dy = r.top - b.top - pad; else if (r.bottom > b.bottom - pad) dy = Math.min(r.bottom - b.bottom + pad, r.top - b.top - pad);
+  if (dx || dy) sc.scrollBy({left:dx, top:dy, behavior:smooth && ui.motion && !reduce ? 'smooth' : 'auto'});
+}
+function focusItem(i){
+  if (!games.length) return;
+  i = clamp(i);
+  if (ui.layout === 'carousel') { go(i); return }
+  if (items[onIdx]) items[onIdx].classList.remove('on');
+  const changed = i !== cur;
+  cur = i; onIdx = i;
+  if (items[i]) items[i].classList.add('on');
+  reveal(i, true);
+  info();
+  if (changed) sfx('tick');
+}
+function gridCols(){ if (items.length < 2) return 1; const t = items[0].offsetTop; let n = 0; for (const it of items) { if (it.offsetTop !== t) break; n++ } return Math.max(1, n) }
+function move(dx, dy){
+  const L = ui.layout;
+  if (L === 'grid') focusItem(cur + dx + dy * gridCols());
+  else if (L === 'list') focusItem(cur + dx + dy);
+  else if (dx) focusItem(cur + dx);
 }
 function info(){
   const g = games[cur];
   count.textContent = games.length ? `${cur + 1} of ${games.length}` : '';
-  if (!g) { title.textContent = ''; meta.textContent = ''; play.href = '#'; ambient(null); return }
+  if (!g) { title.textContent = ''; meta.textContent = ''; play.href = '#'; pv.innerHTML = ''; ambient(null); return }
   const u = urlFor(g);
   title.textContent = g.title;
   meta.textContent = !u ? 'Add its URL scheme to play' : g.played ? 'Last played ' + ago(g.played) : 'Ready to play';
   meta.classList.toggle('warn', !u);
   play.href = u || '#';
   play.classList.toggle('setup', !u);
-  playTxt.textContent = u ? 'Play' : 'Set up';
+  playTxt.textContent = u ? (ui.playLabel.trim() || 'Play') : 'Set up';
   play.querySelector('use').setAttribute('href', u ? '#i-play' : '#i-link');
+  play.setAttribute('aria-label', (u ? (ui.playLabel.trim() || 'Play') : 'Set up') + ' ' + g.title);
+  if (ui.layout === 'list') { const k = g.id + g.cover + g.hue + g.title; if (k !== pvKey) { pvKey = k; pv.innerHTML = cover(g); hookImgs(pv) } }
   rs.setProperty('--gh', Math.round(g.hue));
-  clearTimeout(ambT); ambT = setTimeout(() => ambient(games[cur]), 140);
+  clearTimeout(ambT); ambT = setTimeout(() => ambient(games[cur]), 120);
   saveSoon();
 }
-/* Blurred cover of the focused game behind everything; two images crossfade */
+/* The selected game's art behind everything (blurred or sharp); two layers crossfade */
 function ambient(g){
-  const src = g && g.cover ? g.cover : '';
-  const on = ambA.classList.contains('on') ? ambA : ambB.classList.contains('on') ? ambB : null;
-  if (on && on.getAttribute('src') === src) return;
-  if (!src) { ambA.classList.remove('on'); ambB.classList.remove('on'); return }
-  const next = on === ambA ? ambB : ambA;
-  const show = () => { if (next.getAttribute('src') !== src) return; next.classList.add('on'); if (on && on !== next) on.classList.remove('on') };
-  next.onload = show;
-  next.onerror = () => next.classList.remove('on');
-  if (next.getAttribute('src') === src && next.complete && next.naturalWidth) show(); else next.src = src;
+  const key = g ? g.id + '|' + g.cover + '|' + g.hue : '';
+  if (key === ambKey) return;
+  ambKey = key;
+  const next = ambOn === abA ? abB : abA, prev = ambOn;
+  if (!g) { abA.classList.remove('on'); abB.classList.remove('on'); ambOn = null; return }
+  next.innerHTML = cover(g); hookImgs(next);
+  requestAnimationFrame(() => { next.classList.add('on'); if (prev) prev.classList.remove('on') });
+  ambOn = next;
 }
 function go(i){
   if (!games.length) return;
-  i = Math.max(0, Math.min(games.length - 1, i));
-  sc.scrollTo({left: i * step, behavior: reduce || !ui.motion ? 'auto' : 'smooth'});
+  i = clamp(i);
+  sc.scrollTo({left:i * step, behavior:reduce || !ui.motion ? 'auto' : 'smooth'});
 }
 
 function toast(msg, ms = 2600){ toastEl.textContent = msg; toastEl.classList.add('on'); clearTimeout(tT); tT = setTimeout(() => toastEl.classList.remove('on'), ms) }
 function openUrl(u){ const a = document.createElement('a'); a.href = u; document.body.appendChild(a); a.click(); a.remove() }
+function copyText(t, done){
+  let ok = false;
+  const ta = document.createElement('textarea');
+  ta.value = t; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;left:0;top:0;opacity:0;font-size:16px';
+  document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, t.length);
+  try { ok = document.execCommand('copy') } catch (e) {}
+  ta.remove();
+  if (ok) { toast(done); return }
+  try { navigator.clipboard.writeText(t).then(() => toast(done), () => toast('Couldn’t copy here')) } catch (e) { toast('Couldn’t copy here') }
+}
 function showGo(g){
   const c = $('#goCard'); c.innerHTML = cover(g); hookImgs(c);
   $('#goTitle').textContent = g.title;
@@ -491,7 +830,7 @@ function armLaunch(g){
 function launch(g){
   const u = urlFor(g);
   if (!u) { const i = games.indexOf(g); if (i >= 0) editSheet(i, true); return }
-  sfx('go'); if (ui.launchScreen) showGo(g); armLaunch(g); openUrl(u);
+  sfx('go'); if (ui.launchFx !== 'none') showGo(g); armLaunch(g); openUrl(u);
 }
 /* Shrinks a photo for storage and picks its main colour for the glow */
 function readImage(file, max = 960, q = .82){
@@ -512,7 +851,7 @@ function readImage(file, max = 960, q = .82){
         for (let i = 0; i < d.length; i += 4) { const w = (Math.max(d[i], d[i+1], d[i+2]) - Math.min(d[i], d[i+1], d[i+2])) / 255 + .05; r += d[i] * w; gr += d[i+1] * w; b += d[i+2] * w; n += w }
         r /= n; gr /= n; b /= n;
         const mx = Math.max(r, gr, b), mn = Math.min(r, gr, b);
-        if (mx - mn > 8) { let h = mx === r ? ((gr - b) / (mx - mn)) % 6 : mx === gr ? (b - r) / (mx - mn) + 2 : (r - gr) / (mx - mn) + 4; hue = Math.round((h * 60 + 360) % 360) }
+        if (mx - mn > 8) { const h = mx === r ? ((gr - b) / (mx - mn)) % 6 : mx === gr ? (b - r) / (mx - mn) + 2 : (r - gr) / (mx - mn) + 4; hue = Math.round((h * 60 + 360) % 360) }
       } catch (e) {}
       res({url:c.toDataURL('image/jpeg', q), hue});
     };
@@ -532,7 +871,7 @@ function audio(){
 function unlockAudio(){ if (!ui.sound) return; const c = audio(); if (c && c.state !== 'running') { try { c.resume() } catch (e) {} } }
 function sfx(kind){
   if (!ui.sound || !ui.volume || !actx || actx.state !== 'running') return;
-  const S = {tick:[1800, 1800, .016, .035, 'sine'], open:[880, 1320, .07, .04, 'sine'], back:[990, 660, .07, .035, 'sine'], go:[520, 1040, .16, .06, 'triangle']}[kind];
+  const S = (PACKS[ui.pack] || PACKS.soft)[kind];
   if (!S) return;
   try {
     const t = actx.currentTime, o = actx.createOscillator(), v = actx.createGain(), vol = S[3] * ui.volume * 1.6;
@@ -554,12 +893,12 @@ function libSheet(){
 <div class="btns"><button class="btn pri" data-act="add"><svg><use href="#i-plus"/></svg>Add game</button><button class="btn" data-act="custom"><svg><use href="#i-palette"/></svg>Customize look</button></div>
 <p class="txt small" style="margin-top:16px">Play opens each game through the URL scheme in its Info.plist. Add the scheme in the game’s options. If iOS asks “Open in …?”, tap Open.</p>
 <div class="btns"><button class="btn dan" data-act="reset">Reset library</button></div>
-<p class="txt small" style="margin-top:14px">Game Launcher, version 4</p>`);
+<p class="txt small" style="margin-top:14px">Game Launcher, version 5</p>`);
 }
 function padSheet(){
   const p = pad();
   openSheet('Controller', `<p class="txt">${p ? 'Connected: <b>' + esc(p.id.replace(/\s*\(.*$/, '')) + '</b>' : 'No controller found. Pair one in iPhone Settings → Bluetooth, then press any button on it.'}</p>
-<div class="map"><div><kbd>◀ ▶</kbd><span>Move between games</span></div><div><kbd>A</kbd><span>Play</span></div><div><kbd>Y</kbd><span>Game options</span></div><div><kbd>B</kbd><span>Close a menu</span></div><div><kbd>L / R</kbd><span>Jump to first or last game</span></div><div><kbd>Menu</kbd><span>Library</span></div></div>`);
+<div class="map"><div><kbd>◀ ▶ ▲ ▼</kbd><span>Move between games</span></div><div><kbd>A</kbd><span>Play</span></div><div><kbd>Y</kbd><span>Game options</span></div><div><kbd>B</kbd><span>Close a menu</span></div><div><kbd>L / R</kbd><span>Jump to first or last game</span></div><div><kbd>Menu</kbd><span>Library</span></div></div>`);
 }
 function editSheet(i, focusLink){
   draft = i >= 0 ? {...games[i]} : {id:uid(), title:'', link:'', hue:Math.floor(Math.random() * 360), cover:'', played:0};
@@ -598,37 +937,70 @@ function saveDraft(){
   closeSheet(); render();
 }
 
-/* Customize panel: docked beside (or under) the launcher so every change previews live */
+/* Small drawing of a look: its colours plus the shape of its layout */
+function miniHTML(set){
+  const u = {...UI_DEF, ...set}, L = u.layout, light = lum(u.bg) > .45, ink = /^#/.test(u.ink) ? u.ink : light ? '#16171a' : '#f4f1ea';
+  const bg = /^#/.test(u.bg2) ? `linear-gradient(160deg,${u.bg},${u.bg2})` : u.bg, ac = u.accent, fg = light ? 'rgba(0,0,0,.16)' : 'rgba(255,255,255,.22)';
+  const r = u.shape === 'circle' ? '50%' : Math.min(u.radius / 3.2, 7).toFixed(1) + 'px', ring = `box-shadow:0 0 0 1.5px ${ac}`;
+  const box = (x, y, w, h, extra = '') => `<i style="left:${x}%;top:${y}%;width:${w}%;height:${h}%;background:${fg};border-radius:${r};${extra}"></i>`;
+  const bar = (x, y, w, h, c) => `<i style="left:${x}%;top:${y}%;width:${w}%;height:${h}%;background:${c};border-radius:9px"></i>`;
+  let s = '';
+  if (L === 'carousel') s = box(4, 28, 20, 32) + box(76, 28, 20, 32) + box(28, 18, 44, 50, ring) + bar(38, 75, 24, 5, ink) + bar(43, 84, 14, 7, ac);
+  else if (L === 'hero') s = `<i style="inset:0;background:linear-gradient(90deg,${u.bg} 8%,transparent 75%),linear-gradient(135deg,${fg},transparent 70%)"></i>` + bar(7, 28, 44, 9, ink) + bar(7, 42, 18, 7, ac) + [0, 1, 2, 3, 4].map(k => box(7 + k * 17, 64, 14, 24, k ? '' : ring)).join('');
+  else if (L === 'tiles') s = [0, 1, 2].map(k => box(7 + k * 30, 20, 26, 42, k ? '' : ring)).join('') + bar(7, 72, 30, 6, ink) + bar(7, 82, 16, 7, ac);
+  else if (L === 'grid') s = [0, 1, 2, 3, 4, 5, 6, 7].map(k => box(6 + (k % 4) * 22.5, 10 + Math.floor(k / 4) * 34, 19, 28, k ? '' : ring)).join('') + bar(6, 84, 30, 6, ink) + bar(78, 82, 16, 9, ac);
+  else s = [0, 1, 2, 3, 4].map(k => bar(6, 14 + k * 15, 34, 9, k ? fg : ac)).join('') + box(48, 14, 46, 48) + bar(56, 70, 30, 6, ink) + bar(63, 80, 16, 7, ac);
+  return `<span class="mini" style="background:${bg}">${s}</span>`;
+}
 function ctrlHTML(c){
   if (c.sec) return `<p class="sec">${c.sec}</p>`;
+  if (c.when && !c.when(ui)) return '';
   const v = ui[c.k];
   switch (c.type) {
-    case 'presets': return `<div class="pre">${Object.entries(PRESETS).map(([k, p]) => `<button class="pchip${ui.preset === k ? ' on' : ''}" data-preset="${k}"><i style="background:${p.set.bg}"><b style="background:${p.set.accent}"></b></i>${p.label}</button>`).join('')}</div>`;
-    case 'color': return `<div class="crow"><span>${c.label}</span><div class="sws">${c.sw.map(s => `<button class="swb${v === s ? ' on' : ''}" style="--c:${s}" data-k="${c.k}" data-v="${s}" aria-label="${c.label} ${s}"></button>`).join('')}<label class="swb pick${c.sw.includes(v) ? '' : ' on'}" aria-label="Pick any ${c.label.toLowerCase()} colour"><input type="color" data-k="${c.k}" value="${v}"></label></div></div>`;
+    case 'themes': return `<div class="thg">${Object.entries(THEMES).map(([k, t]) => `<button class="thc${ui.preset === k ? ' on' : ''}" data-theme="${k}">${miniHTML(t.set)}<span>${t.label}<small>${t.tag}</small></span></button>`).join('')}</div>`;
+    case 'mine': return `${mine.length ? `<div class="thg">${mine.map(t => `<div class="thc mine"><button class="mapply" data-mine="${esc(t.id)}">${miniHTML(t.ui)}<span>${esc(t.name)}</span></button><button class="mdel" data-mdel="${esc(t.id)}" aria-label="Delete ${esc(t.name)}"><svg><use href="#i-x"/></svg></button></div>`).join('')}</div>` : '<p class="txt small">Save the look you have now so you can switch back to it any time.</p>'}<div class="saverow"><input id="mineName" maxlength="24" placeholder="Name this look" autocomplete="off"><button class="btn sm pri" data-act="savemine">Save</button></div>`;
+    case 'layouts': return `<div class="crow"><span>${c.label}</span><div class="thg">${LAYOUTS.map(([k, n]) => `<button class="thc${v === k ? ' on' : ''}" data-k="layout" data-v="${k}">${miniHTML({...ui, layout:k})}<span>${n}</span></button>`).join('')}</div></div>`;
+    case 'fonts': return `<div class="crow"><span>${c.label}</span><div class="fonts">${Object.entries(FONTS).map(([k, f]) => `<button class="fontb${v === k ? ' on' : ''}" data-k="font" data-v="${k}" style="font-family:${esc(f.css)}">${f.n}</button>`).join('')}</div></div>`;
+    case 'color': {
+      const isHex = /^#/.test(v), noneV = c.k === 'ink' ? 'auto' : 'none';
+      const none = c.none ? `<button class="swb none${isHex ? '' : ' on'}" data-k="${c.k}" data-v="${noneV}" aria-label="${c.none}" title="${c.none}"></button>` : '';
+      return `<div class="crow"><span>${c.label}${c.none && !isHex ? ` <small>${c.none}</small>` : ''}</span><div class="sws">${none}${c.sw.map(s => `<button class="swb${v === s ? ' on' : ''}" style="--c:${s}" data-k="${c.k}" data-v="${s}" aria-label="${c.label} ${s}"></button>`).join('')}<label class="swb pick${isHex && !c.sw.includes(v) ? ' on' : ''}" aria-label="Pick any ${c.label.toLowerCase()} colour"><input type="color" data-k="${c.k}" value="${isHex ? v : c.k === 'ink' ? '#ffffff' : '#222222'}"></label></div></div>`;
+    }
     case 'seg': return `<div class="crow"><span>${c.label}</span><div class="seg">${c.opts.map(([o, l]) => `<button class="${v === o ? 'on' : ''}" data-k="${c.k}" data-v="${o}">${l}</button>`).join('')}</div></div>`;
     case 'switch': return `<label class="sw"><span>${c.label}</span><input type="checkbox" switch data-k="${c.k}"${v ? ' checked' : ''}></label>`;
     case 'range': return `<label class="rng"><span>${c.label}</span><output>${c.fmt(v)}</output><input type="range" data-k="${c.k}" min="${c.min}" max="${c.max}" step="${c.step}" value="${v}"></label>`;
-    case 'text': return `<label class="f">${c.label}<input data-k="${c.k}" value="${esc(v)}" maxlength="${c.max}" autocomplete="off" autocorrect="off" spellcheck="false"></label>`;
+    case 'text': return `<label class="f">${c.label}<input data-k="${c.k}" value="${esc(v)}" maxlength="${TEXTMAX[c.k] || 24}" autocomplete="off" autocorrect="off" spellcheck="false"></label>`;
     case 'wall': return `<div class="crow"><span>Wallpaper</span><div class="btns" style="margin:0"><label class="btn sm" for="wallFile">${ui.wall ? 'Change photo' : 'Choose photo'}</label>${ui.wall ? '<button class="btn sm" data-act="nowall">Remove</button>' : ''}</div></div>`;
-    case 'backup': return `<div class="btns" style="margin-top:6px"><button class="btn sm" data-act="backup">Back up</button><label class="btn sm" for="restoreFile">Restore</label></div><p class="txt small">Saves your games, covers and look in one file you can keep in Files and restore later, even on another phone.</p>`;
-    case 'reset': return `<div class="btns"><button class="btn dan" data-act="resetui">Reset all customizations</button></div>`;
+    case 'css': return `<label class="f">Applied on top of everything else<textarea id="cssIn" rows="8" spellcheck="false" autocapitalize="off" autocorrect="off" placeholder="/* Example */&#10;.info h1 { color: gold; }&#10;.card { border-radius: 0; }">${esc(ui.css)}</textarea></label><p class="txt small">Useful targets: <code>.card</code>, <code>.info h1</code>, <code>.play</code>, <code>.top</code>, <code>.cap</code>, <code>body[data-layout=grid]</code>. Empty the box to undo.</p>`;
+    case 'code': return `<p class="txt small">A theme code holds your whole look (everything except the wallpaper). Copy it to keep it or send it to a friend.</p><div class="btns" style="margin-top:4px"><button class="btn sm" data-act="copycode">Copy theme code</button></div><label class="f">Paste a theme code<textarea id="codeIn" rows="3" spellcheck="false" autocapitalize="off" autocorrect="off" placeholder="GL1:…"></textarea></label><div class="btns"><button class="btn sm" data-act="applycode">Apply code</button></div>`;
+    case 'backup': return `<div class="btns" style="margin-top:6px"><button class="btn sm" data-act="backup">Back up</button><label class="btn sm" for="restoreFile">Restore</label></div><p class="txt small">Saves your games, covers, look and saved themes in one file you can keep in Files and restore later, even on another phone.</p>`;
+    case 'reset': return `<div class="btns" style="margin-top:20px"><button class="btn dan" data-act="resetui">Reset all customizations</button></div>`;
   }
   return '';
 }
-function custHTML(){ return CTRL.map(ctrlHTML).join('') }
+function renderTabs(){ custTabs.innerHTML = TABS.map(([k, l]) => `<button class="tab${tab === k ? ' on' : ''}" data-tab="${k}">${l}</button>`).join('') }
+function custHTML(){ return (CTRL[tab] || []).map(ctrlHTML).join('') }
 function refreshCust(){ const top = cust.scrollTop; custB.innerHTML = custHTML(); cust.scrollTop = top }
-function custOpen(){ if (!sheet.hidden) { sheet.hidden = true; sheetB.innerHTML = ''; draft = null; editing = -1 } custB.innerHTML = custHTML(); cust.hidden = false; cust.scrollTop = 0; document.body.classList.add('custom'); sfx('open') }
-function custHide(){ if (cust.hidden) return; cust.hidden = true; document.body.classList.remove('custom') }
+function custOpen(){ if (!sheet.hidden) { sheet.hidden = true; sheetB.innerHTML = ''; draft = null; editing = -1 } renderTabs(); custB.innerHTML = custHTML(); cust.hidden = false; cust.scrollTop = 0; BODY.classList.add('custom'); if (tab === 'text') loadAllFonts(); sfx('open') }
+function custHide(){ if (cust.hidden) return; cust.hidden = true; BODY.classList.remove('custom') }
 function custClose(){ if (cust.hidden) return; custHide(); sfx('back') }
 function setUI(k, v, redraw){
   ui[k] = v;
-  if (LOOK.includes(k) && ui.preset) { ui.preset = ''; custB.querySelectorAll('.pchip.on').forEach(x => x.classList.remove('on')) }
+  if (LOOK.includes(k) && ui.preset) { ui.preset = ''; custB.querySelectorAll('[data-theme].on').forEach(x => x.classList.remove('on')) }
   applyUI(); saveSoon();
   if (redraw) refreshCust();
 }
+function applyLook(look, presetKey){
+  for (const k of LOOK) ui[k] = k in look ? look[k] : UI_DEF[k];
+  ui.preset = presetKey || '';
+  applyUI(); save(); refreshCust(); sfx('tick');
+}
+function lookOf(u){ const o = {}; for (const k of LOOK) o[k] = u[k]; return o }
+function themeCode(){ const o = lookOf(ui); o.css = ui.css; return 'GL1:' + btoa(unescape(encodeURIComponent(JSON.stringify(o)))) }
+function readCode(s){ s = String(s || '').trim(); if (/^GL1:/i.test(s)) s = decodeURIComponent(escape(atob(s.slice(4).replace(/\s+/g, '')))); return JSON.parse(s) }
 async function backup(){
   if (framed) { toast('Back up from the Home Screen version of the launcher.', 4000); return }
-  const data = JSON.stringify({app:'game-launcher', v:4, saved:new Date().toISOString(), games, cur, ui});
+  const data = JSON.stringify({app:'game-launcher', v:5, saved:new Date().toISOString(), games, cur, ui, mine});
   const name = 'game-launcher-backup.json';
   try {
     const file = new File([data], name, {type:'application/json'});
@@ -646,14 +1018,16 @@ function gpLoop(){
   const p = pad();
   if (!p) { gpOn = false; padBtn.classList.remove('live'); return }
   padBtn.classList.add('live');
-  const b = n => !!(p.buttons[n] && p.buttons[n].pressed), x = p.axes[0] || 0;
-  const now = {l:b(14) || x < -.6, r:b(15) || x > .6, a:b(0), b:b(1), y:b(3), lb:b(4), rb:b(5), menu:b(9)};
+  const b = n => !!(p.buttons[n] && p.buttons[n].pressed), x = p.axes[0] || 0, y = p.axes[1] || 0;
+  const now = {l:b(14) || x < -.6, r:b(15) || x > .6, u:b(12) || y < -.6, d:b(13) || y > .6, a:b(0), b:b(1), y:b(3), lb:b(4), rb:b(5), menu:b(9)};
   const hit = k => now[k] && !gpPrev[k];
   if (goEl.hidden && sheet.hidden) {
-    if (hit('l')) go(cur - 1);
-    if (hit('r')) go(cur + 1);
-    if (hit('lb')) go(0);
-    if (hit('rb')) go(games.length - 1);
+    if (hit('l')) move(-1, 0);
+    if (hit('r')) move(1, 0);
+    if (hit('u')) move(0, -1);
+    if (hit('d')) move(0, 1);
+    if (hit('lb')) focusItem(0);
+    if (hit('rb')) focusItem(games.length - 1);
     if (hit('a') && games[cur]) launch(games[cur]);
     if (hit('y') && games.length) editSheet(cur);
     if (hit('menu')) libSheet();
@@ -662,17 +1036,22 @@ function gpLoop(){
   gpPrev = now;
   requestAnimationFrame(gpLoop);
 }
-function tick(){ const d = new Date(); clock.textContent = (d.getHours() % 12 || 12) + ':' + String(d.getMinutes()).padStart(2, '0') }
+function tick(){
+  const d = new Date(), h = d.getHours(), m = String(d.getMinutes()).padStart(2, '0');
+  clock.textContent = ui.clock24 ? String(h).padStart(2, '0') + ':' + m : (h % 12 || 12) + ':' + m;
+  dateEl.textContent = d.toLocaleDateString(undefined, {weekday:'short', month:'short', day:'numeric'});
+}
 function netUpd(){ const on = navigator.onLine !== false; net.classList.toggle('off', !on); net.innerHTML = `<svg><use href="#i-${on ? 'wifi' : 'wifioff'}"/></svg>`; net.setAttribute('aria-label', on ? 'Online' : 'Offline') }
 function showChip(text, key){ $('#chipTxt').textContent = text; chip.hidden = false; $('#chipX').onclick = () => { chip.hidden = true; if (key) { seen[key] = 1; save() } } }
 
 play.addEventListener('click', e => { e.preventDefault(); if (games[cur]) launch(games[cur]) });
 sc.addEventListener('click', e => {
-  const c = e.target.closest('.card'); if (!c) return;
-  const i = +c.dataset.i;
-  if (i === cur && Math.abs(sc.scrollLeft - cur * step) < 6) { if (ui.tapPlay) launch(games[i]) } else go(i);
+  const it = e.target.closest('[data-i]'); if (!it) return;
+  const i = +it.dataset.i;
+  if (ui.layout === 'carousel') { if (i === cur && Math.abs(sc.scrollLeft - cur * step) < 6) { if (ui.tapPlay) launch(games[i]) } else go(i); return }
+  if (i === cur) { if (ui.tapPlay) launch(games[i]) } else focusItem(i);
 });
-sc.addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; paint() }) }, {passive:true});
+sc.addEventListener('scroll', () => { if (ui.layout === 'carousel' && !raf) raf = requestAnimationFrame(() => { raf = 0; paint() }) }, {passive:true});
 new ResizeObserver(() => layout()).observe(sc);
 $('#libBtn').addEventListener('click', libSheet);
 $('#custBtn').addEventListener('click', () => cust.hidden ? custOpen() : custClose());
@@ -715,25 +1094,53 @@ sheetB.addEventListener('input', e => {
   else return;
   drawPrev();
 });
+custTabs.addEventListener('click', e => {
+  const b = e.target.closest('[data-tab]'); if (!b) return;
+  tab = b.dataset.tab; renderTabs(); custB.innerHTML = custHTML(); cust.scrollTop = 0;
+  if (tab === 'text') loadAllFonts();
+  b.scrollIntoView({inline:'nearest', block:'nearest'}); sfx('tick');
+});
 custB.addEventListener('click', e => {
-  const pr = e.target.closest('[data-preset]');
-  if (pr) { Object.assign(ui, PRESETS[pr.dataset.preset].set); ui.preset = pr.dataset.preset; applyUI(); saveSoon(); refreshCust(); sfx('tick'); return }
+  const th = e.target.closest('[data-theme]');
+  if (th) { applyLook(THEMES[th.dataset.theme].set, th.dataset.theme); return }
+  const mi = e.target.closest('[data-mine]');
+  if (mi) { const t = mine.find(x => x.id === mi.dataset.mine); if (t) { applyLook(t.ui, ''); toast(`Switched to ${t.name}`) } return }
+  const md = e.target.closest('[data-mdel]');
+  if (md) { const t = mine.find(x => x.id === md.dataset.mdel); if (!t) return; if (!arm(md, '×?')) { toast(`Tap × again to delete ${t.name}`); return } mine = mine.filter(x => x !== t); save(); refreshCust(); return }
   const b = e.target.closest('button[data-k][data-v]');
   if (b) { setUI(b.dataset.k, b.dataset.v, true); sfx('tick'); return }
   const a = e.target.closest('[data-act]'); if (!a) return;
-  if (a.dataset.act === 'nowall') { ui.wall = ''; applyUI(); save(); refreshCust() }
-  else if (a.dataset.act === 'backup') backup();
-  else if (a.dataset.act === 'resetui') { if (!arm(a, 'Tap again to reset')) return; ui = {...UI_DEF}; applyUI(); save(); refreshCust(); toast('Look reset to default') }
+  const act = a.dataset.act;
+  if (act === 'nowall') { ui.wall = ''; applyUI(); save(); refreshCust() }
+  else if (act === 'backup') backup();
+  else if (act === 'resetui') { if (!arm(a, 'Tap again to reset')) return; const keep = {wall:ui.wall}; ui = {...UI_DEF, ...keep}; applyUI(); save(); refreshCust(); toast('Look reset to default') }
+  else if (act === 'savemine') {
+    const inp = $('#mineName'), name = (inp && inp.value.trim()) || `My theme ${mine.length + 1}`;
+    if (mine.length >= 30) { toast('You can keep up to 30 themes. Delete one first.'); return }
+    mine.unshift({id:uid(), name:name.slice(0, 24), ui:lookOf(ui)}); save(); refreshCust(); toast(`Saved “${name}”`);
+  }
+  else if (act === 'copycode') copyText(themeCode(), 'Theme code copied');
+  else if (act === 'applycode') {
+    const box = $('#codeIn');
+    try {
+      const o = sanitizeUI(readCode(box && box.value));
+      if (!Object.keys(o).length) throw new Error('empty');
+      const css = 'css' in o ? o.css : ui.css;
+      applyLook({...lookOf(UI_DEF), ...o}, ''); ui.css = css; applyUI(); save(); refreshCust(); toast('Theme code applied');
+    } catch (err) { toast('That isn’t a theme code') }
+  }
 });
 custB.addEventListener('input', e => {
-  const t = e.target, k = t.dataset.k; if (!k) return;
-  if (t.type === 'range') { const v = +t.value, c = CTRL.find(x => x.k === k), o = t.parentElement.querySelector('output'); if (o && c) o.textContent = c.fmt(v); setUI(k, v) }
+  const t = e.target;
+  if (t.id === 'cssIn') { clearTimeout(cssT); cssT = setTimeout(() => { ui.css = t.value.slice(0, TEXTMAX.css); applyUI(); saveSoon() }, 250); return }
+  const k = t.dataset.k; if (!k) return;
+  if (t.type === 'range') { const v = +t.value, c = CTRL[tab].find(x => x.k === k), o = t.parentElement.querySelector('output'); if (o && c) o.textContent = c.fmt(v); setUI(k, v) }
   else if (t.type === 'color') { if (/^#[0-9a-f]{6}$/i.test(t.value)) setUI(k, t.value.toLowerCase()) }
-  else if (t.type === 'text') setUI(k, t.value.slice(0, 24));
+  else if (t.type === 'text') setUI(k, t.value.slice(0, TEXTMAX[k] || 24));
 });
 custB.addEventListener('change', e => {
   const t = e.target, k = t.dataset.k; if (!k) return;
-  if (t.type === 'checkbox') { setUI(k, t.checked); if (k === 'sound' && t.checked) { unlockAudio(); setTimeout(() => sfx('open'), 60) } }
+  if (t.type === 'checkbox') { setUI(k, t.checked, true); if (k === 'sound' && t.checked) { unlockAudio(); setTimeout(() => sfx('open'), 60) } }
   else if (t.type === 'color') refreshCust();
 });
 fileIn.addEventListener('change', async () => {
@@ -762,12 +1169,13 @@ restoreIn.addEventListener('change', async () => {
     const s = JSON.parse(await f.text());
     if (!s || !Array.isArray(s.games)) throw new Error('not a backup');
     games = s.games.filter(g => g && g.title).map(clean);
-    ui = Object.assign({}, UI_DEF, sanitizeUI(s.ui));
+    ui = Object.assign({}, UI_DEF, sanitizeUI(migrateUI(s.ui, s.v)));
+    mine = cleanMine(s.mine);
     cur = Math.max(0, s.cur | 0);
-    applyUI(); render();
+    shownLayout = ''; applyUI();
     if (!save()) toast('Restored, but it’s too big to keep after you close the launcher.', 5000);
     else toast(`Restored ${games.length} game${games.length === 1 ? '' : 's'} and your look`);
-    if (!cust.hidden) refreshCust();
+    if (!cust.hidden) { renderTabs(); refreshCust() }
   } catch (e) { toast('That file isn’t a launcher backup') }
 });
 document.addEventListener('visibilitychange', () => {
@@ -783,10 +1191,13 @@ addEventListener('keydown', e => {
   if (!goEl.hidden) { if (e.key === 'Escape') hideGo(); return }
   if (!sheet.hidden) { if (e.key === 'Escape') closeSheet(); return }
   if (e.target && e.target.closest && e.target.closest('#cust')) { if (e.key === 'Escape') custClose(); return }
-  if (e.key === 'Escape') custClose();
-  else if (e.key === 'ArrowRight') { e.preventDefault(); go(cur + 1) }
-  else if (e.key === 'ArrowLeft') { e.preventDefault(); go(cur - 1) }
-  else if (e.key === 'Enter' && (document.activeElement === document.body || !document.activeElement) && games[cur]) launch(games[cur]);
+  const k = e.key;
+  if (k === 'Escape') custClose();
+  else if (k === 'ArrowRight') { e.preventDefault(); move(1, 0) }
+  else if (k === 'ArrowLeft') { e.preventDefault(); move(-1, 0) }
+  else if (k === 'ArrowDown') { e.preventDefault(); move(0, 1) }
+  else if (k === 'ArrowUp') { e.preventDefault(); move(0, -1) }
+  else if (k === 'Enter' && (document.activeElement === document.body || !document.activeElement) && games[cur]) launch(games[cur]);
 });
 ['touchend', 'click', 'keydown'].forEach(ev => addEventListener(ev, unlockAudio, {capture:true, passive:true}));
 addEventListener('gamepadconnected', () => { padBtn.classList.add('live'); if (!gpOn) { gpOn = true; gpLoop() } });
@@ -795,9 +1206,8 @@ addEventListener('online', netUpd);
 addEventListener('offline', netUpd);
 
 load();
-render();
 applyUI();
-tick(); setInterval(tick, 10000);
+setInterval(tick, 10000);
 netUpd();
 if (framed) showChip('Preview: Play opens games from the Home Screen version');
 else if (!standalone && !seen.homeTip) showChip('Share → Add to Home Screen for the full-screen app', 'homeTip');
