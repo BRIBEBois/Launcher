@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-26-intel
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v5
 
@@ -33,6 +33,10 @@ jobs:
       - name: Build the app
         run: |
           set -euo pipefail
+          # Apple's on-device AI needs Xcode 26 or newer: use the newest one installed
+          XC="$(ls -d /Applications/Xcode_2[6-9]*.app 2>/dev/null | grep -v -i -E 'beta|release_candidate' | sort -V | tail -1 || true)"
+          if [ -z "$XC" ]; then echo "No Xcode 26 on this machine:"; ls -d /Applications/Xcode*.app; exit 1; fi
+          sudo xcode-select -s "$XC/Contents/Developer"
           xcodebuild -version
           SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
           echo "SDK: $SDK"
