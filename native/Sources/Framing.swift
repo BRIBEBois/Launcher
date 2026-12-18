@@ -36,7 +36,7 @@ extension AppStore {
                 guard let l = loss[shape], l.count > 0 else { return .infinity }
                 return l.total / CGFloat(l.count)
             }
-            let current = settings.shape
+            let current = shownShape
             if let best = CardShape.allCases.filter({ loss[$0] != nil }).min(by: { a, b in
                 if abs(average(a) - average(b)) < 0.001 { return a == current }
                 return average(a) < average(b)
@@ -44,13 +44,14 @@ extension AppStore {
                 if best == current {
                     shapeNote = " \(best.label) cards already fit your pictures best."
                 } else {
-                    settings.shape = best
+                    setShape(best, wide: wide)
                     shapeNote = " \(best.label) cards fit your pictures best, so I switched to them."
                 }
             }
         }
 
-        let shapes = everyShape ? CardShape.allCases : [settings.shape]
+        let inUse = shownShape
+        let shapes = everyShape ? CardShape.allCases : [inUse]
         var framed = 0
         for shape in shapes {
             for game in games where game.picture(for: shape) != nil {
@@ -61,11 +62,11 @@ extension AppStore {
         if framed == 0 {
             return "There are no pictures to frame yet. Add photos or find art online first." + shapeNote
         }
-        let place = everyShape ? "every card shape" : "\(settings.shape.label.lowercased()) cards"
+        let place = everyShape ? "every card shape" : "\(inUse.label.lowercased()) cards"
         var note = "Framed \(framed) card\(framed == 1 ? "" : "s") in \(place) with smart crop, keeping titles and faces in view."
-        let cut = games.filter { titleFits($0, shape: settings.shape) == false }.map(\.title)
+        let cut = games.filter { titleFits($0, shape: inUse) == false }.map(\.title)
         if !cut.isEmpty {
-            note += " The title can't fully fit in \(settings.shape.label.lowercased()) cards for "
+            note += " The title can't fully fit in \(inUse.label.lowercased()) cards for "
                 + cut.joined(separator: ", ") + ". Try another picture or a wider card shape."
         }
         if !settings.smartCrop {

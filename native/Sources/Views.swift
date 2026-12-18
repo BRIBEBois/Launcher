@@ -12,8 +12,9 @@ struct HomeView: View {
     var body: some View {
         GeometryReader { geo in
             let size = geo.size
-            let layout = HomeLayout.make(size: size, shape: store.settings.shape, scale: store.cardScale,
-                                         style: store.carousel, spread: store.spread)
+            let w = size.width > size.height   // sideways
+            let layout = HomeLayout.make(size: size, shape: store.shape(wide: w), scale: store.cardScale(wide: w),
+                                         style: store.carousel, spread: store.spread(wide: w))
             ZStack {
                 BackdropView()
                 VStack(spacing: 0) {
@@ -43,8 +44,8 @@ struct HomeView: View {
                         .zIndex(4)
                 }
             }
-            .onAppear { store.screen = size }
-            .onChange(of: size) { _, now in store.screen = now }
+            .onAppear { store.noteScreen(size) }
+            .onChange(of: size) { _, now in store.noteScreen(now) }
         }
         .sheet(isPresented: $showSettings) {
             SettingsView().environmentObject(store)
@@ -71,6 +72,7 @@ struct HomeLayout {
     let carouselHeight: CGFloat
     let infoHeight: CGFloat
     let wide: Bool
+    var shape: CardShape = .wide
 
     static let topBar: CGFloat = 56
     static let room: CGFloat = 48   // around the cards, for the lift and the shadow
@@ -81,19 +83,26 @@ struct HomeLayout {
         let info: CGFloat = wide ? 64 : 150   // one row sideways; title, details and buttons stacked upright
         let gaps: CGFloat = wide ? 12 : 24
         let fit = max(60, size.height - topBar - info - room - gaps)   // the tallest card that still fits
-        let maxH = min(fit, size.height * (wide ? 0.62 : 0.44) * scale)
+        // Sideways there's so little height that standard cards are already as tall as fits, so large cards
+        // borrow some of the room kept round the cards, and compact ones are a step smaller than standard
+        let big = wide && scale > 1.01
+        let around: CGFloat = big ? 28 : room
+        let bigFit = big ? max(60, size.height - topBar - info - around - 6) : fit
+        let base = min(fit, size.height * (wide ? 0.62 : 0.44))
+        let maxH = min(bigFit, base * scale)
         // Upright, the 3D carousels keep the middle card a little narrower so the turned cards beside it show,
         // and narrower still when they're spread further apart so they don't slide off the screen
         let share: CGFloat = wide ? 0.42 : (style == .flat ? 0.78 : 0.70 - 0.12 * spread)
         let maxW = max(60, size.width * share * scale)
         var w = min(maxW, maxH * shape.ratio)
         var h = w / shape.ratio
-        if h > fit {
-            h = fit
+        if h > bigFit {
+            h = bigFit
             w = h * shape.ratio
         }
         let card = CGSize(width: w.rounded(.down), height: h.rounded(.down))
-        return HomeLayout(card: card, carouselHeight: card.height + room, infoHeight: info, wide: wide)
+        return HomeLayout(card: card, carouselHeight: card.height + around, infoHeight: info, wide: wide,
+                          shape: shape)
     }
 }
 
@@ -269,8 +278,8 @@ struct CoverCard: View {
 
     var body: some View {
         let look = store.look
-        let shown = cardShape ?? store.settings.shape
-        let shape = CardOutlineShape(outline: store.outline, radius: look.radius,
+        let shown = cardShape ?? store.shownShape
+        let shape = CardOutlineShape(outline: store.outline, radius: CardOutline.cornerRadius,
                                      circle: shown == .bubble && abs(size.width - size.height) < 1)
         ZStack {
             ArtView(game: game, design: look.design)
@@ -477,8 +486,8 @@ struct BlurredCover: View {
                 }
             }
             .clipped()
-            .task(id: game.picture(for: store.settings.shape)?.file) {
-                if let file = game.picture(for: store.settings.shape)?.file {
+            .task(id: game.picture(for: store.shownShape)?.file) {
+                if let file = game.picture(for: store.shownShape)?.file {
                     image = await ImageKit.image(file, maxPixel: 320)
                 } else {
                     image = nil
@@ -497,12 +506,12 @@ struct LaunchOverlay: View {
 
     var body: some View {
         let look = store.look
-        let ratio = store.settings.shape.ratio
+        let ratio = store.shownShape.ratio
         let h: CGFloat = min(170, (screen.width - 48) / ratio, screen.height * 0.42)
         ZStack {
             look.bg.opacity(0.94).ignoresSafeArea()
             VStack(spacing: 16) {
-                CoverCard(game: game, size: CGSize(width: h * store.settings.shape.ratio, height: h), focused: true)
+                CoverCard(game: game, size: CGSize(width: h * ratio, height: h), focused: true)
                     .scaleEffect(pulse ? 1.03 : 0.97)
                 Text(game.title)
                     .font(.system(size: 22, weight: .bold, design: look.design))

@@ -35,22 +35,78 @@ final class AppStore: ObservableObject {
     var look: Look { Look.named(settings.look) }
     var carousel: CarouselStyle { settings.carousel.flatMap { CarouselStyle(rawValue: $0) } ?? .flat }
     var outline: CardOutline { settings.outline.flatMap { CardOutline(rawValue: $0) } ?? .rounded }
-    var cardScale: CGFloat {
-        switch settings.cardSize {
+    var loopFan: Bool { settings.loop ?? true }
+    @Published var screen: CGSize = .zero   // the home screen's size
+    var lastScreen: [Bool: CGSize] = [:]    // the home screen's size upright (false) and sideways (true)
+    var carouselPosition: CGFloat = 0   // where the carousel is (which game is in the middle), for the tests
+
+    // Upright and sideways each have their own card shape, size and spacing. Sideways goes by the upright
+    // one until it's picked.
+
+    /// Whether the phone is sideways now.
+    var wide: Bool { screen.width > screen.height }
+
+    func shape(wide: Bool) -> CardShape {
+        wide ? (settings.shapeSideways ?? settings.shape) : settings.shape
+    }
+
+    func sizeName(wide: Bool) -> String {
+        (wide ? settings.cardSizeSideways : nil) ?? settings.cardSize ?? "standard"
+    }
+
+    func cardScale(wide: Bool) -> CGFloat {
+        switch sizeName(wide: wide) {
         case "compact": return 0.84
         case "large": return 1.14
         default: return 1
         }
     }
-    var spread: CGFloat { CGFloat(min(max(settings.spread ?? 0.5, 0), 1)) }
-    var loopFan: Bool { settings.loop ?? true }
-    var screen: CGSize = .zero   // the home screen's size, for the carousel preview in Settings
-    var carouselPosition: CGFloat = 0   // where the carousel is (which game is in the middle), for the tests
+
+    func spread(wide: Bool) -> CGFloat {
+        CGFloat(min(max((wide ? settings.spreadSideways : nil) ?? settings.spread ?? 0.5, 0), 1))
+    }
+
+    /// The card shape, size and spacing for the way the phone is held now.
+    var shownShape: CardShape { shape(wide: wide) }
+    var cardScale: CGFloat { cardScale(wide: wide) }
+    var spread: CGFloat { spread(wide: wide) }
+
+    func setShape(_ shape: CardShape, wide: Bool) {
+        if wide { settings.shapeSideways = shape } else { settings.shape = shape }
+    }
+
+    func setSize(_ size: String, wide: Bool) {
+        if wide { settings.cardSizeSideways = size } else { settings.cardSize = size }
+    }
+
+    func setSpread(_ spread: Double?, wide: Bool) {
+        if wide { settings.spreadSideways = spread } else { settings.spread = spread }
+    }
+
+    /// Whether sideways has any card settings of its own.
+    var sidewaysOwnCards: Bool {
+        settings.shapeSideways != nil || settings.cardSizeSideways != nil || settings.spreadSideways != nil
+    }
+
+    /// Sideways goes back to using the upright card shape, size and spacing.
+    func matchUpright() {
+        settings.shapeSideways = nil
+        settings.cardSizeSideways = nil
+        settings.spreadSideways = nil
+    }
+
+    /// Remembers the home screen's size, upright and sideways.
+    func noteScreen(_ size: CGSize) {
+        guard size.width > 0, size.height > 0 else { return }
+        lastScreen[size.width > size.height] = size
+        if screen != size { screen = size }
+    }
 
     /// Everything the carousel needs to place the cards.
     func tuning(layout: HomeLayout, width: CGFloat) -> CarouselTuning {
-        CarouselTuning(style: carousel, card: layout.card, width: width, wide: layout.wide, spread: spread,
-                       loop: loopFan, round: settings.shape == .bubble)
+        CarouselTuning(style: carousel, card: layout.card, width: width, wide: layout.wide,
+                       spread: spread(wide: layout.wide), loop: loopFan, round: layout.shape == .bubble,
+                       shape: layout.shape)
     }
 
     var accent: Color { settings.accent.map { Color(hex: $0) } ?? look.accent }
@@ -251,9 +307,9 @@ final class AppStore: ObservableObject {
         ImageKit.forgetAll()
     }
 
+    /// Switches to a look's colours. The cards stay exactly as they are.
     func apply(_ look: Look) {
         settings.look = look.id
-        settings.shape = look.shape
         settings.accent = nil
     }
 

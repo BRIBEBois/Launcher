@@ -24,7 +24,7 @@ enum CardOutline: String, Codable, CaseIterable, Identifiable {
     /// Where the idea comes from, for Settings.
     var note: String {
         switch self {
-        case .rounded: return "The look's own corners"
+        case .rounded: return "Rounded corners"
         case .sharp: return "Square corners, like Netflix and Xbox tiles"
         case .squircle: return "The iPhone app icon's smooth corners"
         case .gameboy: return "Rounded, with one big curved corner like the original Game Boy"
@@ -35,6 +35,11 @@ enum CardOutline: String, Codable, CaseIterable, Identifiable {
         case .pill: return "Fully rounded ends"
         }
     }
+}
+
+extension CardOutline {
+    /// The corner size for every card, whatever the look.
+    static let cornerRadius: CGFloat = 16
 }
 
 /// The outline of a card. Bubble cards are always circles.

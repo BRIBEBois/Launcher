@@ -35,6 +35,7 @@ struct CarouselTuning: Equatable {
     var spread: CGFloat     // 0 is close together, 0.5 is normal, 1 is far apart
     var loop: Bool          // the fan comes back round to the first game
     var round: Bool         // circle cards, which turn less so they don't go thin
+    var shape: CardShape = .box   // the card shape for the way the phone is held
 }
 
 // MARK: - The 3D carousels
@@ -53,13 +54,13 @@ struct Carousel3D: View {
     var body: some View {
         let games = store.games
         let n = games.count
-        let shape = store.settings.shape
         let t = tuning
+        let shape = t.shape
         let _ = heal(count: n)
         ZStack {
             ForEach(Array(games.enumerated()), id: \.element.id) { index, game in
                 if n <= 16 || abs(Carousel3D.offset(index: index, position: position, count: n, tuning: t)) < 8 {
-                    CoverCard(game: game, size: t.card, focused: game.id == store.selection)
+                    CoverCard(game: game, size: t.card, focused: game.id == store.selection, cardShape: shape)
                         .contextMenu { CardMenu(game: game, shape: shape) }
                         .onTapGesture { tapped(game) }
                         .modifier(CarouselPlacement(position: position, index: index, count: n, tuning: t))
@@ -353,15 +354,18 @@ struct CarouselPlacement: ViewModifier, Animatable {
 
 // MARK: - Preview in Settings
 
-/// A small copy of the home screen's carousel, upright or sideways like the phone, so changes to the carousel
-/// and its spacing show straight away while Settings is open.
+/// A small copy of the home screen's carousel, upright or sideways, so changes to the carousel, the cards and
+/// their spacing show straight away while Settings is open.
 struct CarouselPreview: View {
     @EnvironmentObject var store: AppStore
+    var wide: Bool? = nil   // sideways or upright; the way the phone is held unless picked
 
     var body: some View {
-        let screen = store.screen.width > 10 ? store.screen : CGSize(width: 390, height: 760)
-        let layout = HomeLayout.make(size: screen, shape: store.settings.shape, scale: store.cardScale,
-                                     style: store.carousel, spread: store.spread)
+        let sideways = wide ?? store.wide
+        let screen = CarouselPreview.screen(store, wide: sideways)
+        let layout = HomeLayout.make(size: screen, shape: store.shape(wide: sideways),
+                                     scale: store.cardScale(wide: sideways), style: store.carousel,
+                                     spread: store.spread(wide: sideways))
         let t = store.tuning(layout: layout, width: screen.width)
         let games = store.games
         let n = games.count
@@ -374,7 +378,7 @@ struct CarouselPreview: View {
                     ZStack {
                         ForEach(Array(games.enumerated()), id: \.element.id) { index, game in
                             if abs(Carousel3D.offset(index: index, position: CGFloat(middle), count: n, tuning: t)) < 7 {
-                                CoverCard(game: game, size: t.card, focused: index == middle)
+                                CoverCard(game: game, size: t.card, focused: index == middle, cardShape: t.shape)
                                     .modifier(CarouselPlacement(position: CGFloat(middle), index: index, count: n,
                                                                 tuning: t))
                             }
@@ -389,5 +393,15 @@ struct CarouselPreview: View {
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .allowsHitTesting(false)
             .accessibilityHidden(true)
+    }
+
+    /// The home screen's size that way up: as last seen, or the other way's turned round.
+    static func screen(_ store: AppStore, wide: Bool) -> CGSize {
+        if let seen = store.lastScreen[wide] { return seen }
+        let now = store.screen.width > 10 ? store.screen : CGSize(width: 402, height: 800)
+        if (now.width > now.height) == wide { return now }
+        // Turned round, allowing for the bits of screen kept clear at the top, bottom and sides
+        return wide ? CGSize(width: now.height - 28, height: now.width - 21)
+                    : CGSize(width: now.height + 21, height: now.width + 28)
     }
 }

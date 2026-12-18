@@ -51,6 +51,7 @@ enum BackdropStyle: String, Codable {
     case blur, glow, solid
 }
 
+/// A colour theme: background, text, accent, font and glow. Looks never change the cards' shape, size or corners.
 struct Look: Identifiable {
     let id: String
     let name: String
@@ -58,26 +59,24 @@ struct Look: Identifiable {
     let bg: Color
     let ink: Color
     let accent: Color
-    let shape: CardShape
-    let radius: CGFloat
     let design: Font.Design
     let backdrop: BackdropStyle
     let glow: Bool
     let dark: Bool
 
     static let all: [Look] = [
-        Look(id: "console", name: "Console", note: "Wide cards over the game's own colours",
+        Look(id: "console", name: "Console", note: "Dark and warm, over the game's own colours",
              bg: Color(hex: "#0a0b0d"), ink: Color(hex: "#f4f1ea"), accent: Color(hex: "#f4ead6"),
-             shape: .wide, radius: 16, design: .default, backdrop: .blur, glow: true, dark: true),
-        Look(id: "neon", name: "Neon", note: "Tall cards with a coloured glow",
+             design: .default, backdrop: .blur, glow: true, dark: true),
+        Look(id: "neon", name: "Neon", note: "Black with a cyan glow and a code-style font",
              bg: Color(hex: "#05060a"), ink: Color(hex: "#e8fbff"), accent: Color(hex: "#22e4ff"),
-             shape: .tall, radius: 14, design: .monospaced, backdrop: .glow, glow: true, dark: true),
-        Look(id: "handheld", name: "Handheld", note: "Light and rounded, square cards",
+             design: .monospaced, backdrop: .glow, glow: true, dark: true),
+        Look(id: "handheld", name: "Handheld", note: "Light, with a rounded font and blue buttons",
              bg: Color(hex: "#ebedf0"), ink: Color(hex: "#1b1d22"), accent: Color(hex: "#2f6bff"),
-             shape: .square, radius: 24, design: .rounded, backdrop: .solid, glow: false, dark: false),
-        Look(id: "oled", name: "OLED", note: "Pure black, box-art cards",
+             design: .rounded, backdrop: .solid, glow: false, dark: false),
+        Look(id: "oled", name: "OLED", note: "Pure black and white",
              bg: Color(hex: "#000000"), ink: Color(hex: "#ffffff"), accent: Color(hex: "#ffffff"),
-             shape: .box, radius: 10, design: .default, backdrop: .solid, glow: false, dark: true)
+             design: .default, backdrop: .solid, glow: false, dark: true)
     ]
 
     static func named(_ id: String) -> Look {
@@ -173,6 +172,10 @@ struct Prefs: Codable, Equatable {
     var outline: String? = nil   // a CardOutline; rounded unless picked
     var spread: Double? = nil    // how far apart the cards are, 0 to 1; 0.5 unless picked
     var loop: Bool? = nil        // whether the 3D fan loops back round to the first game; on unless turned off
+    // Sideways has its own card shape, size and spacing; each goes by the upright one until it's picked
+    var shapeSideways: CardShape? = nil
+    var cardSizeSideways: String? = nil
+    var spreadSideways: Double? = nil
 }
 
 struct SavedState: Codable {

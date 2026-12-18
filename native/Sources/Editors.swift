@@ -186,7 +186,7 @@ struct GameEditor: View {
     }
 
     @ViewBuilder private var preview: some View {
-        let ratio = store.settings.shape.ratio
+        let ratio = store.shownShape.ratio
         let height = min(150, 290 / ratio)   // wide shapes stay inside the form
         let size = CGSize(width: height * ratio, height: height)
         if let picked = newPreview {
@@ -194,8 +194,8 @@ struct GameEditor: View {
                 .resizable()
                 .scaledToFill()
                 .frame(width: size.width, height: size.height)
-                .clipShape(CardOutlineShape(outline: store.outline, radius: store.look.radius,
-                                            circle: store.settings.shape == .bubble))
+                .clipShape(CardOutlineShape(outline: store.outline, radius: CardOutline.cornerRadius,
+                                            circle: store.shownShape == .bubble))
         } else {
             CoverCard(game: shown, size: size)
         }
@@ -292,11 +292,12 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var exported: URL? = nil
     @State private var framingNote: String? = nil
+    @State private var sideways = false   // which way up the Card layout section is changing
 
     var body: some View {
         NavigationStack {
             Form {
-                Section("Look") {
+                Section {
                     ForEach(Look.all) { look in
                         Button {
                             store.apply(look)
@@ -318,16 +319,14 @@ struct SettingsView: View {
                             }
                         }
                     }
+                } header: {
+                    Text("Look")
+                } footer: {
+                    Text("A look changes the colours, background and font. Your cards keep their shape, size and spacing.")
                 }
+                carouselSection
+                layoutSection
                 Section("Cards") {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(alignment: .bottom, spacing: 16) {
-                            ForEach(CardShape.allCases) { shape in
-                                shapeChip(shape)
-                            }
-                        }
-                        .padding(.vertical, 6)
-                    }
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(alignment: .top, spacing: 14) {
                             ForEach(CardOutline.allCases) { outline in
@@ -339,12 +338,6 @@ struct SettingsView: View {
                     Text(store.outline.note)
                         .font(.footnote)
                         .foregroundStyle(Color.secondary)
-                    Picker("Card size", selection: cardSize) {
-                        Text("Compact").tag("compact")
-                        Text("Standard").tag("standard")
-                        Text("Large").tag("large")
-                    }
-                    .pickerStyle(.segmented)
                     Toggle("Smart crop", isOn: $store.settings.smartCrop)
                     Button {
                         framingNote = "Working on it…"
@@ -360,7 +353,6 @@ struct SettingsView: View {
                     ColorPicker("Accent colour", selection: accent, supportsOpacity: false)
                     Toggle("Haptics", isOn: $store.settings.haptics)
                 }
-                carouselSection
                 Section("Top bar") {
                     TextField("Title", text: $store.settings.header)
                 }
@@ -439,11 +431,12 @@ struct SettingsView: View {
                     Text("Importing replaces the games in Launcher 2. Backups work in both this app and your old launcher. You can also share a backup file to Launcher 2 from the Files app.")
                 }
                 Section {
-                    Text("Launcher 2 · version 1.13").foregroundStyle(Color.secondary)
+                    Text("Launcher 2 · version 1.14").foregroundStyle(Color.secondary)
                 }
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
+            .onAppear { sideways = store.wide }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { EditButton() }
                 ToolbarItem(placement: .confirmationAction) {
@@ -453,7 +446,7 @@ struct SettingsView: View {
         }
     }
 
-    /// Which carousel, how far apart its cards are, and a preview of it.
+    /// Which carousel, the same both ways up.
     private var carouselSection: some View {
         Section {
             Picker("Carousel", selection: carousel) {
@@ -465,8 +458,44 @@ struct SettingsView: View {
             Text(store.carousel.note)
                 .font(.footnote)
                 .foregroundStyle(Color.secondary)
-            CarouselPreview()
+            if store.carousel == .fan {
+                Toggle("Loop round", isOn: loop)
+            }
+        } header: {
+            Text("Carousel")
+        } footer: {
+            if store.carousel == .fan {
+                Text(store.loopFan
+                     ? "Loop round goes from the last game back to the first, so there are always games on both sides."
+                     : "Loop round is off, so the first and last games have an empty side.")
+            }
+        }
+    }
+
+    /// The card shape, size and spacing, set separately for upright and sideways, with a preview of each.
+    private var layoutSection: some View {
+        Section {
+            Picker("Which way up", selection: $sideways) {
+                Text("Upright").tag(false)
+                Text("Sideways").tag(true)
+            }
+            .pickerStyle(.segmented)
+            CarouselPreview(wide: sideways)
                 .listRowInsets(EdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12))
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .bottom, spacing: 16) {
+                    ForEach(CardShape.allCases) { shape in
+                        shapeChip(shape)
+                    }
+                }
+                .padding(.vertical, 6)
+            }
+            Picker("Card size", selection: cardSize) {
+                Text("Compact").tag("compact")
+                Text("Standard").tag("standard")
+                Text("Large").tag("large")
+            }
+            .pickerStyle(.segmented)
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
                     Text("Spacing")
@@ -478,28 +507,30 @@ struct SettingsView: View {
                     Image(systemName: "arrow.right.and.line.vertical.and.arrow.left")
                         .foregroundStyle(Color.secondary)
                     Slider(value: spread, in: 0...1)
-                        .accessibilityLabel("Spacing")
+                        .accessibilityLabel(sideways ? "Sideways spacing" : "Upright spacing")
                     Image(systemName: "arrow.left.and.line.vertical.and.arrow.right")
                         .foregroundStyle(Color.secondary)
                 }
             }
-            if store.carousel == .fan {
-                Toggle("Loop round", isOn: loop)
+            if sideways && store.sidewaysOwnCards {
+                Button("Use the upright cards sideways too") { store.matchUpright() }
             }
         } header: {
-            Text("Carousel")
+            Text(sideways ? "Cards when sideways" : "Cards when upright")
         } footer: {
-            Text(carouselFooter)
+            Text(sideways && !store.sidewaysOwnCards
+                 ? "Sideways uses the upright cards until you change something here. Then the two are set separately."
+                 : "Upright and sideways each keep their own card shape, size and spacing.")
         }
     }
 
     /// A small picture of a card shape, to tap.
     private func shapeChip(_ shape: CardShape) -> some View {
-        let on = store.settings.shape == shape
+        let on = store.shape(wide: sideways) == shape
         let width = min(64, 40 * shape.ratio)
         let chip = CardOutlineShape(outline: store.outline, radius: 5, circle: shape == .bubble)
         return Button {
-            store.settings.shape = shape
+            store.setShape(shape, wide: sideways)
         } label: {
             VStack(spacing: 6) {
                 chip
@@ -541,7 +572,7 @@ struct SettingsView: View {
     }
 
     private var cardSize: Binding<String> {
-        Binding(get: { store.settings.cardSize ?? "standard" }, set: { store.settings.cardSize = $0 })
+        Binding(get: { store.sizeName(wide: sideways) }, set: { store.setSize($0, wide: sideways) })
     }
 
     private var carousel: Binding<String> {
@@ -550,7 +581,7 @@ struct SettingsView: View {
     }
 
     private var spread: Binding<Double> {
-        Binding(get: { Double(store.spread) }, set: { store.settings.spread = $0 })
+        Binding(get: { Double(store.spread(wide: sideways)) }, set: { store.setSpread($0, wide: sideways) })
     }
 
     private var loop: Binding<Bool> {
@@ -558,24 +589,12 @@ struct SettingsView: View {
     }
 
     private var spacingWord: String {
-        let s = store.spread
+        let s = store.spread(wide: sideways)
         if abs(s - 0.5) < 0.04 { return "Normal" }
         if s < 0.2 { return "Tight" }
         if s < 0.5 { return "Close" }
         if s < 0.8 { return "Roomy" }
         return "Far apart"
-    }
-
-    private var carouselFooter: String {
-        let turn = "Turn your phone sideways to see that layout here."
-        switch store.carousel {
-        case .fan:
-            return (store.loopFan
-                ? "Loop round goes from the last game back to the first, so there are always games on both sides. "
-                : "Loop round is off, so the first and last games have an empty side. ") + turn
-        case .ring, .flat:
-            return turn
-        }
     }
 
     private var gridKey: Binding<String> {

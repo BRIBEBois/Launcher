@@ -205,6 +205,8 @@ final class TestRunner: ObservableObject {
         moveTests(store)
         savedSettingsTests(store)
         assistantTests(store)
+        orientationTests(store)
+        lookTests(store)
         log("logic: \(passed - before) passed, \(failures.count - failedBefore) failed")
     }
 
@@ -372,6 +374,12 @@ final class TestRunner: ObservableObject {
                             expect(l.card.width >= 40 && l.card.height >= 40, "\(name): the card is tiny \(l.card)")
                             expect(abs(l.card.width / max(1, l.card.height) - shape.ratio) < 0.05 * shape.ratio,
                                    "\(name): the card isn't \(shape.label)-shaped (\(l.card))")
+                            if scale > 1 {
+                                let smaller = HomeLayout.make(size: screen, shape: shape, scale: 1, style: style, spread: spread)
+                                let smallest = HomeLayout.make(size: screen, shape: shape, scale: 0.84, style: style, spread: spread)
+                                expect(smallest.card.height < smaller.card.height && smaller.card.height < l.card.height,
+                                       "\(name): compact, standard and large cards aren't all different sizes (\(Int(smallest.card.height)), \(Int(smaller.card.height)), \(Int(l.card.height)) tall)")
+                            }
                         }
                     }
                 }
@@ -467,9 +475,86 @@ final class TestRunner: ObservableObject {
         store.settings = saved
     }
 
+    /// Upright and sideways keep their own card shape, size and spacing; sideways follows upright until set.
+    private func orientationTests(_ store: AppStore) {
+        let saved = store.settings
+        store.settings.shape = .box
+        store.settings.cardSize = "large"
+        store.settings.spread = 0.2
+        store.matchUpright()
+        expect(store.shape(wide: true) == .box && store.sizeName(wide: true) == "large" && abs(store.spread(wide: true) - 0.2) < 0.001,
+               "sideways doesn't follow the upright cards before it has its own")
+        expect(!store.sidewaysOwnCards, "sideways says it has its own cards before any were picked")
+        store.setShape(.wide, wide: true)
+        store.setSize("compact", wide: true)
+        store.setSpread(0.9, wide: true)
+        expect(store.shape(wide: true) == .wide && store.sizeName(wide: true) == "compact" && abs(store.spread(wide: true) - 0.9) < 0.001,
+               "sideways cards didn't take their own shape, size and spacing")
+        expect(store.shape(wide: false) == .box && store.sizeName(wide: false) == "large" && abs(store.spread(wide: false) - 0.2) < 0.001,
+               "changing the sideways cards changed the upright ones")
+        store.setShape(.slim, wide: false)
+        store.setSpread(0.6, wide: false)
+        expect(store.shape(wide: true) == .wide && abs(store.spread(wide: true) - 0.9) < 0.001,
+               "changing the upright cards changed sideways ones that have their own settings")
+        expect(store.sidewaysOwnCards, "sideways doesn't know it has its own cards")
+        store.matchUpright()
+        expect(store.shape(wide: true) == .slim && abs(store.spread(wide: true) - 0.6) < 0.001 && !store.sidewaysOwnCards,
+               "'Use the upright cards sideways too' didn't go back to the upright cards")
+        // The layout uses the cards for the way the phone is held
+        store.setShape(.cinema, wide: true)
+        let up = HomeLayout.make(size: CGSize(width: 440, height: 860), shape: store.shape(wide: false), scale: store.cardScale(wide: false))
+        let side = HomeLayout.make(size: CGSize(width: 832, height: 419), shape: store.shape(wide: true), scale: store.cardScale(wide: true))
+        expect(up.shape == .slim && side.shape == .cinema, "the layouts don't carry the shape for their way up")
+        let t = store.tuning(layout: side, width: 832)
+        expect(t.shape == .cinema && t.wide && !t.round, "the sideways carousel isn't set up with the sideways cards")
+        // The assistant can change one way up or both
+        store.matchUpright()
+        _ = store.agentChange(look: nil, shape: .tall, size: "large", carousel: nil, outline: nil, accent: nil, header: nil,
+                              smartCrop: nil, haptics: nil, spacing: 1, loop: nil, sideways: true)
+        expect(store.shape(wide: true) == .tall && store.sizeName(wide: true) == "large" && store.spread(wide: true) == 1
+               && store.shape(wide: false) == .slim, "the assistant's sideways-only change didn't stay sideways")
+        _ = store.agentChange(look: nil, shape: .box, size: nil, carousel: nil, outline: nil, accent: nil, header: nil,
+                              smartCrop: nil, haptics: nil, spacing: nil, loop: nil, sideways: false)
+        expect(store.shape(wide: false) == .box && store.shape(wide: true) == .tall, "the assistant's upright-only change reached sideways")
+        _ = store.agentChange(look: nil, shape: .square, size: "compact", carousel: nil, outline: nil, accent: nil, header: nil,
+                              smartCrop: nil, haptics: nil, spacing: 0.3, loop: nil, sideways: nil)
+        expect(store.shape(wide: false) == .square && store.shape(wide: true) == .square && store.sizeName(wide: true) == "compact"
+               && store.sizeName(wide: false) == "compact" && abs(store.spread(wide: true) - 0.3) < 0.001
+               && abs(store.spread(wide: false) - 0.3) < 0.001, "the assistant's change for both ways up didn't reach both")
+        // Saved and loaded
+        if let data = try? JSONEncoder().encode(store.settings), let back = try? JSONDecoder().decode(Prefs.self, from: data) {
+            expect(back.shapeSideways == .square && back.cardSizeSideways == "compact" && back.spreadSideways == 0.3,
+                   "the sideways cards don't survive saving")
+        } else {
+            expect(false, "settings with sideways cards can't be saved")
+        }
+        store.settings = saved
+    }
+
+    /// Looks change colours only: never the cards' shape, size, spacing or outline.
+    private func lookTests(_ store: AppStore) {
+        let saved = store.settings
+        store.settings.shape = .tall
+        store.settings.cardSize = "compact"
+        store.settings.spread = 0.8
+        store.settings.outline = CardOutline.hud.rawValue
+        store.setShape(.cinema, wide: true)
+        for look in Look.all {
+            store.apply(look)
+            expect(store.settings.look == look.id, "the \(look.id) look didn't switch")
+            expect(store.shape(wide: false) == .tall && store.shape(wide: true) == .cinema && store.sizeName(wide: false) == "compact"
+                   && store.settings.spread == 0.8 && store.outline == .hud,
+                   "the \(look.id) look changed the cards (\(store.shape(wide: false).rawValue), \(store.sizeName(wide: false)), \(store.outline.rawValue))")
+        }
+        let _ = store.agentChange(look: "neon", shape: nil, size: nil, carousel: nil, outline: nil, accent: nil, header: nil,
+                                  smartCrop: nil, haptics: nil)
+        expect(store.shape(wide: false) == .tall, "the assistant changing the look changed the card shape")
+        store.settings = saved
+    }
+
     // MARK: 2. Layout
 
-    private func check(_ label: String) {
+    private func check(_ label: String, expected: HomeLayout? = nil) {
         layoutChecked += 1
         guard let window else { return }
         let safe = window.bounds.inset(by: window.safeAreaInsets)
@@ -499,6 +584,9 @@ final class TestRunner: ObservableObject {
         if let title, let play, title.insetBy(dx: slack, dy: slack).intersects(play) { issues.append("title overlaps the play button") }
         if let card, card.height < 70 || card.width < 40 { issues.append("card is tiny (\(Int(card.width))x\(Int(card.height)))") }
         if let card, abs(card.midX - safe.midX) > 3 { issues.append("the middle card is off centre (\(Int(card.midX)) vs \(Int(safe.midX)))") }
+        if let card, let expected, abs(card.width - expected.card.width) > 2 || abs(card.height - expected.card.height) > 2 {
+            issues.append("the card is \(Int(card.width))x\(Int(card.height)), not the \(Int(expected.card.width))x\(Int(expected.card.height)) \(expected.shape.rawValue) card set for this way up")
+        }
         if wide, let title, let options {
             let middle = (title.minX + options.maxX) / 2
             if abs(middle - safe.midX) > 8 { issues.append("the details aren't centred under the card (\(Int(middle)) vs \(Int(safe.midX)))") }
@@ -517,29 +605,44 @@ final class TestRunner: ObservableObject {
         }
     }
 
-    private func layoutChecks(_ store: AppStore, way: String, long: Game) async {
+    /// The size the home screen lays out in (inside the parts of the screen kept clear).
+    private var homeSize: CGSize {
+        guard let window else { return .zero }
+        return window.bounds.inset(by: window.safeAreaInsets).size
+    }
+
+    private func layoutChecks(_ store: AppStore, way: String, long: Game, sideways: Bool) async {
         store.apply(Look.named("console"))
         store.settings.outline = nil
+        // The other way up gets different cards, so using the wrong ones would show
+        store.setShape(sideways ? .slim : .cinema, wide: !sideways)
+        store.setSize("compact", wide: !sideways)
+        store.setSpread(sideways ? 0 : 1, wide: !sideways)
         for style in CarouselStyle.allCases {
             pick(store, carousel: style)
             log("\(way): \(style.label), every shape, size and spacing")
             for shape in CardShape.allCases {
                 for size in ["compact", "standard", "large"] {
                     for spread in [0.0, 0.5, 1.0] {
-                        store.settings.shape = shape
-                        store.settings.cardSize = size
-                        store.settings.spread = spread
+                        store.setShape(shape, wide: sideways)
+                        store.setSize(size, wide: sideways)
+                        store.setSpread(spread, wide: sideways)
                         store.selection = long.id
                         await wait(0.4)
-                        await checkAndShow("\(device) \(way) \(style.rawValue) \(shape.rawValue) \(size) spacing \(spread)")
+                        let expected = HomeLayout.make(size: homeSize, shape: shape, scale: store.cardScale(wide: sideways),
+                                                       style: style, spread: CGFloat(spread))
+                        await checkAndShow("\(device) \(way) \(style.rawValue) \(shape.rawValue) \(size) spacing \(spread)",
+                                           expected: expected)
                     }
                 }
             }
         }
+        store.matchUpright()
         store.settings.cardSize = "standard"
         store.settings.spread = nil
         log("\(way): every look and outline with the fan")
         pick(store, carousel: .fan)
+        var sizes: [CardShape: CGSize] = [:]
         for look in Look.all {
             store.apply(look)
             pick(store, carousel: .fan)
@@ -548,6 +651,14 @@ final class TestRunner: ObservableObject {
                 store.selection = long.id
                 await wait(0.35)
                 check("\(device) \(way) fan \(look.id) \(shape.rawValue)")
+                if let card = probes["card"] {
+                    if let first = sizes[shape] {
+                        expect(abs(first.width - card.width) < 1 && abs(first.height - card.height) < 1,
+                               "\(device) \(way): the \(look.id) look changed the size of \(shape.rawValue) cards (\(Int(card.width))x\(Int(card.height)) vs \(Int(first.width))x\(Int(first.height)))")
+                    } else {
+                        sizes[shape] = card.size
+                    }
+                }
             }
         }
         store.apply(Look.named("console"))
@@ -625,6 +736,7 @@ final class TestRunner: ObservableObject {
 
     private func pictureTests(_ store: AppStore, way: String, sideways: Bool) async {
         let ids = store.games.map(\.id)
+        store.matchUpright()
         store.apply(Look.named("oled"))   // a plain black background, so anything lit is a card
         store.settings.outline = nil
         store.settings.cardSize = "standard"
@@ -669,6 +781,7 @@ final class TestRunner: ObservableObject {
 
     private func screenshots(_ store: AppStore, way: String, long: Game) async {
         let ids = store.games.map(\.id)
+        store.matchUpright()
         store.apply(Look.named("console"))
         store.settings.outline = nil
         store.settings.cardSize = "standard"
@@ -716,8 +829,28 @@ final class TestRunner: ObservableObject {
             store.selection = long.id
             await snap("\(way)-look-\(look.id)")
         }
+        // Upright box cards, close together; sideways large wide cards, far apart
         store.apply(Look.named("console"))
         pick(store, carousel: .fan)
+        store.setShape(.box, wide: false)
+        store.setSize("standard", wide: false)
+        store.setSpread(0.25, wide: false)
+        store.setShape(.wide, wide: true)
+        store.setSize("large", wide: true)
+        store.setSpread(0.9, wide: true)
+        store.selection = ids[2]
+        await snap("\(way)-own-cards-upright-box-sideways-wide")
+        for size in ["compact", "standard", "large"] {
+            store.setSize(size, wide: false)
+            store.setSize(size, wide: true)
+            store.setShape(.box, wide: true)
+            store.setSpread(0.5, wide: false)
+            store.setSpread(0.5, wide: true)
+            await snap("\(way)-size-\(size)-box")
+        }
+        store.matchUpright()
+        store.settings.cardSize = "standard"
+        store.settings.spread = nil
         store.settings.shape = .box
         store.selection = ids[2]
         await wait(0.4)
@@ -755,6 +888,7 @@ final class TestRunner: ObservableObject {
 
     /// Scrolls Settings down to the Carousel section, moves the real Spacing slider and checks the app follows.
     private func settingsTests(_ store: AppStore, way: String) async {
+        store.matchUpright()
         pick(store, carousel: .fan)
         store.settings.spread = nil
         store.settings.loop = true
@@ -803,6 +937,30 @@ final class TestRunner: ObservableObject {
             await wait(0.8)
             expect(abs(store.spread - 0.1) < 0.02, "\(device) \(way): moving the Spacing slider set the spacing to \(store.spread), not 0.1")
             await snap("\(way)-settings-carousel-section-spacing-10")
+            // Switch the section to the other way up and move the slider: only that way up should change
+            let here = store.wide
+            let switches = views(UISegmentedControl.self, in: window).filter { $0.numberOfSegments == 2 && $0.titleForSegment(at: 0) == "Upright" }
+            if let which = switches.first {
+                which.selectedSegmentIndex = here ? 0 : 1
+                which.sendActions(for: .valueChanged)
+                await wait(0.8)
+                let mine = store.spread(wide: here)
+                if let other = views(UISlider.self, in: window).first {
+                    other.value = 0.75
+                    other.sendActions(for: .valueChanged)
+                    await wait(0.8)
+                    expect(abs(store.spread(wide: !here) - 0.75) < 0.02 && abs(store.spread(wide: here) - mine) < 0.001,
+                           "\(device) \(way): the slider for the other way up set upright \(store.spread(wide: false)), sideways \(store.spread(wide: true))")
+                    await snap("\(way)-settings-other-way-up")
+                } else {
+                    expect(false, "\(device) \(way): the slider went missing after switching the way up")
+                }
+                which.selectedSegmentIndex = here ? 1 : 0
+                which.sendActions(for: .valueChanged)
+                await wait(0.5)
+            } else {
+                expect(false, "\(device) \(way): Settings has no Upright / Sideways switch")
+            }
         } else {
             log("NOTE \(device) \(way): couldn't find the Spacing slider as a UISlider, so it wasn't moved")
         }
@@ -811,6 +969,8 @@ final class TestRunner: ObservableObject {
         await wait(0.6)
         await snap("\(way)-settings-carousel-section-ring")
         pick(store, carousel: .fan)
+        store.matchUpright()
+        store.settings.spread = nil
         screen = .home
         await wait(0.8)
     }
@@ -818,8 +978,8 @@ final class TestRunner: ObservableObject {
     // MARK: Run
 
     /// Checks the layout, then takes a screenshot if that check found the first few problems.
-    private func checkAndShow(_ label: String) async {
-        check(label)
+    private func checkAndShow(_ label: String, expected: HomeLayout? = nil) async {
+        check(label, expected: expected)
         if let name = wantShot {
             wantShot = nil
             await snap(name)
@@ -854,7 +1014,7 @@ final class TestRunner: ObservableObject {
             await wait(0.6)
             await checkAndShow("\(device) \(way) flat after turning the phone")
             log("2. layout, \(way)")
-            await layoutChecks(store, way: way, long: long)
+            await layoutChecks(store, way: way, long: long, sideways: sideways)
             log("3. pictures, \(way)")
             await pictureTests(store, way: way, sideways: sideways)
             log("4. screenshots, \(way)")

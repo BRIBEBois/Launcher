@@ -34,6 +34,11 @@ enum CarouselChoice {
 }
 
 @Generable
+enum OrientationChoice {
+    case upright, sideways, both
+}
+
+@Generable
 enum SpacingChoice {
     case tight, close, normal, roomy, far
 }
@@ -166,7 +171,7 @@ struct ChangeLookTool: Tool {
 
     @Generable
     struct Arguments {
-        @Guide(description: "A preset look. console: dark and warm with wide cards. neon: black with a cyan glow and tall cards. handheld: light and rounded with square cards. oled: pure black with box-art cards.")
+        @Guide(description: "A colour theme. It never changes the cards. console: dark and warm over the game's colours. neon: black with a cyan glow. handheld: light with a rounded font. oled: pure black and white.")
         var look: LookChoice?
         @Guide(description: "Card shape. cinema is 21:9, banner is like Steam's game headers, wide is 16:9 like a TV, square is 1:1, box is 3:4 like a game box, tall is 2:3 like a poster, slim is 9:16 like a phone screen.")
         var shape: ShapeChoice?
@@ -176,6 +181,8 @@ struct ChangeLookTool: Tool {
         var carousel: CarouselChoice?
         @Guide(description: "How far apart the cards in the carousel are, from tight to far. normal is the usual spacing.")
         var spacing: SpacingChoice?
+        @Guide(description: "Which way up the phone the shape, size and spacing are for: upright, sideways or both. Leave out for both.")
+        var orientation: OrientationChoice?
         @Guide(description: "Whether the 3D fan loops from the last game back to the first, so there are always games on both sides.")
         var loop: Bool?
         @Guide(description: "The card outline. squircle is the iPhone app icon shape, gameboy has one big curved corner, hud has cut corners like sci-fi menus, slant has angled sides like Persona's menus, leaf rounds two opposite corners, arch has a rounded top, pill has fully rounded ends.")
@@ -203,7 +210,14 @@ struct ChangeLookTool: Tool {
                                        carousel: arguments.carousel?.style, outline: arguments.outline?.outline,
                                        accent: arguments.accent, header: arguments.header,
                                        smartCrop: arguments.smartCrop, haptics: arguments.haptics,
-                                       spacing: arguments.spacing?.value, loop: arguments.loop)
+                                       spacing: arguments.spacing?.value, loop: arguments.loop,
+                                       sideways: arguments.orientation.flatMap { o -> Bool? in
+                                           switch o {
+                                           case .upright: return false
+                                           case .sideways: return true
+                                           case .both: return nil
+                                           }
+                                       })
     }
 }
 
@@ -230,7 +244,7 @@ extension AppStore {
     /// The assistant's way of moving a picture inside a card. Returns what happened, in words.
     func frame(named name: String, keep: FramingChoice, shape: CardShape?, everyShape: Bool) -> String {
         guard let game = game(named: name) else { return "There's no game called \(name) in the launcher." }
-        let shapes = (everyShape ? CardShape.allCases : [shape ?? settings.shape]).filter { game.picture(for: $0) != nil }
+        let shapes = (everyShape ? CardShape.allCases : [shape ?? shownShape]).filter { game.picture(for: $0) != nil }
         guard !shapes.isEmpty else { return "\(game.title) has no picture there yet." }
         for s in shapes {
             setFraming(keep.point, for: game.id, shape: s)
@@ -246,27 +260,30 @@ extension AppStore {
     /// The assistant's way of changing settings. Returns what changed, in words.
     func agentChange(look: String?, shape: CardShape?, size: String?, carousel: CarouselStyle?, outline: CardOutline?,
                      accent: String?, header: String?, smartCrop: Bool?, haptics: Bool?,
-                     spacing: Double? = nil, loop: Bool? = nil) -> String {
+                     spacing: Double? = nil, loop: Bool? = nil, sideways: Bool? = nil) -> String {
         var done: [String] = []
+        // Shape, size and spacing are set upright, sideways or (when sideways is nil) both
+        let ways: [Bool] = sideways.map { [$0] } ?? [false, true]
+        let which = sideways.map { $0 ? " sideways" : " upright" } ?? ""
         if let look, let preset = Look.all.first(where: { $0.id == look }) {
             apply(preset)
             done.append("the look to \(preset.name)")
         }
         if let shape {
-            settings.shape = shape
-            done.append("cards to \(shape.label.lowercased())")
+            for w in ways { setShape(shape, wide: w) }
+            done.append("cards to \(shape.label.lowercased())\(which)")
         }
         if let size {
-            settings.cardSize = size
-            done.append("card size to \(size)")
+            for w in ways { setSize(size, wide: w) }
+            done.append("card size to \(size)\(which)")
         }
         if let carousel {
             settings.carousel = carousel == .flat ? nil : carousel.rawValue
             done.append("the carousel to \(carousel.label)")
         }
         if let spacing {
-            settings.spread = spacing == 0.5 ? nil : spacing
-            done.append("the card spacing")
+            for w in ways { setSpread(w || spacing != 0.5 ? spacing : nil, wide: w) }
+            done.append("the card spacing\(which)")
         }
         if let loop {
             settings.loop = loop
@@ -342,9 +359,10 @@ final class Agent: ObservableObject {
         let titles = store.games.map { $0.title }.joined(separator: ", ")
         let instructions = """
         You are the assistant inside Launcher 2, a game launcher on the user's iPhone.
-        changeLook changes the look, the card shape, the card size and the carousel. findArt downloads cover art for every card shape. \
+        changeLook changes the look (colours only), the card shape, the card size, the spacing and the carousel. findArt downloads cover art for every card shape. \
         frameArt changes which part of one game's picture stays in view. optimizeFraming frames every game with smart crop at once.
-        Looks: console (dark and warm, wide cards), neon (black, cyan glow, tall cards), handheld (light and rounded, square cards), oled (pure black, box-art cards).
+        Looks are colour themes and never change the cards: console (dark and warm), neon (black, cyan glow), handheld (light, rounded font), oled (pure black). \
+        Card shape, size and spacing are set separately for upright and sideways; use orientation when the user says which way up.
         Card shapes from widest to tallest: cinema 21:9, banner (like Steam's game headers), wide 16:9, square, bubble (round, like the PS Vita), box 3:4, tall 2:3, slim 9:16. Card sizes: compact, standard, large.
         Card outlines: rounded, sharp, squircle, gameboy, hud, slant, leaf, arch, pill.
         Carousels: flat (a straight row), fan (3D, like Cover Flow), ring (3D, a spinning wheel that loops). "3D carousel" means ring unless the user says fan or Cover Flow. \
@@ -355,7 +373,7 @@ final class Agent: ObservableObject {
         If findArt says several games share a name, ask the user which version (give the years), then call findArt again with version. \
         The exact game matters: an original and its remake have different art.
         The user's games: \(titles.isEmpty ? "none yet" : titles).
-        Right now: look \(s.look), \(s.shape.rawValue) cards, \(store.outline.rawValue) outline, \(s.cardSize ?? "standard") size, \(store.carousel.rawValue) carousel, spacing \(spacingName(store.spread)), fan looping \(store.loopFan ? "on" : "off"), accent \(s.accent ?? store.look.accent.hexString), title "\(s.header)".
+        Right now: look \(s.look), upright \(store.shape(wide: false).rawValue) cards at \(store.sizeName(wide: false)) size and \(spacingName(store.spread(wide: false))) spacing, sideways \(store.shape(wide: true).rawValue) cards at \(store.sizeName(wide: true)) size and \(spacingName(store.spread(wide: true))) spacing, \(store.outline.rawValue) outline, \(store.carousel.rawValue) carousel, fan looping \(store.loopFan ? "on" : "off"), accent \(s.accent ?? store.look.accent.hexString), title "\(s.header)".
         Always use the tools to make changes. Then reply in one or two short sentences saying what you changed. \
         If the user asks for something the tools can't do, say it isn't possible yet.
         """
