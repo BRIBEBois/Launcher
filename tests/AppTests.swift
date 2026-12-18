@@ -207,7 +207,7 @@ final class TestRunner: ObservableObject {
 
     private func carouselMathsTests() {
         let card = CGSize(width: 180, height: 240)
-        for style in [CarouselStyle.fan, .ring] {
+        for style in [CarouselStyle.flat, .fan, .ring] {
             for wide in [false, true] {
                 for spread in [CGFloat(0), 0.25, 0.5, 0.75, 1] {
                     for loop in [true, false] {
@@ -271,7 +271,13 @@ final class TestRunner: ObservableObject {
     private func carouselMaths(_ t: CarouselTuning, count n: Int) {
         let name = "\(t.style.rawValue) \(t.wide ? "sideways" : "upright") spacing \(t.spread) loop \(t.loop)\(t.round ? " circles" : "") \(n) games"
         let loops = Carousel3D.loops(t, count: n)
-        expect(loops == (t.style == .ring ? n >= 3 : (t.loop && n >= 3)), "\(name): loops is \(loops)")
+        let shouldLoop: Bool
+        switch t.style {
+        case .ring: shouldLoop = n >= 3
+        case .fan: shouldLoop = t.loop && n >= 3
+        case .flat: shouldLoop = false
+        }
+        expect(loops == shouldLoop, "\(name): loops is \(loops)")
         expect(Carousel3D.unit(t) >= 24, "\(name): a swipe step is only \(Carousel3D.unit(t))")
         let quarters = max(1, n * 4 - 3)
         for step in 0..<quarters {

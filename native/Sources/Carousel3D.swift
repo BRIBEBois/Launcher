@@ -39,9 +39,9 @@ struct CarouselTuning: Equatable {
 
 // MARK: - The 3D carousels
 
-/// The 3D carousels. The nearby cards are drawn in one stack and each is moved, turned and scaled for where it
-/// is, so the nearest card is always on top and the carousel can go round in a loop. Swipe or flick to move,
-/// tap a card to bring it to the middle, and tap the middle card to play.
+/// The carousels (flat, fan and ring). The nearby cards are drawn in one stack and each is moved, turned and
+/// scaled for where it is, so the nearest card is always on top and the carousel can go round in a loop. Swipe
+/// or flick to move, tap a card to bring it to the middle, and tap the middle card to play.
 struct Carousel3D: View {
     @EnvironmentObject var store: AppStore
     let tuning: CarouselTuning
@@ -273,12 +273,13 @@ struct Carousel3D: View {
             p.opacity = max(0, min(1, min(fade, seam)))
             p.depth = -Double(abs(r))
         case .flat:
-            // Only the preview in Settings uses this; the home screen's flat row is a real scroll view
+            // A straight row: the games either side are a little smaller, dimmer and turned to the middle
             let a = max(-1, min(1, r))
             p.x = r * unit(t)
             p.scale = 1 - abs(a) * 0.16
             p.angle = -Double(a) * 16
-            p.opacity = (1 - Double(abs(a)) * 0.45) * Double(max(0, min(1, 4 - abs(r))))
+            let edge = (t.width / 2 + t.card.width - abs(p.x)) / max(1, t.card.width * 0.5)   // gone past the edge
+            p.opacity = (1 - Double(abs(a)) * 0.45) * Double(max(0, min(1, edge)))
             p.depth = -Double(abs(r))
         }
         return p

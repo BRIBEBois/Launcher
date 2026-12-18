@@ -16,11 +16,11 @@ print(rs[-1]["identifier"] if rs else "")')
 echo "runtime: $RUNTIME"
 if [ -z "$RUNTIME" ]; then xcrun simctl list runtimes; exit 1; fi
 
-# A screenshot that gives up after 20 seconds instead of hanging
+# A screenshot that gives up after 30 seconds instead of hanging
 shot() {
   xcrun simctl io "$1" screenshot "$2" > /dev/null 2>&1 &
   local p=$!
-  for _ in $(seq 1 80); do
+  for _ in $(seq 1 120); do
     kill -0 $p 2> /dev/null || return 0
     sleep 0.25
   done

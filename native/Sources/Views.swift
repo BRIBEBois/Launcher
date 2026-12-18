@@ -173,65 +173,14 @@ struct CarouselView: View {
     let size: CGSize
     let layout: HomeLayout
 
+    /// All three carousels share one engine, which keeps the picked game in the middle by itself whatever the
+    /// card size, spacing or way up the phone is. (The flat row used to be a scroll view, which kept its scroll
+    /// position when the cards changed size and could leave the picked game off centre.)
     var body: some View {
-        if store.carousel == .flat {
-            flat
-        } else {
-            Carousel3D(tuning: store.tuning(layout: layout, width: size.width), height: layout.carouselHeight)
-        }
-    }
-
-    private var flat: some View {
-        let shape = store.settings.shape
-        let wide = layout.wide
-        let w = layout.card.width
-        let h = layout.card.height
-        let spacing = Carousel3D.flatSpacing(wide: wide, spread: store.spread)
-        // Changes when the cards change size or spacing, or the phone turns
-        let fit = "\(Int(size.width))x\(Int(size.height)) \(Int(w))x\(Int(h)) \(Int(spacing * 10))"
-        return ScrollViewReader { proxy in
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: spacing) {
-                    ForEach(store.games) { game in
-                        CoverCard(game: game, size: CGSize(width: w, height: h), focused: game.id == store.selection)
-                            .contextMenu { CardMenu(game: game, shape: shape) }
-                            .scrollTransition(.interactive, axis: .horizontal) { content, phase in
-                                content
-                                    .scaleEffect(phase.isIdentity ? 1 : 0.84)
-                                    .opacity(phase.isIdentity ? 1 : 0.55)
-                                    .rotation3DEffect(.degrees(phase.value * -16), axis: (x: 0, y: 1, z: 0))
-                            }
-                            .onTapGesture {
-                                if game.id == store.selection {
-                                    store.launch(game)
-                                } else {
-                                    withAnimation(.snappy) { store.selection = game.id }
-                                }
-                            }
-                            .id(game.id)
-                    }
-                }
-                .scrollTargetLayout()
-            }
-            .scrollTargetBehavior(.viewAligned)
-            .scrollPosition(id: $store.selection, anchor: .center)
-            .contentMargins(.horizontal, max(0, (size.width - w) / 2), for: .scrollContent)
-            .scrollClipDisabled()
+        Carousel3D(tuning: store.tuning(layout: layout, width: size.width), height: layout.carouselHeight)
             .onAppear {
-                // Start on the game you had picked last time, centred
                 if store.selection == nil { store.selection = store.games.first?.id }
-                if let id = store.selection {
-                    DispatchQueue.main.async { proxy.scrollTo(id, anchor: .center) }
-                }
             }
-            .onChange(of: fit) { _, _ in
-                // The row keeps its scroll position when the cards resize, which would leave the picked game
-                // off centre (or off the screen sideways), so bring it back to the middle
-                guard let id = store.selection else { return }
-                DispatchQueue.main.async { proxy.scrollTo(id, anchor: .center) }
-            }
-        }
-        .frame(height: layout.carouselHeight)
     }
 }
 
