@@ -1,0 +1,47 @@
+name: Layout check
+
+on:
+  push:
+    branches: [claude/layout-check]
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Pick Xcode 26
+        run: |
+          XC="$(ls -d /Applications/Xcode_2[6-9]*.app 2>/dev/null | grep -v -i -E 'beta|release_candidate' | sort -V | tail -1 || true)"
+          sudo xcode-select -s "$XC/Contents/Developer"
+          xcodebuild -version
+          xcrun simctl list runtimes
+          xcrun simctl list devicetypes | grep -i iphone | tail -12
+
+      - name: Build the test app for the simulator
+        run: |
+          set -euo pipefail
+          SDK="$(xcrun --sdk iphonesimulator --show-sdk-path)"
+          APP=build/LayoutTest.app
+          mkdir -p "$APP"
+          SRC=$(ls native/Sources/*.swift | grep -v '/App.swift$')
+          xcrun --sdk iphonesimulator swiftc -Onone -swift-version 5 -parse-as-library -module-name Launcher2 \
+            -target x86_64-apple-ios26.0-simulator -sdk "$SDK" $SRC tests/LayoutTest.swift -o "$APP/LayoutTest"
+          cp native/Info.plist "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier io.github.bribebois.launcher2.layouttest" \
+            -c "Set :CFBundleExecutable LayoutTest" -c "Set :CFBundleDisplayName Layout test" \
+            -c "Delete :CFBundleSupportedPlatforms" -c "Add :CFBundleSupportedPlatforms array" \
+            -c "Add :CFBundleSupportedPlatforms:0 string iPhoneSimulator" "$APP/Info.plist"
+          cp native/AppIcon60x60@*.png "$APP/"
+          codesign --force --sign - "$APP"
+
+      - name: Try every combination
+        run: bash tests/run-layout.sh build/LayoutTest.app results
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: layout-results
+          path: results/

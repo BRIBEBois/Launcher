@@ -187,7 +187,8 @@ struct GameEditor: View {
 
     @ViewBuilder private var preview: some View {
         let ratio = store.settings.shape.ratio
-        let size = CGSize(width: 150 * ratio, height: 150)
+        let height = min(150, 290 / ratio)   // wide shapes stay inside the form
+        let size = CGSize(width: height * ratio, height: height)
         if let picked = newPreview {
             Image(uiImage: picked)
                 .resizable()

@@ -12,23 +12,24 @@ struct HomeView: View {
     var body: some View {
         GeometryReader { geo in
             let size = geo.size
-            let wide = size.width > size.height
+            let layout = HomeLayout.make(size: size, shape: store.settings.shape, scale: store.cardScale)
             ZStack {
                 BackdropView()
                 VStack(spacing: 0) {
                     TopBar(showSettings: $showSettings, showAgent: $showAgent)
-                    Spacer(minLength: 6)
+                    Spacer(minLength: 4)
                     if store.games.isEmpty {
                         EmptyLibrary()
                     } else {
-                        CarouselView(size: size)
-                        InfoPanel(wide: wide)
-                            .padding(.top, wide ? 2 : 14)
+                        CarouselView(size: size, layout: layout)
+                        InfoPanel(wide: layout.wide)
+                            .frame(height: layout.infoHeight, alignment: .top)
+                            .padding(.top, layout.wide ? 2 : 14)
                     }
-                    Spacer(minLength: 6)
+                    Spacer(minLength: 4)
                 }
                 if let game = store.launching {
-                    LaunchOverlay(game: game)
+                    LaunchOverlay(game: game, screen: size)
                         .transition(.opacity)
                         .zIndex(2)
                 }
@@ -54,6 +55,57 @@ struct HomeView: View {
         }
         .onChange(of: phase) { _, now in
             if now == .active { store.cameBack() }
+        }
+    }
+}
+
+// MARK: - Layout
+
+/// How big the cards can be so the top bar, the cards and the game's details always fit on screen,
+/// in every card shape and size, upright or sideways.
+struct HomeLayout {
+    let card: CGSize
+    let carouselHeight: CGFloat
+    let infoHeight: CGFloat
+    let wide: Bool
+
+    static let topBar: CGFloat = 56
+    static let room: CGFloat = 48   // around the cards, for the lift and the shadow
+
+    static func make(size: CGSize, shape: CardShape, scale: CGFloat) -> HomeLayout {
+        let wide = size.width > size.height
+        let info: CGFloat = wide ? 64 : 150   // one row sideways; title, details and buttons stacked upright
+        let gaps: CGFloat = wide ? 12 : 24
+        let fit = max(60, size.height - topBar - info - room - gaps)   // the tallest card that still fits
+        let maxH = min(fit, size.height * (wide ? 0.62 : 0.44) * scale)
+        let maxW = max(60, size.width * (wide ? 0.42 : 0.78) * scale)
+        var w = min(maxW, maxH * shape.ratio)
+        var h = w / shape.ratio
+        if h > fit {
+            h = fit
+            w = h * shape.ratio
+        }
+        let card = CGSize(width: w.rounded(.down), height: h.rounded(.down))
+        return HomeLayout(card: card, carouselHeight: card.height + room, infoHeight: info, wide: wide)
+    }
+}
+
+/// Reports where a view sits on screen, for the layout checks.
+struct ProbeKey: PreferenceKey {
+    static var defaultValue: [String: CGRect] { [:] }
+    static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
+        value.merge(nextValue()) { _, new in new }
+    }
+}
+
+extension View {
+    func probe(_ name: String, _ on: Bool = true) -> some View {
+        background {
+            if on {
+                GeometryReader { proxy in
+                    Color.clear.preference(key: ProbeKey.self, value: [name: proxy.frame(in: .global)])
+                }
+            }
         }
     }
 }
@@ -103,6 +155,7 @@ struct TopBar: View {
         }
         .padding(.horizontal, 20)
         .padding(.top, 8)
+        .probe("topbar")
     }
 }
 
@@ -111,15 +164,13 @@ struct TopBar: View {
 struct CarouselView: View {
     @EnvironmentObject var store: AppStore
     let size: CGSize
+    let layout: HomeLayout
 
     var body: some View {
         let shape = store.settings.shape
-        let wide = size.width > size.height
-        let scale = wide ? min(store.cardScale, 1) : store.cardScale   // never bigger in landscape: no room
-        let maxH = size.height * (wide ? 0.56 : 0.4) * scale
-        let maxW = size.width * (wide ? 0.46 : 0.74) * scale
-        let w = min(maxW, maxH * shape.ratio)
-        let h = w / shape.ratio
+        let wide = layout.wide
+        let w = layout.card.width
+        let h = layout.card.height
         ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: wide ? 26 : 16) {
@@ -165,7 +216,7 @@ struct CarouselView: View {
                 }
             }
         }
-        .frame(height: h + 56)
+        .frame(height: layout.carouselHeight)
     }
 }
 
@@ -249,6 +300,7 @@ struct CoverCard: View {
             }
         }
         .frame(width: size.width, height: size.height)
+        .probe("card", focused)
         .clipShape(shape)
         .overlay {
             shape.stroke(focused ? store.accent.opacity(0.9) : Color.white.opacity(0.1), lineWidth: focused ? 2.5 : 1)
@@ -337,40 +389,70 @@ struct InfoPanel: View {
     var body: some View {
         let look = store.look
         if let game = store.selectedGame {
-            VStack(spacing: 8) {
-                Text(game.title)
-                    .font(.system(size: wide ? 26 : 24, weight: .bold, design: look.design))
-                    .foregroundStyle(look.ink)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.center)
-                Text(subtitle(game))
-                    .font(.system(size: 13, weight: .medium, design: look.design))
-                    .foregroundStyle(look.ink.opacity(0.55))
-                HStack(spacing: 12) {
-                    Button {
-                        store.launch(game)
-                    } label: {
-                        Label(game.url == nil ? "Set up" : "Play", systemImage: game.url == nil ? "link" : "play.fill")
-                            .font(.system(size: 16, weight: .bold, design: look.design))
-                            .padding(.horizontal, 26)
-                            .padding(.vertical, 12)
-                            .background(Capsule().fill(store.accent))
-                            .foregroundStyle(store.accent.isLight ? Color.black.opacity(0.85) : Color.white)
+            if wide {
+                HStack(spacing: 16) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(game.title)
+                            .font(.system(size: 22, weight: .bold, design: look.design))
+                            .foregroundStyle(look.ink)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                            .probe("title")
+                        Text(subtitle(game))
+                            .font(.system(size: 13, weight: .medium, design: look.design))
+                            .foregroundStyle(look.ink.opacity(0.55))
+                            .lineLimit(1)
                     }
-                    Button {
-                        store.editing = game
-                    } label: {
-                        Image(systemName: "slider.horizontal.3")
-                            .font(.system(size: 16, weight: .semibold))
-                            .frame(width: 46, height: 46)
-                            .background(Circle().fill(look.ink.opacity(0.1)))
-                            .foregroundStyle(look.ink.opacity(0.85))
-                    }
-                    .accessibilityLabel("Game options")
+                    Spacer(minLength: 12)
+                    buttons(game, look: look)
                 }
-                .padding(.top, 6)
+                .frame(maxWidth: 640)
+                .padding(.horizontal, 28)
+            } else {
+                VStack(spacing: 8) {
+                    Text(game.title)
+                        .font(.system(size: 24, weight: .bold, design: look.design))
+                        .foregroundStyle(look.ink)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.8)
+                        .multilineTextAlignment(.center)
+                        .probe("title")
+                    Text(subtitle(game))
+                        .font(.system(size: 13, weight: .medium, design: look.design))
+                        .foregroundStyle(look.ink.opacity(0.55))
+                        .lineLimit(1)
+                    buttons(game, look: look)
+                        .padding(.top, 6)
+                }
+                .padding(.horizontal, 24)
             }
-            .padding(.horizontal, 24)
+        }
+    }
+
+    private func buttons(_ game: Game, look: Look) -> some View {
+        HStack(spacing: 12) {
+            Button {
+                store.launch(game)
+            } label: {
+                Label(game.url == nil ? "Set up" : "Play", systemImage: game.url == nil ? "link" : "play.fill")
+                    .font(.system(size: 16, weight: .bold, design: look.design))
+                    .padding(.horizontal, 26)
+                    .padding(.vertical, 12)
+                    .background(Capsule().fill(store.accent))
+                    .foregroundStyle(store.accent.isLight ? Color.black.opacity(0.85) : Color.white)
+            }
+            .probe("play")
+            Button {
+                store.editing = game
+            } label: {
+                Image(systemName: "slider.horizontal.3")
+                    .font(.system(size: 16, weight: .semibold))
+                    .frame(width: 46, height: 46)
+                    .background(Circle().fill(look.ink.opacity(0.1)))
+                    .foregroundStyle(look.ink.opacity(0.85))
+            }
+            .accessibilityLabel("Game options")
+            .probe("options")
         }
     }
 
@@ -448,11 +530,13 @@ struct BlurredCover: View {
 struct LaunchOverlay: View {
     @EnvironmentObject var store: AppStore
     let game: Game
+    var screen: CGSize = CGSize(width: 390, height: 844)
     @State var pulse = false
 
     var body: some View {
         let look = store.look
-        let h: CGFloat = 170
+        let ratio = store.settings.shape.ratio
+        let h: CGFloat = min(170, (screen.width - 48) / ratio, screen.height * 0.42)
         ZStack {
             look.bg.opacity(0.94).ignoresSafeArea()
             VStack(spacing: 16) {
