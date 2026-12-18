@@ -1,0 +1,55 @@
+name: Build Launcher 2
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - native/**
+      - Launcher2-source.zip
+      - .github/workflows/build-native.yml
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Unpack the app files if they were uploaded as a zip
+        run: |
+          if [ -f Launcher2-source.zip ]; then
+            rm -rf native
+            unzip -q Launcher2-source.zip
+          fi
+          ls native native/Sources
+
+      - name: Build the app
+        run: |
+          set -euo pipefail
+          APP=build/Payload/Launcher2.app
+          mkdir -p "$APP"
+          xcrun --sdk iphoneos swiftc -O -swift-version 5 -parse-as-library -module-name Launcher2 \
+            -target arm64-apple-ios17.0 -sdk "$(xcrun --sdk iphoneos --show-sdk-path)" \
+            native/Sources/*.swift -o "$APP/Launcher2"
+          cp native/Info.plist "$APP/Info.plist"
+          cp native/AppIcon60x60@2x.png native/AppIcon60x60@3x.png "$APP/"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $GITHUB_RUN_NUMBER" "$APP/Info.plist"
+          plutil -convert binary1 "$APP/Info.plist"
+          printf 'APPL????' > "$APP/PkgInfo"
+          codesign --force --sign - --timestamp=none "$APP" || echo "Skipped ad-hoc signing; FlareStore signs the app anyway"
+          cd build
+          zip -qry Launcher2.ipa Payload
+          ls -l Launcher2.ipa
+
+      - name: Put it on the Releases page
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view native >/dev/null 2>&1; then
+            gh release upload native build/Launcher2.ipa --clobber
+          else
+            gh release create native build/Launcher2.ipa --title "Launcher 2 (native)" --notes "Paste this link into FlareStore: https://github.com/${GITHUB_REPOSITORY}/releases/download/native/Launcher2.ipa"
+          fi
