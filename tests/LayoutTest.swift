@@ -10,6 +10,8 @@ struct LayoutTestApp: App {
     @StateObject private var store = AppStore()
     @StateObject private var runner = LayoutRunner()
 
+    init() { setvbuf(stdout, nil, _IOLBF, 0) }
+
     var body: some Scene {
         WindowGroup {
             TestRoot(runner: runner)
@@ -47,13 +49,15 @@ final class LayoutRunner: ObservableObject {
     private var problems: [String] = []
     private var checked = 0
     private let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+    private let started = Date()
 
     private var window: UIWindow? {
         UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
             .flatMap { $0.windows }.first { $0.isKeyWindow }
     }
 
-    private func log(_ text: String) {
+    private func log(_ message: String) {
+        let text = String(format: "%6.1fs ", Date().timeIntervalSince(started)) + message
         print("[layout] " + text)
         let url = docs.appendingPathComponent("progress.log")
         let line = (text + "\n").data(using: .utf8) ?? Data()
@@ -115,6 +119,7 @@ final class LayoutRunner: ObservableObject {
     private func setUp(_ store: AppStore) async {
         let titles = ["Hades II", "Schedule I", "The Legend of Zelda: Ocarina of Time",
                       "Mario Kart World", "Pokemon Pokopia", "Donkey Kong Bananza"]
+        log("adding the test games")
         for (i, title) in titles.enumerated() {
             var game = Game()
             game.title = title
@@ -126,6 +131,7 @@ final class LayoutRunner: ObservableObject {
         log("library ready: \(store.games.count) games, \(store.games.filter { $0.cover != nil }.count) with photos")
         for title in ["Hades II", "Schedule I"] {
             if let game = store.game(named: title) {
+                log("finding art for \(title)")
                 let note = await store.findArt(for: game.id)
                 log(note)
             }
@@ -161,6 +167,7 @@ final class LayoutRunner: ObservableObject {
         if let top, let card, card.minY < top.maxY - slack { issues.append("card overlaps the top bar") }
         if let card, let title, title.minY < card.maxY - slack { issues.append("title overlaps the card") }
         if let card, let play, play.minY < card.maxY - slack { issues.append("play button overlaps the card") }
+        if let title, let play, title.insetBy(dx: slack, dy: slack).intersects(play) { issues.append("title overlaps the play button") }
         if let card, card.height < 70 || card.width < 40 { issues.append("card is tiny (\(Int(card.width))x\(Int(card.height)))") }
         results.append(["combo": label, "ok": issues.isEmpty, "issues": issues,
                         "card": [Int(card?.width ?? 0), Int(card?.height ?? 0)],
@@ -187,6 +194,7 @@ final class LayoutRunner: ObservableObject {
             // Every look × shape × size, with the longest title showing
             for look in Look.all {
                 store.apply(look)
+                log("\(way): checking the \(look.id) look")
                 for shape in CardShape.allCases {
                     for size in sizes {
                         store.settings.shape = shape
@@ -228,17 +236,26 @@ final class LayoutRunner: ObservableObject {
                 await snap("\(device)-\(way)-look-\(look.id)")
             }
             store.apply(Look.named("console"))
+            // Opening a game, then the game's options and Settings
+            for shape in [CardShape.cinema, .tall] {
+                store.settings.shape = shape
+                store.selection = hades.id
+                await wait(0.4)
+                store.launching = hades
+                await snap("\(device)-\(way)-opening-\(shape.rawValue)")
+                store.launching = nil
+            }
+            store.settings.shape = .wide
+            if let game = store.game(named: "Schedule I") {
+                screen = .editor(game)
+                await snap("\(device)-\(way)-screen-game-options")
+            }
+            screen = .settings
+            await snap("\(device)-\(way)-screen-settings")
+            screen = .home
+            await wait(0.5)
         }
-
         await rotate(false)
-        store.settings.shape = .wide
-        if let game = store.game(named: "Schedule I") {
-            screen = .editor(game)
-            await snap("\(device)-screen-game-options")
-        }
-        screen = .settings
-        await snap("\(device)-screen-settings")
-        screen = .home
 
         let report: [String: Any] = ["device": device, "checked": checked, "problems": problems, "results": results]
         if let data = try? JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted]) {
