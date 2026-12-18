@@ -118,7 +118,7 @@ final class TestRunner: ObservableObject {
         await wait(0.9)
         let request = docs.appendingPathComponent("snap-request")
         try? "\(device)-\(name)".write(to: request, atomically: true, encoding: .utf8)
-        for _ in 0..<150 {
+        for _ in 0..<250 {
             await wait(0.1)
             if !FileManager.default.fileExists(atPath: request.path) { return }
         }
@@ -728,6 +728,77 @@ final class TestRunner: ObservableObject {
         await wait(0.6)
     }
 
+    // MARK: 5. The real Settings screen
+
+    private func views<T: UIView>(_ type: T.Type, in view: UIView) -> [T] {
+        var found: [T] = []
+        if let v = view as? T { found.append(v) }
+        for sub in view.subviews { found += views(type, in: sub) }
+        return found
+    }
+
+    /// Scrolls Settings down to the Carousel section, moves the real Spacing slider and checks the app follows.
+    private func settingsTests(_ store: AppStore, way: String) async {
+        pick(store, carousel: .fan)
+        store.settings.spread = nil
+        store.settings.loop = true
+        screen = .settings
+        await wait(1.5)
+        guard let window else { return }
+        let scrolls = views(UIScrollView.self, in: window).filter { $0.contentSize.height > $0.bounds.height + 40 }
+        guard let list = scrolls.max(by: { $0.contentSize.height < $1.contentSize.height }) else {
+            expect(false, "\(device) \(way): Settings has nothing to scroll")
+            screen = .home
+            return
+        }
+        var slider: UISlider? = nil
+        for _ in 0..<20 {
+            let shown = views(UISlider.self, in: window).filter { s in
+                let r = s.convert(s.bounds, to: window)
+                return r.minY > window.safeAreaInsets.top && r.maxY < window.bounds.height - window.safeAreaInsets.bottom - 20
+            }
+            if let first = shown.first {
+                slider = first
+                break
+            }
+            let bottom = list.contentSize.height - list.bounds.height + list.adjustedContentInset.bottom
+            let next = min(bottom, list.contentOffset.y + list.bounds.height * 0.45)
+            if next <= list.contentOffset.y + 1 { break }
+            list.setContentOffset(CGPoint(x: 0, y: next), animated: false)
+            await wait(0.5)
+        }
+        // Bring the section's preview into view above the slider
+        if let slider {
+            let r = slider.convert(slider.bounds, to: list)
+            let target = max(-list.adjustedContentInset.top, r.maxY - list.bounds.height * 0.8)
+            list.setContentOffset(CGPoint(x: 0, y: target), animated: false)
+            await wait(0.6)
+        }
+        await snap("\(way)-settings-carousel-section")
+        if let slider {
+            expect(abs(Double(slider.value) - 0.5) < 0.02, "\(device) \(way): the Spacing slider doesn't start in the middle (\(slider.value))")
+            slider.value = 0.9
+            slider.sendActions(for: .valueChanged)
+            await wait(0.8)
+            expect(abs(store.spread - 0.9) < 0.02, "\(device) \(way): moving the Spacing slider set the spacing to \(store.spread), not 0.9")
+            await snap("\(way)-settings-carousel-section-spacing-90")
+            slider.value = 0.1
+            slider.sendActions(for: .valueChanged)
+            await wait(0.8)
+            expect(abs(store.spread - 0.1) < 0.02, "\(device) \(way): moving the Spacing slider set the spacing to \(store.spread), not 0.1")
+            await snap("\(way)-settings-carousel-section-spacing-10")
+        } else {
+            log("NOTE \(device) \(way): couldn't find the Spacing slider as a UISlider, so it wasn't moved")
+        }
+        store.settings.spread = nil
+        pick(store, carousel: .ring)
+        await wait(0.6)
+        await snap("\(way)-settings-carousel-section-ring")
+        pick(store, carousel: .fan)
+        screen = .home
+        await wait(0.8)
+    }
+
     // MARK: Run
 
     func run(_ store: AppStore) async {
@@ -745,14 +816,25 @@ final class TestRunner: ObservableObject {
         log("1. logic")
         logicTests(store)
         for sideways in [false, true] {
+            // Turn the phone with the flat row showing, which has to re-centre the picked game itself
+            pick(store, carousel: .flat)
+            store.settings.shape = .wide
+            store.settings.cardSize = "standard"
+            store.settings.spread = nil
+            store.selection = long.id
+            await wait(0.8)
             await rotate(sideways)
             let way = sideways ? "sideways" : "upright"
+            await wait(0.6)
+            check("\(device) \(way) flat after turning the phone")
             log("2. layout, \(way)")
             await layoutChecks(store, way: way, long: long)
             log("3. pictures, \(way)")
             await pictureTests(store, way: way, sideways: sideways)
             log("4. screenshots, \(way)")
             await screenshots(store, way: way, long: long)
+            log("5. settings, \(way)")
+            await settingsTests(store, way: way)
         }
         await rotate(false)
         finish()

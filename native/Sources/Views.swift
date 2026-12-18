@@ -186,9 +186,12 @@ struct CarouselView: View {
         let wide = layout.wide
         let w = layout.card.width
         let h = layout.card.height
+        let spacing = Carousel3D.flatSpacing(wide: wide, spread: store.spread)
+        // Changes when the cards change size or spacing, or the phone turns
+        let fit = "\(Int(size.width))x\(Int(size.height)) \(Int(w))x\(Int(h)) \(Int(spacing * 10))"
         return ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: Carousel3D.flatSpacing(wide: wide, spread: store.spread)) {
+                LazyHStack(spacing: spacing) {
                     ForEach(store.games) { game in
                         CoverCard(game: game, size: CGSize(width: w, height: h), focused: game.id == store.selection)
                             .contextMenu { CardMenu(game: game, shape: shape) }
@@ -220,6 +223,12 @@ struct CarouselView: View {
                 if let id = store.selection {
                     DispatchQueue.main.async { proxy.scrollTo(id, anchor: .center) }
                 }
+            }
+            .onChange(of: fit) { _, _ in
+                // The row keeps its scroll position when the cards resize, which would leave the picked game
+                // off centre (or off the screen sideways), so bring it back to the middle
+                guard let id = store.selection else { return }
+                DispatchQueue.main.async { proxy.scrollTo(id, anchor: .center) }
             }
         }
         .frame(height: layout.carouselHeight)

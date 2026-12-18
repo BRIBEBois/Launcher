@@ -439,7 +439,7 @@ struct SettingsView: View {
                     Text("Importing replaces the games in Launcher 2. Backups work in both this app and your old launcher. You can also share a backup file to Launcher 2 from the Files app.")
                 }
                 Section {
-                    Text("Launcher 2 · version 1.12").foregroundStyle(Color.secondary)
+                    Text("Launcher 2 · version 1.13").foregroundStyle(Color.secondary)
                 }
             }
             .navigationTitle("Settings")
