@@ -14,6 +14,7 @@ struct LauncherApp: App {
                 .statusBarHidden(true)
                 .persistentSystemOverlays(.hidden)
                 .onAppear { Pad.shared.start(store) }
+                .task { await store.refreshFraming() }
                 .onOpenURL { url in
                     // A backup file shared to Launcher 2 from Files or the share sheet
                     if url.isFileURL { Task { await store.importBackup(from: url, removeAfter: true) } }

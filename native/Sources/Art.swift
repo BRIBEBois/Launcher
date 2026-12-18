@@ -201,6 +201,7 @@ extension AppStore {
             note = "Found art for \(title): " + found.map { $0.label.lowercased() }.joined(separator: ", ") + "."
         }
         artNotes[id] = note
+        show(note, seconds: 6)
         return note
     }
 
@@ -231,10 +232,16 @@ extension AppStore {
         if ["all", "allgames", "everygame", "everything", "allmygames"].contains(want) {
             return await findArtForEveryGame()
         }
-        let match = games.first { ArtFinder.simplify($0.title) == want }
-            ?? games.first { ArtFinder.simplify($0.title).contains(want) || want.contains(ArtFinder.simplify($0.title)) }
-        guard let game = match else { return "There's no game called \(name) in the launcher." }
+        guard let game = game(named: name) else { return "There's no game called \(name) in the launcher." }
         return await findArt(for: game.id)
+    }
+
+    /// A game by the name you'd call it: "schedule 1" finds Schedule I, "donkey kong" finds Donkey Kong Bananza.
+    func game(named name: String) -> Game? {
+        let want = ArtFinder.simplify(name)
+        guard !want.isEmpty else { return nil }
+        return games.first { ArtFinder.simplify($0.title) == want }
+            ?? games.first { ArtFinder.simplify($0.title).contains(want) || want.contains(ArtFinder.simplify($0.title)) }
     }
 
     /// Swaps one shape's art for the next picture found online.
@@ -248,9 +255,11 @@ extension AppStore {
         let list = artChoices[id]?[shape] ?? []
         let key = id + "|" + shape.rawValue
         guard list.count > (game.art?[shape.rawValue] == nil ? 0 : 1) else {
-            artNotes[id] = list.isEmpty
+            let note = list.isEmpty
                 ? "No \(shape.label.lowercased()) art found for \(game.title)."
                 : "That's the only \(shape.label.lowercased()) art found for \(game.title)." + (hasGridKey ? "" : " A SteamGridDB key adds more choices.")
+            artNotes[id] = note
+            show(note, seconds: 6)
             return
         }
         var index = game.art?[shape.rawValue] == nil ? -1 : (artIndex[key] ?? 0)
@@ -264,6 +273,7 @@ extension AppStore {
             }
         }
         artNotes[id] = "Couldn't download another picture."
+        show("Couldn't download another picture.")
     }
 
     func setArt(_ art: ArtImage?, for id: String, shape: CardShape) {
@@ -271,11 +281,13 @@ extension AppStore {
         var map = games[i].art ?? [:]
         map[shape.rawValue] = art
         games[i].art = map.isEmpty ? nil : map
+        games[i].framing?[shape.rawValue] = nil   // a new picture starts with smart crop
     }
 
     func clearArt(for id: String) {
         guard let i = games.firstIndex(where: { $0.id == id }) else { return }
         games[i].art = nil
+        games[i].framing = nil
         artNotes[id] = nil
     }
 

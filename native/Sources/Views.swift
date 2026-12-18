@@ -124,6 +124,16 @@ struct CarouselView: View {
                 LazyHStack(spacing: wide ? 26 : 16) {
                     ForEach(store.games) { game in
                         CoverCard(game: game, size: CGSize(width: w, height: h), focused: game.id == store.selection)
+                            .contextMenu {
+                                Button("Game options", systemImage: "slider.horizontal.3") { store.editing = game }
+                                FramingMenu(gameID: game.id, shape: shape)
+                                Button("Try another picture", systemImage: "arrow.triangle.2.circlepath") {
+                                    Task { await store.nextArt(for: game.id, shape: shape) }
+                                }
+                                Button("Find art online", systemImage: "sparkle.magnifyingglass") {
+                                    Task { _ = await store.findArt(for: game.id) }
+                                }
+                            }
                             .scrollTransition(.interactive, axis: .horizontal) { content, phase in
                                 content
                                     .scaleEffect(phase.isIdentity ? 1 : 0.84)
@@ -159,6 +169,24 @@ struct CarouselView: View {
 }
 
 // MARK: - Cards
+
+/// Which part of a picture to keep in view in one card shape.
+struct FramingMenu: View {
+    @EnvironmentObject var store: AppStore
+    let gameID: String
+    let shape: CardShape
+
+    var body: some View {
+        Menu("Framing", systemImage: "crop") {
+            Button("Automatic (smart crop)") { store.setFraming(nil, for: gameID, shape: shape) }
+            Button("Keep the left in view") { store.setFraming(CGPoint(x: 0, y: 0.5), for: gameID, shape: shape) }
+            Button("Keep the middle in view") { store.setFraming(CGPoint(x: 0.5, y: 0.5), for: gameID, shape: shape) }
+            Button("Keep the right in view") { store.setFraming(CGPoint(x: 1, y: 0.5), for: gameID, shape: shape) }
+            Button("Keep the top in view") { store.setFraming(CGPoint(x: 0.5, y: 0), for: gameID, shape: shape) }
+            Button("Keep the bottom in view") { store.setFraming(CGPoint(x: 0.5, y: 1), for: gameID, shape: shape) }
+        }
+    }
+}
 
 struct CoverCard: View {
     @EnvironmentObject var store: AppStore

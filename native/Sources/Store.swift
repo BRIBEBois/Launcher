@@ -158,6 +158,8 @@ final class AppStore: ObservableObject {
             deleteCoverFile(g.cover)
             g.cover = nil
             g.crop = nil
+            let art = g.art
+            g.framing = g.framing?.filter { art?[$0.key] != nil }   // framing made for the photo no longer fits
         }
         if let i = games.firstIndex(where: { $0.id == g.id }) {
             g.art = games[i].art   // art found online is managed separately, so keep the newest
@@ -177,6 +179,33 @@ final class AppStore: ObservableObject {
         games.remove(at: i)
         if selection == id { selection = games.first?.id }
         cleanUpFiles()
+    }
+
+    /// Keeps one side of a game's picture in view in one card shape. nil goes back to smart crop.
+    func setFraming(_ point: CGPoint?, for id: String, shape: CardShape) {
+        guard let i = games.firstIndex(where: { $0.id == id }) else { return }
+        var map = games[i].framing ?? [:]
+        map[shape.rawValue] = point
+        games[i].framing = map.isEmpty ? nil : map
+    }
+
+    /// Pictures analysed by an older version get looked at again, so titles and logos stay in view.
+    func refreshFraming() async {
+        for game in games {
+            if let cover = game.cover, (game.crop?.version ?? 0) < SmartCrop.version,
+               var crop = await SmartCrop.analyzeFile(cover),
+               let i = games.firstIndex(where: { $0.id == game.id }), games[i].cover == cover {
+                crop.manual = games[i].crop?.manual
+                games[i].crop = crop
+            }
+            for (shape, art) in game.art ?? [:] where (art.crop?.version ?? 0) < SmartCrop.version {
+                if var crop = await SmartCrop.analyzeFile(art.file),
+                   let i = games.firstIndex(where: { $0.id == game.id }), games[i].art?[shape]?.file == art.file {
+                    crop.manual = art.crop?.manual
+                    games[i].art?[shape]?.crop = crop
+                }
+            }
+        }
     }
 
     /// Removes stored pictures that no game uses any more (leaving very new ones, which may be on their way in).
@@ -223,6 +252,8 @@ final class AppStore: ObservableObject {
         let old = games[i].cover
         games[i].cover = r.0
         games[i].crop = r.1
+        let art = games[i].art
+        games[i].framing = games[i].framing?.filter { art?[$0.key] != nil }   // framing made for the old photo
         if let old, old != r.0 { deleteCoverFile(old) }
     }
 

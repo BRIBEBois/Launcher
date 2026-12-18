@@ -133,6 +133,7 @@ struct GameEditor: View {
                         VStack(spacing: 6) {
                             CoverCard(game: shown, size: CGSize(width: 76 * shape.ratio, height: 76), cardShape: shape)
                                 .contextMenu {
+                                    FramingMenu(gameID: game.id, shape: shape)
                                     Button("Try another picture", systemImage: "arrow.triangle.2.circlepath") {
                                         Task { await store.nextArt(for: game.id, shape: shape) }
                                     }
@@ -167,7 +168,7 @@ struct GameEditor: View {
         } header: {
             Text("Art for each card shape")
         } footer: {
-            Text(store.artNotes[game.id] ?? "Press and hold a picture to try another one. Steam games work right away; a free SteamGridDB key in Settings covers the rest.")
+            Text(store.artNotes[game.id] ?? "Press and hold a picture to frame it or try another one. Steam games work right away; a free SteamGridDB key in Settings covers the rest.")
         }
     }
 
@@ -308,7 +309,7 @@ struct SettingsView: View {
                     Text("Importing replaces the games in Launcher 2. Backups work in both this app and your old launcher. You can also share a backup file to Launcher 2 from the Files app.")
                 }
                 Section {
-                    Text("Launcher 2 · version 1.4").foregroundStyle(Color.secondary)
+                    Text("Launcher 2 · version 1.5").foregroundStyle(Color.secondary)
                 }
             }
             .navigationTitle("Settings")

@@ -74,6 +74,8 @@ struct CropInfo: Codable, Equatable {
     var focus: CGRect? = nil     // the eye-catching part, found by Apple's Vision
     var faces: CGRect? = nil     // all faces together
     var manual: CGPoint? = nil   // a focus point picked by hand in the old launcher
+    var text: CGRect? = nil      // titles and logos, found by Apple's text recognition
+    var version: Int? = nil      // which version of the analysis made this
 }
 
 /// Art made for one card shape, downloaded from the internet.
@@ -91,12 +93,19 @@ struct Game: Identifiable, Codable, Equatable {
     var played: Double = 0        // milliseconds since 1970, same as the old launcher
     var crop: CropInfo? = nil
     var art: [String: ArtImage]? = nil   // card shape → art found online for that shape
+    var framing: [String: CGPoint]? = nil   // card shape → the part of the picture to keep in view, picked by hand
 
-    /// What a card of this shape shows: art made for that shape if there is some, otherwise the photo.
+    /// What a card of this shape shows: art made for that shape if there is some, otherwise the photo,
+    /// framed by hand if you've done that for this shape.
     func picture(for shape: CardShape) -> (file: String, crop: CropInfo?)? {
-        if let a = art?[shape.rawValue] { return (a.file, a.crop) }
-        if let c = cover { return (c, crop) }
-        return nil
+        let base: (file: String, crop: CropInfo?)
+        if let a = art?[shape.rawValue] { base = (a.file, a.crop) }
+        else if let c = cover { base = (c, crop) }
+        else { return nil }
+        guard let point = framing?[shape.rawValue] else { return base }
+        var adjusted = base.crop ?? CropInfo()
+        adjusted.manual = point
+        return (base.file, adjusted)
     }
 
     /// Every stored picture this game uses.

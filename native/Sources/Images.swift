@@ -75,8 +75,12 @@ enum ImageKit {
 /// Uses Apple's on-device Vision to find faces and the most eye-catching part of a picture,
 /// then slides every card's view of the picture so those stay in frame.
 enum SmartCrop {
+    /// Pictures analysed by an older version get looked at again.
+    static let version = 2
+
     static func analyze(_ data: Data) -> CropInfo {
         var info = CropInfo()
+        info.version = version
         guard let image = ImageKit.downsample(data, maxPixel: 1024) else { return info }
         let attention = VNGenerateAttentionBasedSaliencyImageRequest()
         let faces = VNDetectFaceRectanglesRequest()
@@ -88,7 +92,26 @@ enum SmartCrop {
         if let found = faces.results, !found.isEmpty {
             info.faces = found.map { flip($0.boundingBox) }.reduce(CGRect.null) { $0.union($1) }
         }
+        // Titles and logos: the big lines of text, not small print like ratings or "TM"
+        let words = VNRecognizeTextRequest()
+        words.recognitionLevel = .accurate
+        words.usesLanguageCorrection = false
+        if (try? handler.perform([words])) != nil, let found = words.results {
+            let boxes = found.map { flip($0.boundingBox) }.filter { $0.height >= 0.03 && $0.width >= 0.06 }
+            if let tallest = boxes.map({ $0.height }).max() {
+                info.text = boxes.filter { $0.height >= tallest * 0.4 }.reduce(CGRect.null) { $0.union($1) }
+            }
+        }
         return info
+    }
+
+    /// Analyses a stored picture again, away from the screen.
+    static func analyzeFile(_ name: String) async -> CropInfo? {
+        let url = Paths.cover(name)
+        return await Task.detached(priority: .utility) { () -> CropInfo? in
+            guard let data = try? Data(contentsOf: url) else { return nil }
+            return SmartCrop.analyze(data)
+        }.value
     }
 
     /// Vision measures from the bottom left; the rest of the app measures from the top left.
@@ -117,7 +140,22 @@ enum SmartCrop {
             if let f = crop.faces {   // room for hair and shoulders around faces
                 faceBox = f.insetBy(dx: -f.width * 0.35, dy: -f.height * 0.35).offsetBy(dx: 0, dy: -f.height * 0.1)
             }
-            if let primary = faceBox ?? crop.focus {
+            let subject = faceBox ?? crop.focus
+            if let text = crop.text, !text.isNull, !text.isEmpty {
+                // Titles and logos come first: keep all of the text in, then as much of the rest as fits
+                let (t0, t1) = span(text)
+                if t1 - t0 <= win {
+                    let lo = max(0, t1 - win), hi = min(maxStart, t0)
+                    var ideal = maxStart / 2
+                    if let subject {
+                        let (s0, s1) = span(subject.union(text))
+                        ideal = (s0 + s1) / 2 - win / 2
+                    }
+                    start = min(max(ideal, lo), hi)
+                } else {
+                    start = clamp(across ? (t0 + t1) / 2 - win / 2 : t0)
+                }
+            } else if let primary = subject {
                 let both = crop.focus.map { $0.union(primary) } ?? primary
                 let (b0, b1) = span(both)
                 let (p0, p1) = span(primary)

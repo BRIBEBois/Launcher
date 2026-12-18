@@ -13,6 +13,57 @@ enum ShapeChoice {
     case wide, square, box, tall
 }
 
+@Generable
+enum FramingChoice {
+    case left, center, right, top, bottom, automatic
+}
+
+extension FramingChoice {
+    /// The point of the picture to keep in view (0 is the left or top edge), or nil for smart crop.
+    var point: CGPoint? {
+        switch self {
+        case .left: return CGPoint(x: 0, y: 0.5)
+        case .center: return CGPoint(x: 0.5, y: 0.5)
+        case .right: return CGPoint(x: 1, y: 0.5)
+        case .top: return CGPoint(x: 0.5, y: 0)
+        case .bottom: return CGPoint(x: 0.5, y: 1)
+        case .automatic: return nil
+        }
+    }
+}
+
+extension ShapeChoice {
+    var shape: CardShape {
+        switch self {
+        case .wide: return .wide
+        case .square: return .square
+        case .box: return .box
+        case .tall: return .tall
+        }
+    }
+}
+
+/// Slides a game's picture inside its card.
+struct FrameArtTool: Tool {
+    let store: AppStore
+    let name = "frameArt"
+    let description = "Slides a game's picture inside its card to keep one side in view, for example when the title or logo is cut off. automatic goes back to smart crop."
+
+    @Generable
+    struct Arguments {
+        @Guide(description: "The game's name.")
+        var game: String
+        @Guide(description: "The part of the picture to keep in view. If text is cut off on the left, choose left. If it's cut off on the right, choose right.")
+        var keep: FramingChoice
+        @Guide(description: "The card shape to change. Leave out to change the shape in use now.")
+        var shape: ShapeChoice?
+    }
+
+    func call(arguments: Arguments) async throws -> String {
+        await store.frame(named: arguments.game, point: arguments.keep.point, shape: arguments.shape?.shape)
+    }
+}
+
 /// Changes the launcher's look.
 struct ChangeLookTool: Tool {
     let store: AppStore
@@ -76,6 +127,18 @@ struct FindArtTool: Tool {
 }
 
 extension AppStore {
+    /// The assistant's way of moving a picture inside a card. Returns what happened, in words.
+    func frame(named name: String, point: CGPoint?, shape: CardShape?) -> String {
+        guard let game = game(named: name) else { return "There's no game called \(name) in the launcher." }
+        let shape = shape ?? settings.shape
+        guard game.picture(for: shape) != nil else { return "\(game.title) has no picture in \(shape.label.lowercased()) cards yet." }
+        setFraming(point, for: game.id, shape: shape)
+        let card = "\(game.title)'s \(shape.label.lowercased()) card"
+        guard let point else { return "\(card) is back to smart crop." }
+        let side = point.x == 0 ? "left" : point.x == 1 ? "right" : point.y == 0 ? "top" : point.y == 1 ? "bottom" : "middle"
+        return "\(card) now keeps the \(side) of the picture in view."
+    }
+
     /// The assistant's way of changing settings. Returns what changed, in words.
     func agentChange(look: String?, shape: CardShape?, accent: String?, header: String?,
                      smartCrop: Bool?, haptics: Bool?) -> String {
@@ -154,7 +217,8 @@ final class Agent: ObservableObject {
         let titles = store.games.map { $0.title }.joined(separator: ", ")
         let instructions = """
         You are the assistant inside Launcher 2, a game launcher on the user's iPhone. \
-        You change how the launcher looks with the changeLook tool, and download cover art with the findArt tool.
+        You change how the launcher looks with the changeLook tool, download cover art with the findArt tool, \
+        and move a game's picture inside its card with the frameArt tool when a title, logo or anything else is cut off.
         Looks: console (dark and warm, wide cards), neon (black, cyan glow, tall cards), handheld (light and rounded, square cards), oled (pure black, box-art cards).
         Card shapes: wide 16:9, square, box 3:4, tall 2:3.
         The user's games: \(titles.isEmpty ? "none yet" : titles).
@@ -162,7 +226,7 @@ final class Agent: ObservableObject {
         Always use the tools to make changes. Then reply in one or two short sentences saying what you changed. \
         If the user asks for something the tools can't do, say it isn't possible yet.
         """
-        return LanguageModelSession(tools: [ChangeLookTool(store: store), FindArtTool(store: store)]) {
+        return LanguageModelSession(tools: [ChangeLookTool(store: store), FindArtTool(store: store), FrameArtTool(store: store)]) {
             instructions
         }
     }
@@ -217,13 +281,12 @@ struct AgentView: View {
     @StateObject private var agent = Agent()
     @State private var text = ""
 
-    private let ideas = [
-        "Make it neon with tall cards",
-        "Find art for every game",
-        "Use a purple accent",
-        "Light look with square cards",
-        "Call the top bar My Games"
-    ]
+    private var ideas: [String] {
+        var list = ["Make it neon with tall cards", "Find art for every game", "Use a purple accent"]
+        if let game = store.selectedGame { list.append("The title is cut off on the left in \(game.title)") }
+        list += ["Light look with square cards", "Call the top bar My Games"]
+        return list
+    }
 
     var body: some View {
         NavigationStack {
