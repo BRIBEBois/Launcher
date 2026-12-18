@@ -187,7 +187,8 @@ struct GameEditor: View {
 
     @ViewBuilder private var preview: some View {
         let ratio = store.settings.shape.ratio
-        let size = CGSize(width: 150 * ratio, height: 150)
+        let height = min(150, 290 / ratio)   // wide shapes stay inside the form
+        let size = CGSize(width: height * ratio, height: height)
         if let picked = newPreview {
             Image(uiImage: picked)
                 .resizable()
@@ -438,7 +439,7 @@ struct SettingsView: View {
                     Text("Importing replaces the games in Launcher 2. Backups work in both this app and your old launcher. You can also share a backup file to Launcher 2 from the Files app.")
                 }
                 Section {
-                    Text("Launcher 2 · version 1.9").foregroundStyle(Color.secondary)
+                    Text("Launcher 2 · version 1.10").foregroundStyle(Color.secondary)
                 }
             }
             .navigationTitle("Settings")
