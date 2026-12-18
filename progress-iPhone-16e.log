@@ -1,0 +1,47 @@
+   4.0s device iPhone-16e, iOS 26.2
+   4.0s adding 7 test games
+   8.8s library ready: 7 games, 7 with pictures
+  27.2s 1. logic
+  30.9s logic: 611891 passed, 0 failed
+  34.4s rotated upright: 390x844
+  35.0s 2. layout, upright
+  35.0s upright: Flat, every shape, size and spacing
+  65.5s upright: 3D Fan, every shape, size and spacing
+  95.7s upright: 3D Ring, every shape, size and spacing
+ 125.3s upright: every look and outline with the fan
+ 140.1s 3. pictures, upright
+ 141.7s measure iPhone-16e upright fan box first game, loop on: left side 100% filled, whole width 100%
+ 143.2s measure iPhone-16e upright fan box first game, loop off: left side 0% filled, whole width 82%
+ 144.8s measure iPhone-16e upright fan bubble first game, loop on: left side 100% filled, whole width 100%
+ 146.4s measure iPhone-16e upright fan bubble first game, loop off: left side 0% filled, whole width 82%
+ 148.0s measure iPhone-16e upright ring box first game: left side 100% filled, whole width 100%
+ 149.8s measure iPhone-16e upright fan box middle game, spacing 0.0: left side 100% filled, whole width 100%
+ 151.5s measure iPhone-16e upright fan box middle game, spacing 0.5: left side 100% filled, whole width 100%
+ 153.0s measure iPhone-16e upright fan box middle game, spacing 1.0: left side 76% filled, whole width 89%
+ 154.6s measure iPhone-16e upright ring box middle game, spacing 0.0: left side 100% filled, whole width 100%
+ 156.2s measure iPhone-16e upright ring box middle game, spacing 0.5: left side 100% filled, whole width 100%
+ 157.7s measure iPhone-16e upright ring box middle game, spacing 1.0: left side 100% filled, whole width 100%
+ 157.7s 4. screenshots, upright
+ 310.5s 5. settings, upright
+ 334.3s rotated sideways: 844x390
+ 334.9s 2. layout, sideways
+ 334.9s sideways: Flat, every shape, size and spacing
+ 364.4s sideways: 3D Fan, every shape, size and spacing
+ 393.9s sideways: 3D Ring, every shape, size and spacing
+ 423.4s sideways: every look and outline with the fan
+ 438.1s 3. pictures, sideways
+ 439.7s measure iPhone-16e sideways fan box first game, loop on: left side 64% filled, whole width 71%
+ 441.2s measure iPhone-16e sideways fan box first game, loop off: left side 0% filled, whole width 58%
+ 442.8s measure iPhone-16e sideways fan bubble first game, loop on: left side 98% filled, whole width 99%
+ 444.3s measure iPhone-16e sideways fan bubble first game, loop off: left side 0% filled, whole width 63%
+ 445.9s measure iPhone-16e sideways ring box first game: left side 63% filled, whole width 71%
+ 447.4s measure iPhone-16e sideways fan box middle game, spacing 0.0: left side 43% filled, whole width 55%
+ 448.9s measure iPhone-16e sideways fan box middle game, spacing 0.5: left side 64% filled, whole width 71%
+ 450.4s measure iPhone-16e sideways fan box middle game, spacing 1.0: left side 74% filled, whole width 78%
+ 451.9s measure iPhone-16e sideways ring box middle game, spacing 0.0: left side 44% filled, whole width 56%
+ 453.5s measure iPhone-16e sideways ring box middle game, spacing 0.5: left side 63% filled, whole width 71%
+ 455.0s measure iPhone-16e sideways ring box middle game, spacing 1.0: left side 69% filled, whole width 75%
+ 455.0s 4. screenshots, sideways
+ 561.5s 5. settings, sideways
+ 584.5s rotated upright: 390x844
+ 584.6s done: 611984 checks passed, 0 failed; 516 layouts checked, 0 with problems

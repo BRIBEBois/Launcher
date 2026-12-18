@@ -1,0 +1,47 @@
+   3.8s device iPhone-17-Pro-Max, iOS 26.2
+   3.9s adding 7 test games
+  11.1s library ready: 7 games, 7 with pictures
+  35.8s 1. logic
+  39.7s logic: 611891 passed, 0 failed
+ 143.0s rotated upright: 440x956
+ 143.6s 2. layout, upright
+ 143.6s upright: Flat, every shape, size and spacing
+ 173.7s upright: 3D Fan, every shape, size and spacing
+ 203.7s upright: 3D Ring, every shape, size and spacing
+ 233.7s upright: every look and outline with the fan
+ 248.5s 3. pictures, upright
+ 250.3s measure iPhone-17-Pro-Max upright fan box first game, loop on: left side 100% filled, whole width 100%
+ 253.1s measure iPhone-17-Pro-Max upright fan box first game, loop off: left side 0% filled, whole width 82%
+ 256.2s measure iPhone-17-Pro-Max upright fan bubble first game, loop on: left side 100% filled, whole width 100%
+ 259.5s measure iPhone-17-Pro-Max upright fan bubble first game, loop off: left side 0% filled, whole width 82%
+ 262.9s measure iPhone-17-Pro-Max upright ring box first game: left side 100% filled, whole width 100%
+ 264.6s measure iPhone-17-Pro-Max upright fan box middle game, spacing 0.0: left side 100% filled, whole width 100%
+ 267.7s measure iPhone-17-Pro-Max upright fan box middle game, spacing 0.5: left side 100% filled, whole width 100%
+ 269.6s measure iPhone-17-Pro-Max upright fan box middle game, spacing 1.0: left side 76% filled, whole width 88%
+ 271.7s measure iPhone-17-Pro-Max upright ring box middle game, spacing 0.0: left side 100% filled, whole width 100%
+ 273.3s measure iPhone-17-Pro-Max upright ring box middle game, spacing 0.5: left side 100% filled, whole width 100%
+ 274.9s measure iPhone-17-Pro-Max upright ring box middle game, spacing 1.0: left side 100% filled, whole width 100%
+ 274.9s 4. screenshots, upright
+ 481.2s 5. settings, upright
+ 519.8s rotated sideways: 956x440
+ 520.4s 2. layout, sideways
+ 520.4s sideways: Flat, every shape, size and spacing
+ 550.0s sideways: 3D Fan, every shape, size and spacing
+ 579.5s sideways: 3D Ring, every shape, size and spacing
+ 609.1s sideways: every look and outline with the fan
+ 623.8s 3. pictures, sideways
+ 625.5s measure iPhone-17-Pro-Max sideways fan box first game, loop on: left side 76% filled, whole width 81%
+ 627.1s measure iPhone-17-Pro-Max sideways fan box first game, loop off: left side 0% filled, whole width 60%
+ 628.8s measure iPhone-17-Pro-Max sideways fan bubble first game, loop on: left side 100% filled, whole width 100%
+ 630.4s measure iPhone-17-Pro-Max sideways fan bubble first game, loop off: left side 0% filled, whole width 65%
+ 632.0s measure iPhone-17-Pro-Max sideways ring box first game: left side 75% filled, whole width 81%
+ 633.7s measure iPhone-17-Pro-Max sideways fan box middle game, spacing 0.0: left side 52% filled, whole width 63%
+ 635.2s measure iPhone-17-Pro-Max sideways fan box middle game, spacing 0.5: left side 76% filled, whole width 81%
+ 636.9s measure iPhone-17-Pro-Max sideways fan box middle game, spacing 1.0: left side 87% filled, whole width 89%
+ 638.7s measure iPhone-17-Pro-Max sideways ring box middle game, spacing 0.0: left side 53% filled, whole width 64%
+ 640.2s measure iPhone-17-Pro-Max sideways ring box middle game, spacing 0.5: left side 75% filled, whole width 81%
+ 641.8s measure iPhone-17-Pro-Max sideways ring box middle game, spacing 1.0: left side 81% filled, whole width 85%
+ 641.8s 4. screenshots, sideways
+ 715.0s 5. settings, sideways
+ 739.5s rotated upright: 440x956
+ 739.5s done: 611984 checks passed, 0 failed; 516 layouts checked, 0 with problems

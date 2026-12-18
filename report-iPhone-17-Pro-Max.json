@@ -1,0 +1,124 @@
+{
+  "failed" : 0,
+  "device" : "iPhone-17-Pro-Max",
+  "failures" : [
+
+  ],
+  "layoutChecked" : 516,
+  "measures" : [
+    {
+      "left" : 1,
+      "what" : "iPhone-17-Pro-Max upright fan box first game, loop on",
+      "across" : 1
+    },
+    {
+      "left" : 0,
+      "across" : 0.81999999999999995,
+      "what" : "iPhone-17-Pro-Max upright fan box first game, loop off"
+    },
+    {
+      "what" : "iPhone-17-Pro-Max upright fan bubble first game, loop on",
+      "across" : 1,
+      "left" : 1
+    },
+    {
+      "what" : "iPhone-17-Pro-Max upright fan bubble first game, loop off",
+      "left" : 0,
+      "across" : 0.81999999999999995
+    },
+    {
+      "what" : "iPhone-17-Pro-Max upright ring box first game",
+      "left" : 1,
+      "across" : 1
+    },
+    {
+      "what" : "iPhone-17-Pro-Max upright fan box middle game, spacing 0.0",
+      "left" : 1,
+      "across" : 1
+    },
+    {
+      "what" : "iPhone-17-Pro-Max upright fan box middle game, spacing 0.5",
+      "across" : 1,
+      "left" : 1
+    },
+    {
+      "across" : 0.88,
+      "left" : 0.76000000000000001,
+      "what" : "iPhone-17-Pro-Max upright fan box middle game, spacing 1.0"
+    },
+    {
+      "across" : 1,
+      "left" : 1,
+      "what" : "iPhone-17-Pro-Max upright ring box middle game, spacing 0.0"
+    },
+    {
+      "left" : 1,
+      "across" : 1,
+      "what" : "iPhone-17-Pro-Max upright ring box middle game, spacing 0.5"
+    },
+    {
+      "what" : "iPhone-17-Pro-Max upright ring box middle game, spacing 1.0",
+      "left" : 1,
+      "across" : 1
+    },
+    {
+      "across" : 0.81000000000000005,
+      "what" : "iPhone-17-Pro-Max sideways fan box first game, loop on",
+      "left" : 0.76000000000000001
+    },
+    {
+      "what" : "iPhone-17-Pro-Max sideways fan box first game, loop off",
+      "left" : 0,
+      "across" : 0.59999999999999998
+    },
+    {
+      "across" : 1,
+      "left" : 1,
+      "what" : "iPhone-17-Pro-Max sideways fan bubble first game, loop on"
+    },
+    {
+      "what" : "iPhone-17-Pro-Max sideways fan bubble first game, loop off",
+      "left" : 0,
+      "across" : 0.65000000000000002
+    },
+    {
+      "what" : "iPhone-17-Pro-Max sideways ring box first game",
+      "across" : 0.81000000000000005,
+      "left" : 0.75
+    },
+    {
+      "left" : 0.52000000000000002,
+      "what" : "iPhone-17-Pro-Max sideways fan box middle game, spacing 0.0",
+      "across" : 0.63
+    },
+    {
+      "across" : 0.81000000000000005,
+      "what" : "iPhone-17-Pro-Max sideways fan box middle game, spacing 0.5",
+      "left" : 0.76000000000000001
+    },
+    {
+      "what" : "iPhone-17-Pro-Max sideways fan box middle game, spacing 1.0",
+      "across" : 0.89000000000000001,
+      "left" : 0.87
+    },
+    {
+      "across" : 0.64000000000000001,
+      "left" : 0.53000000000000003,
+      "what" : "iPhone-17-Pro-Max sideways ring box middle game, spacing 0.0"
+    },
+    {
+      "what" : "iPhone-17-Pro-Max sideways ring box middle game, spacing 0.5",
+      "left" : 0.75,
+      "across" : 0.81000000000000005
+    },
+    {
+      "across" : 0.84999999999999998,
+      "left" : 0.81000000000000005,
+      "what" : "iPhone-17-Pro-Max sideways ring box middle game, spacing 1.0"
+    }
+  ],
+  "layoutProblems" : [
+
+  ],
+  "passed" : 611984
+}

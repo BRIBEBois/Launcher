@@ -1,0 +1,124 @@
+{
+  "passed" : 611984,
+  "measures" : [
+    {
+      "left" : 1,
+      "across" : 1,
+      "what" : "iPhone-16e upright fan box first game, loop on"
+    },
+    {
+      "left" : 0,
+      "what" : "iPhone-16e upright fan box first game, loop off",
+      "across" : 0.81999999999999995
+    },
+    {
+      "what" : "iPhone-16e upright fan bubble first game, loop on",
+      "left" : 1,
+      "across" : 1
+    },
+    {
+      "what" : "iPhone-16e upright fan bubble first game, loop off",
+      "left" : 0,
+      "across" : 0.81999999999999995
+    },
+    {
+      "left" : 1,
+      "what" : "iPhone-16e upright ring box first game",
+      "across" : 1
+    },
+    {
+      "what" : "iPhone-16e upright fan box middle game, spacing 0.0",
+      "left" : 1,
+      "across" : 1
+    },
+    {
+      "left" : 1,
+      "what" : "iPhone-16e upright fan box middle game, spacing 0.5",
+      "across" : 1
+    },
+    {
+      "across" : 0.89000000000000001,
+      "left" : 0.76000000000000001,
+      "what" : "iPhone-16e upright fan box middle game, spacing 1.0"
+    },
+    {
+      "what" : "iPhone-16e upright ring box middle game, spacing 0.0",
+      "across" : 1,
+      "left" : 1
+    },
+    {
+      "across" : 1,
+      "what" : "iPhone-16e upright ring box middle game, spacing 0.5",
+      "left" : 1
+    },
+    {
+      "left" : 1,
+      "what" : "iPhone-16e upright ring box middle game, spacing 1.0",
+      "across" : 1
+    },
+    {
+      "what" : "iPhone-16e sideways fan box first game, loop on",
+      "left" : 0.64000000000000001,
+      "across" : 0.70999999999999996
+    },
+    {
+      "across" : 0.57999999999999996,
+      "what" : "iPhone-16e sideways fan box first game, loop off",
+      "left" : 0
+    },
+    {
+      "across" : 0.98999999999999999,
+      "what" : "iPhone-16e sideways fan bubble first game, loop on",
+      "left" : 0.97999999999999998
+    },
+    {
+      "left" : 0,
+      "across" : 0.63,
+      "what" : "iPhone-16e sideways fan bubble first game, loop off"
+    },
+    {
+      "left" : 0.63,
+      "what" : "iPhone-16e sideways ring box first game",
+      "across" : 0.70999999999999996
+    },
+    {
+      "left" : 0.42999999999999999,
+      "what" : "iPhone-16e sideways fan box middle game, spacing 0.0",
+      "across" : 0.55000000000000004
+    },
+    {
+      "what" : "iPhone-16e sideways fan box middle game, spacing 0.5",
+      "across" : 0.70999999999999996,
+      "left" : 0.64000000000000001
+    },
+    {
+      "across" : 0.78000000000000003,
+      "what" : "iPhone-16e sideways fan box middle game, spacing 1.0",
+      "left" : 0.73999999999999999
+    },
+    {
+      "across" : 0.56000000000000005,
+      "left" : 0.44,
+      "what" : "iPhone-16e sideways ring box middle game, spacing 0.0"
+    },
+    {
+      "left" : 0.63,
+      "across" : 0.70999999999999996,
+      "what" : "iPhone-16e sideways ring box middle game, spacing 0.5"
+    },
+    {
+      "left" : 0.68999999999999995,
+      "across" : 0.75,
+      "what" : "iPhone-16e sideways ring box middle game, spacing 1.0"
+    }
+  ],
+  "layoutChecked" : 516,
+  "failures" : [
+
+  ],
+  "device" : "iPhone-16e",
+  "failed" : 0,
+  "layoutProblems" : [
+
+  ]
+}
