@@ -3,26 +3,42 @@ import UIKit
 
 // MARK: - Card shapes
 
+/// Card shapes, from widest to tallest.
 enum CardShape: String, Codable, CaseIterable, Identifiable {
-    case wide, square, box, tall
+    case cinema, banner, wide, square, box, tall, slim
 
     var id: String { rawValue }
 
     var ratio: CGFloat {
         switch self {
+        case .cinema: return 21.0 / 9.0
+        case .banner: return 920.0 / 430.0   // Steam's game headers
         case .wide: return 16.0 / 9.0
         case .square: return 1
         case .box: return 3.0 / 4.0
         case .tall: return 2.0 / 3.0
+        case .slim: return 9.0 / 16.0
         }
     }
 
     var label: String {
         switch self {
+        case .cinema: return "Cinema"
+        case .banner: return "Banner"
         case .wide: return "Wide"
         case .square: return "Square"
         case .box: return "Box"
         case .tall: return "Tall"
+        case .slim: return "Slim"
+        }
+    }
+
+    /// The closest of the old launcher's shapes, for backups it can read.
+    var classic: CardShape {
+        switch self {
+        case .cinema, .banner: return .wide
+        case .slim: return .tall
+        default: return self
         }
     }
 }
@@ -155,6 +171,7 @@ struct Prefs: Codable, Equatable {
     var haptics: Bool = true
     var gridKey: String? = nil   // SteamGridDB key for finding art online
     var wholeArt: Bool? = nil    // show online art whole instead of cropping it (on unless turned off)
+    var cardSize: String? = nil  // "compact", "standard" or "large"
 }
 
 struct SavedState: Codable {

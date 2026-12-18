@@ -193,6 +193,7 @@ struct SettingsView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
     @State private var exported: URL? = nil
+    @State private var framingNote: String? = nil
 
     var body: some View {
         NavigationStack {
@@ -221,14 +222,33 @@ struct SettingsView: View {
                     }
                 }
                 Section("Cards") {
-                    Picker("Shape", selection: $store.settings.shape) {
-                        ForEach(CardShape.allCases) { shape in
-                            Text(shape.label).tag(shape)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(alignment: .bottom, spacing: 16) {
+                            ForEach(CardShape.allCases) { shape in
+                                shapeChip(shape)
+                            }
                         }
+                        .padding(.vertical, 6)
+                    }
+                    Picker("Card size", selection: cardSize) {
+                        Text("Compact").tag("compact")
+                        Text("Standard").tag("standard")
+                        Text("Large").tag("large")
                     }
                     .pickerStyle(.segmented)
                     Toggle("Smart crop", isOn: $store.settings.smartCrop)
                     Toggle("Show online art whole", isOn: wholeArt)
+                    Button {
+                        framingNote = "Working on it…"
+                        Task { framingNote = await store.optimizeFraming(everyShape: true, pickShape: false) }
+                    } label: {
+                        Label("Optimise framing for every game", systemImage: "wand.and.stars")
+                    }
+                    if let framingNote {
+                        Text(framingNote)
+                            .font(.footnote)
+                            .foregroundStyle(Color.secondary)
+                    }
                     ColorPicker("Accent colour", selection: accent, supportsOpacity: false)
                     Toggle("Haptics", isOn: $store.settings.haptics)
                 }
@@ -310,7 +330,7 @@ struct SettingsView: View {
                     Text("Importing replaces the games in Launcher 2. Backups work in both this app and your old launcher. You can also share a backup file to Launcher 2 from the Files app.")
                 }
                 Section {
-                    Text("Launcher 2 · version 1.6").foregroundStyle(Color.secondary)
+                    Text("Launcher 2 · version 1.7").foregroundStyle(Color.secondary)
                 }
             }
             .navigationTitle("Settings")
@@ -322,6 +342,33 @@ struct SettingsView: View {
                 }
             }
         }
+    }
+
+    /// A small picture of a card shape, to tap.
+    private func shapeChip(_ shape: CardShape) -> some View {
+        let on = store.settings.shape == shape
+        let width = min(64, 40 * shape.ratio)
+        return Button {
+            store.settings.shape = shape
+        } label: {
+            VStack(spacing: 6) {
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .fill(on ? store.accent : Color.secondary.opacity(0.22))
+                    .frame(width: width, height: width / shape.ratio)
+                    .frame(width: 64, height: 44, alignment: .bottom)
+                Text(shape.label)
+                    .font(.caption)
+                    .fontWeight(on ? .semibold : .regular)
+                    .foregroundStyle(on ? Color.primary : Color.secondary)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(shape.label)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    private var cardSize: Binding<String> {
+        Binding(get: { store.settings.cardSize ?? "standard" }, set: { store.settings.cardSize = $0 })
     }
 
     private var wholeArt: Binding<Bool> {

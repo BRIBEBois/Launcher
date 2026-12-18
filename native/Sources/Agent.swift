@@ -10,7 +10,12 @@ enum LookChoice {
 
 @Generable
 enum ShapeChoice {
-    case wide, square, box, tall
+    case cinema, banner, wide, square, box, tall, slim
+}
+
+@Generable
+enum SizeChoice {
+    case compact, standard, large
 }
 
 @Generable
@@ -44,11 +49,43 @@ extension FramingChoice {
 extension ShapeChoice {
     var shape: CardShape {
         switch self {
+        case .cinema: return .cinema
+        case .banner: return .banner
         case .wide: return .wide
         case .square: return .square
         case .box: return .box
         case .tall: return .tall
+        case .slim: return .slim
         }
+    }
+}
+
+extension SizeChoice {
+    var value: String {
+        switch self {
+        case .compact: return "compact"
+        case .standard: return "standard"
+        case .large: return "large"
+        }
+    }
+}
+
+/// Picks the best framing for every game at once.
+struct OptimizeFramingTool: Tool {
+    let store: AppStore
+    let name = "optimizeFraming"
+    let description = "Checks every game's picture and picks the best framing for each: the whole picture when it's made for a similar shape, or filling the card with smart crop, always keeping titles in view. Can also switch to the card shape that fits the pictures best."
+
+    @Generable
+    struct Arguments {
+        @Guide(description: "true to frame every card shape, false for just the shape in use now.")
+        var everyShape: Bool
+        @Guide(description: "true to also switch to the card shape that fits the pictures best. Only when the user asks which shape or size fits best.")
+        var pickBestShape: Bool
+    }
+
+    func call(arguments: Arguments) async throws -> String {
+        await store.optimizeFraming(everyShape: arguments.everyShape, pickShape: arguments.pickBestShape)
     }
 }
 
@@ -66,10 +103,13 @@ struct FrameArtTool: Tool {
         var keep: FramingChoice
         @Guide(description: "The card shape to change. Leave out to change the shape in use now.")
         var shape: ShapeChoice?
+        @Guide(description: "true to change this game's picture in every card shape, not just one.")
+        var everyShape: Bool?
     }
 
     func call(arguments: Arguments) async throws -> String {
-        await store.frame(named: arguments.game, keep: arguments.keep, shape: arguments.shape?.shape)
+        await store.frame(named: arguments.game, keep: arguments.keep, shape: arguments.shape?.shape,
+                          everyShape: arguments.everyShape ?? false)
     }
 }
 
@@ -83,8 +123,10 @@ struct ChangeLookTool: Tool {
     struct Arguments {
         @Guide(description: "A preset look. console: dark and warm with wide cards. neon: black with a cyan glow and tall cards. handheld: light and rounded with square cards. oled: pure black with box-art cards.")
         var look: LookChoice?
-        @Guide(description: "Card shape. wide is 16:9 like a TV, square is 1:1, box is 3:4 like a game box, tall is 2:3 like a poster.")
+        @Guide(description: "Card shape. cinema is 21:9, banner is like Steam's game headers, wide is 16:9 like a TV, square is 1:1, box is 3:4 like a game box, tall is 2:3 like a poster, slim is 9:16 like a phone screen.")
         var shape: ShapeChoice?
+        @Guide(description: "How big the cards are.")
+        var cardSize: SizeChoice?
         @Guide(description: "Accent colour for buttons and highlights, as a hex code like #ff3b30.")
         var accent: String?
         @Guide(description: "New text for the title at the top of the screen.")
@@ -104,17 +146,9 @@ struct ChangeLookTool: Tool {
         case .oled?: look = "oled"
         case nil: look = nil
         }
-        let shape: CardShape?
-        switch arguments.shape {
-        case .wide?: shape = .wide
-        case .square?: shape = .square
-        case .box?: shape = .box
-        case .tall?: shape = .tall
-        case nil: shape = nil
-        }
-        return await store.agentChange(look: look, shape: shape, accent: arguments.accent,
-                                       header: arguments.header, smartCrop: arguments.smartCrop,
-                                       haptics: arguments.haptics)
+        return await store.agentChange(look: look, shape: arguments.shape?.shape, size: arguments.cardSize?.value,
+                                       accent: arguments.accent, header: arguments.header,
+                                       smartCrop: arguments.smartCrop, haptics: arguments.haptics)
     }
 }
 
@@ -137,27 +171,31 @@ struct FindArtTool: Tool {
 
 extension AppStore {
     /// The assistant's way of moving a picture inside a card. Returns what happened, in words.
-    func frame(named name: String, keep: FramingChoice, shape: CardShape?) -> String {
+    func frame(named name: String, keep: FramingChoice, shape: CardShape?, everyShape: Bool) -> String {
         guard let game = game(named: name) else { return "There's no game called \(name) in the launcher." }
-        let shape = shape ?? settings.shape
-        guard game.picture(for: shape) != nil else { return "\(game.title) has no picture in \(shape.label.lowercased()) cards yet." }
-        let card = "\(game.title)'s \(shape.label.lowercased()) card"
+        let shapes = (everyShape ? CardShape.allCases : [shape ?? settings.shape]).filter { game.picture(for: $0) != nil }
+        guard !shapes.isEmpty else { return "\(game.title) has no picture there yet." }
+        for s in shapes {
+            if let mode = keep.view {
+                setView(mode, for: game.id, shape: s)
+            } else if let point = keep.point {
+                setFraming(point, for: game.id, shape: s)
+            } else {
+                setFraming(nil, for: game.id, shape: s)
+                setView(nil, for: game.id, shape: s)
+            }
+        }
+        let card = everyShape ? "\(game.title)'s cards" : "\(game.title)'s \(shapes[0].label.lowercased()) card"
         if let mode = keep.view {
-            setView(mode, for: game.id, shape: shape)
-            return mode == "whole" ? "\(card) now shows the whole picture, centred." : "\(card) now fills the card with smart crop."
+            return mode == "whole" ? "\(card) now show the whole picture, centred." : "\(card) now fill the card with smart crop."
         }
-        guard let point = keep.point else {
-            setFraming(nil, for: game.id, shape: shape)
-            setView(nil, for: game.id, shape: shape)
-            return "\(card) is back to its default framing."
-        }
-        setFraming(point, for: game.id, shape: shape)
+        guard let point = keep.point else { return "\(card) are back to the default framing." }
         let side = point.x == 0 ? "left" : point.x == 1 ? "right" : point.y == 0 ? "top" : point.y == 1 ? "bottom" : "middle"
-        return "\(card) now fills the card, keeping the \(side) of the picture in view."
+        return "\(card) now fill the card, keeping the \(side) of the picture in view."
     }
 
     /// The assistant's way of changing settings. Returns what changed, in words.
-    func agentChange(look: String?, shape: CardShape?, accent: String?, header: String?,
+    func agentChange(look: String?, shape: CardShape?, size: String?, accent: String?, header: String?,
                      smartCrop: Bool?, haptics: Bool?) -> String {
         var done: [String] = []
         if let look, let preset = Look.all.first(where: { $0.id == look }) {
@@ -167,6 +205,10 @@ extension AppStore {
         if let shape {
             settings.shape = shape
             done.append("cards to \(shape.label.lowercased())")
+        }
+        if let size {
+            settings.cardSize = size
+            done.append("card size to \(size)")
         }
         if let accent {
             let hex = accent.trimmingCharacters(in: CharacterSet(charactersIn: "# ")).lowercased()
@@ -233,17 +275,21 @@ final class Agent: ObservableObject {
         let s = store.settings
         let titles = store.games.map { $0.title }.joined(separator: ", ")
         let instructions = """
-        You are the assistant inside Launcher 2, a game launcher on the user's iPhone. \
-        You change how the launcher looks with the changeLook tool, download cover art with the findArt tool, \
-        and change how a game's picture sits in its card with the frameArt tool when it looks off-centre or something is cut off.
+        You are the assistant inside Launcher 2, a game launcher on the user's iPhone.
+        changeLook changes the look, the card shape and the card size. findArt downloads cover art for every card shape. \
+        frameArt changes how one game's picture sits in its cards. optimizeFraming picks the best framing for every game at once.
         Looks: console (dark and warm, wide cards), neon (black, cyan glow, tall cards), handheld (light and rounded, square cards), oled (pure black, box-art cards).
-        Card shapes: wide 16:9, square, box 3:4, tall 2:3.
+        Card shapes from widest to tallest: cinema 21:9, banner (like Steam's game headers), wide 16:9, square, box 3:4, tall 2:3, slim 9:16. Card sizes: compact, standard, large.
+        When asked to optimise, fix or tidy the framing, sizing or cropping, use optimizeFraming (everyShape true unless the user means one shape). \
+        When one game looks off-centre or cut off, use frameArt with keep whole.
         The user's games: \(titles.isEmpty ? "none yet" : titles).
-        Right now: look \(s.look), \(s.shape.rawValue) cards, accent \(s.accent ?? store.look.accent.hexString), title "\(s.header)".
+        Right now: look \(s.look), \(s.shape.rawValue) cards, \(s.cardSize ?? "standard") size, accent \(s.accent ?? store.look.accent.hexString), title "\(s.header)".
         Always use the tools to make changes. Then reply in one or two short sentences saying what you changed. \
         If the user asks for something the tools can't do, say it isn't possible yet.
         """
-        return LanguageModelSession(tools: [ChangeLookTool(store: store), FindArtTool(store: store), FrameArtTool(store: store)]) {
+        let tools: [any Tool] = [ChangeLookTool(store: store), FindArtTool(store: store),
+                                 FrameArtTool(store: store), OptimizeFramingTool(store: store)]
+        return LanguageModelSession(tools: tools) {
             instructions
         }
     }
@@ -299,9 +345,10 @@ struct AgentView: View {
     @State private var text = ""
 
     private var ideas: [String] {
-        var list = ["Make it neon with tall cards", "Find art for every game", "Use a purple accent"]
+        var list = ["Optimise the framing for every card shape", "Which card shape fits my art best?",
+                    "Make it neon with slim cards", "Find art for every game"]
         if let game = store.selectedGame { list.append("Show the whole picture for \(game.title)") }
-        list += ["Light look with square cards", "Call the top bar My Games"]
+        list += ["Cinema cards, large size", "Use a purple accent"]
         return list
     }
 

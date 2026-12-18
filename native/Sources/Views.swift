@@ -115,8 +115,9 @@ struct CarouselView: View {
     var body: some View {
         let shape = store.settings.shape
         let wide = size.width > size.height
-        let maxH = size.height * (wide ? 0.56 : 0.4)
-        let maxW = size.width * (wide ? 0.46 : 0.74)
+        let scale = wide ? min(store.cardScale, 1) : store.cardScale   // never bigger in landscape: no room
+        let maxH = size.height * (wide ? 0.56 : 0.4) * scale
+        let maxW = size.width * (wide ? 0.46 : 0.74) * scale
         let w = min(maxW, maxH * shape.ratio)
         let h = w / shape.ratio
         ScrollViewReader { proxy in

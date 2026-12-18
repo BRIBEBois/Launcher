@@ -45,10 +45,13 @@ enum ArtFinder {
             return URL(string: "https://shared.cloudflare.steamstatic.com/store_item_assets/" + path).map { [$0] } ?? []
         }
         return [
+            .cinema: first(assets.header_2x, assets.header, assets.main_capsule_2x),
+            .banner: first(assets.header_2x, assets.header, assets.main_capsule_2x),
             .wide: first(assets.main_capsule_2x, assets.main_capsule, assets.header_2x, assets.header),
-            .tall: first(assets.library_capsule_2x, assets.library_capsule),
+            .square: first(assets.hero_capsule_2x, assets.hero_capsule, assets.library_capsule_2x),
             .box: first(assets.library_capsule_2x, assets.library_capsule),
-            .square: first(assets.hero_capsule_2x, assets.hero_capsule, assets.library_capsule_2x)
+            .tall: first(assets.library_capsule_2x, assets.library_capsule),
+            .slim: first(assets.library_capsule_2x, assets.library_capsule)
         ]
     }
 
@@ -95,7 +98,8 @@ enum ArtFinder {
         let box = await grids("342x482,660x930")
         let square = await grids("512x512,1024x1024")
         let wide = await grids("920x430,460x215")
-        return [.tall: tall, .box: box.isEmpty ? tall : box, .square: square, .wide: wide]
+        return [.cinema: wide, .banner: wide, .wide: wide, .square: square,
+                .box: box.isEmpty ? tall : box, .tall: tall, .slim: tall]
     }
 
     struct GridSearch: Decodable {
@@ -173,9 +177,13 @@ extension AppStore {
         let choices = await ArtFinder.choices(for: game.title, gridKey: settings.gridKey)
         artChoices[id] = choices
         var found: [CardShape] = []
+        var fetched: [URL: ArtImage] = [:]   // shapes that use the same picture share one copy
         for shape in CardShape.allCases {
             for (index, url) in (choices[shape] ?? []).prefix(3).enumerated() {
-                if let art = await ArtFinder.download(url) {
+                let got: ArtImage?
+                if let copy = fetched[url] { got = copy } else { got = await ArtFinder.download(url) }
+                if let art = got {
+                    fetched[url] = art
                     setArt(art, for: id, shape: shape)
                     artIndex[id + "|" + shape.rawValue] = index
                     found.append(shape)

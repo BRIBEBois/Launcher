@@ -33,6 +33,13 @@ final class AppStore: ObservableObject {
 
     var look: Look { Look.named(settings.look) }
     var wholeArt: Bool { settings.wholeArt ?? true }
+    var cardScale: CGFloat {
+        switch settings.cardSize {
+        case "compact": return 0.84
+        case "large": return 1.14
+        default: return 1
+        }
+    }
     var accent: Color { settings.accent.map { Color(hex: $0) } ?? look.accent }
     var selectedGame: Game? { games.first { $0.id == selection } ?? games.first }
 
@@ -453,7 +460,7 @@ enum BackupIO {
             "saved": ISO8601DateFormatter().string(from: Date()),
             "games": list,
             "cur": current,
-            "ui": ["accent": accent, "header": settings.header, "shape": settings.shape.rawValue],
+            "ui": ["accent": accent, "header": settings.header, "shape": settings.shape.classic.rawValue],
             "mine": [Any](),
             "images": images,
             "crops": crops
