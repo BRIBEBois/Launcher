@@ -1,0 +1,334 @@
+import SwiftUI
+import FoundationModels
+
+// MARK: - What the assistant can do
+
+@Generable
+enum LookChoice {
+    case console, neon, handheld, oled
+}
+
+@Generable
+enum ShapeChoice {
+    case wide, square, box, tall
+}
+
+/// Changes the launcher's look.
+struct ChangeLookTool: Tool {
+    let store: AppStore
+    let name = "changeLook"
+    let description = "Changes how the game launcher looks. Fill in only what should change."
+
+    @Generable
+    struct Arguments {
+        @Guide(description: "A preset look. console: dark and warm with wide cards. neon: black with a cyan glow and tall cards. handheld: light and rounded with square cards. oled: pure black with box-art cards.")
+        var look: LookChoice?
+        @Guide(description: "Card shape. wide is 16:9 like a TV, square is 1:1, box is 3:4 like a game box, tall is 2:3 like a poster.")
+        var shape: ShapeChoice?
+        @Guide(description: "Accent colour for buttons and highlights, as a hex code like #ff3b30.")
+        var accent: String?
+        @Guide(description: "New text for the title at the top of the screen.")
+        var header: String?
+        @Guide(description: "Whether smart crop is on.")
+        var smartCrop: Bool?
+        @Guide(description: "Whether haptic feedback is on.")
+        var haptics: Bool?
+    }
+
+    func call(arguments: Arguments) async throws -> String {
+        let look: String?
+        switch arguments.look {
+        case .console?: look = "console"
+        case .neon?: look = "neon"
+        case .handheld?: look = "handheld"
+        case .oled?: look = "oled"
+        case nil: look = nil
+        }
+        let shape: CardShape?
+        switch arguments.shape {
+        case .wide?: shape = .wide
+        case .square?: shape = .square
+        case .box?: shape = .box
+        case .tall?: shape = .tall
+        case nil: shape = nil
+        }
+        return await store.agentChange(look: look, shape: shape, accent: arguments.accent,
+                                       header: arguments.header, smartCrop: arguments.smartCrop,
+                                       haptics: arguments.haptics)
+    }
+}
+
+/// Downloads art made for each card shape.
+struct FindArtTool: Tool {
+    let store: AppStore
+    let name = "findArt"
+    let description = "Downloads cover art made for every card shape from the internet, for one game or for all games."
+
+    @Generable
+    struct Arguments {
+        @Guide(description: "The game's name, or all for every game.")
+        var game: String
+    }
+
+    func call(arguments: Arguments) async throws -> String {
+        await store.findArt(matching: arguments.game)
+    }
+}
+
+extension AppStore {
+    /// The assistant's way of changing settings. Returns what changed, in words.
+    func agentChange(look: String?, shape: CardShape?, accent: String?, header: String?,
+                     smartCrop: Bool?, haptics: Bool?) -> String {
+        var done: [String] = []
+        if let look, let preset = Look.all.first(where: { $0.id == look }) {
+            apply(preset)
+            done.append("the look to \(preset.name)")
+        }
+        if let shape {
+            settings.shape = shape
+            done.append("cards to \(shape.label.lowercased())")
+        }
+        if let accent {
+            let hex = accent.trimmingCharacters(in: CharacterSet(charactersIn: "# ")).lowercased()
+            if hex.count == 6, hex.allSatisfy({ $0.isHexDigit }) {
+                settings.accent = "#" + hex
+                done.append("the accent to #\(hex)")
+            }
+        }
+        if let header, !header.trimmingCharacters(in: .whitespaces).isEmpty {
+            settings.header = header
+            done.append("the title to \(header)")
+        }
+        if let smartCrop {
+            settings.smartCrop = smartCrop
+            done.append("smart crop \(smartCrop ? "on" : "off")")
+        }
+        if let haptics {
+            settings.haptics = haptics
+            done.append("haptics \(haptics ? "on" : "off")")
+        }
+        return done.isEmpty ? "Nothing changed." : "Changed " + done.joined(separator: ", ") + "."
+    }
+}
+
+// MARK: - The conversation
+
+@MainActor
+final class Agent: ObservableObject {
+    struct Message: Identifiable {
+        let id = UUID()
+        let mine: Bool
+        let text: String
+    }
+
+    @Published var messages: [Message] = []
+    @Published var thinking = false
+    @Published var canUndo = false
+
+    private var session: LanguageModelSession? = nil
+    private var before: (Prefs, [Game])? = nil
+
+    /// Why Apple's on-device AI can't be used right now, if it can't.
+    static var problem: String? {
+        switch SystemLanguageModel.default.availability {
+        case .available:
+            return nil
+        case .unavailable(let reason):
+            switch reason {
+            case .deviceNotEligible:
+                return "This iPhone can't run Apple Intelligence, which the assistant needs."
+            case .appleIntelligenceNotEnabled:
+                return "Turn on Apple Intelligence in the Settings app (Apple Intelligence & Siri), then try again."
+            case .modelNotReady:
+                return "Apple Intelligence is still getting ready on this iPhone. Try again in a little while."
+            @unknown default:
+                return "Apple Intelligence isn't available right now."
+            }
+        @unknown default:
+            return "Apple Intelligence isn't available right now."
+        }
+    }
+
+    private func makeSession(_ store: AppStore) -> LanguageModelSession {
+        let s = store.settings
+        let titles = store.games.map { $0.title }.joined(separator: ", ")
+        let instructions = """
+        You are the assistant inside Launcher 2, a game launcher on the user's iPhone. \
+        You change how the launcher looks with the changeLook tool, and download cover art with the findArt tool.
+        Looks: console (dark and warm, wide cards), neon (black, cyan glow, tall cards), handheld (light and rounded, square cards), oled (pure black, box-art cards).
+        Card shapes: wide 16:9, square, box 3:4, tall 2:3.
+        The user's games: \(titles.isEmpty ? "none yet" : titles).
+        Right now: look \(s.look), \(s.shape.rawValue) cards, accent \(s.accent ?? store.look.accent.hexString), title "\(s.header)".
+        Always use the tools to make changes. Then reply in one or two short sentences saying what you changed. \
+        If the user asks for something the tools can't do, say it isn't possible yet.
+        """
+        return LanguageModelSession(tools: [ChangeLookTool(store: store), FindArtTool(store: store)]) {
+            instructions
+        }
+    }
+
+    func send(_ prompt: String, store: AppStore) async {
+        let text = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, !thinking else { return }
+        messages.append(Message(mine: true, text: text))
+        if let problem = Agent.problem {
+            messages.append(Message(mine: false, text: problem))
+            return
+        }
+        thinking = true
+        before = (store.settings, store.games)
+        let session = self.session ?? makeSession(store)
+        self.session = session
+        do {
+            let reply = try await session.respond(to: text)
+            messages.append(Message(mine: false, text: reply.content))
+        } catch let error as LanguageModelSession.GenerationError {
+            switch error {
+            case .exceededContextWindowSize:
+                self.session = nil
+                messages.append(Message(mine: false, text: "This chat got too long for me to keep track of, so I've started fresh. Please ask again."))
+            case .guardrailViolation:
+                messages.append(Message(mine: false, text: "Apple's AI wouldn't answer that one. Try wording it differently."))
+            default:
+                messages.append(Message(mine: false, text: "Something went wrong: \(error.localizedDescription)"))
+            }
+        } catch {
+            messages.append(Message(mine: false, text: "Something went wrong: \(error.localizedDescription)"))
+        }
+        thinking = false
+        if let before { canUndo = before.0 != store.settings || before.1 != store.games }
+    }
+
+    func undo(_ store: AppStore) {
+        guard let before else { return }
+        store.settings = before.0
+        store.games = before.1
+        self.before = nil
+        canUndo = false
+        messages.append(Message(mine: false, text: "Undone. Everything is back how it was."))
+    }
+}
+
+// MARK: - The Ask screen
+
+struct AgentView: View {
+    @EnvironmentObject var store: AppStore
+    @Environment(\.dismiss) private var dismiss
+    @StateObject private var agent = Agent()
+    @State private var text = ""
+
+    private let ideas = [
+        "Make it neon with tall cards",
+        "Find art for every game",
+        "Use a purple accent",
+        "Light look with square cards",
+        "Call the top bar My Games"
+    ]
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 12) {
+                            if agent.messages.isEmpty { intro }
+                            ForEach(agent.messages) { message in
+                                bubble(message).id(message.id)
+                            }
+                            if agent.thinking {
+                                HStack(spacing: 10) {
+                                    ProgressView()
+                                    Text(store.artProgress ?? "Working on it…")
+                                        .foregroundStyle(Color.secondary)
+                                }
+                                .padding(.top, 4)
+                            }
+                        }
+                        .padding(16)
+                    }
+                    .onChange(of: agent.messages.count) { _, _ in
+                        if let last = agent.messages.last?.id {
+                            withAnimation { proxy.scrollTo(last, anchor: .bottom) }
+                        }
+                    }
+                }
+                inputBar
+            }
+            .navigationTitle("Ask Launcher")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Undo") { agent.undo(store) }
+                        .disabled(!agent.canUndo || agent.thinking)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+        .onDisappear { store.cleanUpFiles() }
+    }
+
+    private var intro: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Tell me how you want the launcher to look, or ask me to find art for your games.")
+                .foregroundStyle(Color.secondary)
+            if let problem = Agent.problem {
+                Text(problem)
+                    .font(.footnote)
+                    .foregroundStyle(Color.orange)
+            }
+            ForEach(ideas, id: \.self) { idea in
+                Button {
+                    Task { await agent.send(idea, store: store) }
+                } label: {
+                    Text(idea)
+                        .font(.subheadline)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 9)
+                        .background(Capsule().strokeBorder(Color.secondary.opacity(0.35)))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private func bubble(_ message: Agent.Message) -> some View {
+        HStack {
+            if message.mine { Spacer(minLength: 40) }
+            Text(message.text)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(message.mine ? store.accent : Color.secondary.opacity(0.15)))
+                .foregroundStyle(message.mine ? (store.accent.isLight ? Color.black : Color.white) : Color.primary)
+            if !message.mine { Spacer(minLength: 40) }
+        }
+    }
+
+    private var inputBar: some View {
+        HStack(spacing: 10) {
+            TextField("Ask for a change…", text: $text)
+                .submitLabel(.send)
+                .onSubmit(send)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(Capsule().fill(Color.secondary.opacity(0.12)))
+            Button(action: send) {
+                Image(systemName: "arrow.up.circle.fill")
+                    .font(.system(size: 32))
+                    .foregroundStyle(store.accent)
+            }
+            .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty || agent.thinking)
+            .accessibilityLabel("Send")
+        }
+        .padding(12)
+        .background(.bar)
+    }
+
+    private func send() {
+        let prompt = text
+        text = ""
+        Task { await agent.send(prompt, store: store) }
+    }
+}

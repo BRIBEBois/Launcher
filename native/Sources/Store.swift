@@ -16,6 +16,12 @@ final class AppStore: ObservableObject {
     @Published var launching: Game? = nil
     @Published var toast: String? = nil
     @Published var busy: String? = nil
+    @Published var artWorking: Set<String> = []      // games whose art is being looked for
+    @Published var artNotes: [String: String] = [:]  // the latest art message for each game
+    @Published var artProgress: String? = nil       // finding art for every game
+
+    var artChoices: [String: [CardShape: [URL]]] = [:]   // pictures found online, for "Try another"
+    var artIndex: [String: Int] = [:]
 
     private let tick = UISelectionFeedbackGenerator()
     private var loading = false
@@ -39,6 +45,7 @@ final class AppStore: ObservableObject {
         games = saved.games
         settings = saved.settings
         selection = saved.selection ?? saved.games.first?.id
+        cleanUpFiles()
     }
 
     private func scheduleSave() {
@@ -153,6 +160,7 @@ final class AppStore: ObservableObject {
             g.crop = nil
         }
         if let i = games.firstIndex(where: { $0.id == g.id }) {
+            g.art = games[i].art   // art found online is managed separately, so keep the newest
             games[i] = g
         } else {
             games.append(g)
@@ -166,9 +174,24 @@ final class AppStore: ObservableObject {
 
     func delete(_ id: String) {
         guard let i = games.firstIndex(where: { $0.id == id }) else { return }
-        deleteCoverFile(games[i].cover)
         games.remove(at: i)
         if selection == id { selection = games.first?.id }
+        cleanUpFiles()
+    }
+
+    /// Removes stored pictures that no game uses any more (leaving very new ones, which may be on their way in).
+    func cleanUpFiles() {
+        let used = Set(games.flatMap { $0.files })
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: Paths.covers.path)) ?? []
+        var removed = false
+        for name in names where !used.contains(name) {
+            let url = Paths.cover(name)
+            let made = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
+            if let made, Date().timeIntervalSince(made) < 120 { continue }
+            try? FileManager.default.removeItem(at: url)
+            removed = true
+        }
+        if removed { ImageKit.forgetAll() }
     }
 
     private func deleteCoverFile(_ name: String?) {
@@ -241,8 +264,8 @@ final class AppStore: ObservableObject {
             imported.append(await Task.detached(priority: .userInitiated) { BackupIO.store(entry) }.value)
         }
         busy = nil
-        for g in games { deleteCoverFile(g.cover) }
         games = imported
+        cleanUpFiles()
         if let a = backup.accent { settings.accent = a }
         if let h = backup.header, !h.isEmpty { settings.header = h }
         if let s = backup.shape { settings.shape = s }

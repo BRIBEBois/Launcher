@@ -76,6 +76,12 @@ struct CropInfo: Codable, Equatable {
     var manual: CGPoint? = nil   // a focus point picked by hand in the old launcher
 }
 
+/// Art made for one card shape, downloaded from the internet.
+struct ArtImage: Codable, Equatable {
+    var file: String
+    var crop: CropInfo? = nil
+}
+
 struct Game: Identifiable, Codable, Equatable {
     var id: String = UUID().uuidString
     var title: String = ""
@@ -84,6 +90,21 @@ struct Game: Identifiable, Codable, Equatable {
     var cover: String? = nil      // file name in the covers folder
     var played: Double = 0        // milliseconds since 1970, same as the old launcher
     var crop: CropInfo? = nil
+    var art: [String: ArtImage]? = nil   // card shape → art found online for that shape
+
+    /// What a card of this shape shows: art made for that shape if there is some, otherwise the photo.
+    func picture(for shape: CardShape) -> (file: String, crop: CropInfo?)? {
+        if let a = art?[shape.rawValue] { return (a.file, a.crop) }
+        if let c = cover { return (c, crop) }
+        return nil
+    }
+
+    /// Every stored picture this game uses.
+    var files: [String] {
+        var list = art.map { $0.values.map(\.file) } ?? []
+        if let cover { list.append(cover) }
+        return list
+    }
 
     var url: URL? {
         let t = link.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -103,6 +124,7 @@ struct Prefs: Codable, Equatable {
     var header: String = "Games"
     var smartCrop: Bool = true
     var haptics: Bool = true
+    var gridKey: String? = nil   // SteamGridDB key for finding art online
 }
 
 struct SavedState: Codable {

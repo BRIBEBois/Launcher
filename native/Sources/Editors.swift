@@ -66,6 +66,7 @@ struct GameEditor: View {
                 Text("Photos are kept at full resolution, and smart crop keeps faces and the important part in view in every card shape.")
             }
             if !isNew {
+                artSection
                 Section {
                     Button("Delete this game", role: .destructive) { askDelete = true }
                 }
@@ -113,6 +114,63 @@ struct GameEditor: View {
         return g
     }
 
+    /// The game as the launcher has it now, including art found while this screen is open.
+    private var live: Game { store.games.first { $0.id == game.id } ?? game }
+
+    /// What the previews show: your edits, with the newest art.
+    private var shown: Game {
+        var g = removeCover ? withoutCover : game
+        g.art = live.art
+        return g
+    }
+
+    private var artSection: some View {
+        let working = store.artWorking.contains(game.id)
+        return Section {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .bottom, spacing: 14) {
+                    ForEach(CardShape.allCases) { shape in
+                        VStack(spacing: 6) {
+                            CoverCard(game: shown, size: CGSize(width: 76 * shape.ratio, height: 76), cardShape: shape)
+                                .contextMenu {
+                                    Button("Try another picture", systemImage: "arrow.triangle.2.circlepath") {
+                                        Task { await store.nextArt(for: game.id, shape: shape) }
+                                    }
+                                    if live.art?[shape.rawValue] != nil {
+                                        Button("Use my photo instead", systemImage: "photo") {
+                                            store.setArt(nil, for: game.id, shape: shape)
+                                        }
+                                    }
+                                }
+                            Text(shape.label)
+                                .font(.caption)
+                                .foregroundStyle(Color.secondary)
+                        }
+                    }
+                }
+                .padding(.vertical, 10)
+                .padding(.horizontal, 6)
+            }
+            Button {
+                Task { _ = await store.findArt(for: game.id) }
+            } label: {
+                HStack {
+                    Label("Find art online", systemImage: "sparkle.magnifyingglass")
+                    Spacer()
+                    if working { ProgressView() }
+                }
+            }
+            .disabled(working)
+            if live.art != nil {
+                Button("Remove art found online", role: .destructive) { store.clearArt(for: game.id) }
+            }
+        } header: {
+            Text("Art for each card shape")
+        } footer: {
+            Text(store.artNotes[game.id] ?? "Press and hold a picture to try another one. Steam games work right away; a free SteamGridDB key in Settings covers the rest.")
+        }
+    }
+
     @ViewBuilder private var preview: some View {
         let ratio = store.settings.shape.ratio
         let size = CGSize(width: 150 * ratio, height: 150)
@@ -123,7 +181,7 @@ struct GameEditor: View {
                 .frame(width: size.width, height: size.height)
                 .clipShape(RoundedRectangle(cornerRadius: store.look.radius, style: .continuous))
         } else {
-            CoverCard(game: removeCover ? withoutCover : game, size: size)
+            CoverCard(game: shown, size: size)
         }
     }
 }
@@ -194,6 +252,33 @@ struct SettingsView: View {
                     }
                 }
                 Section {
+                    SecureField("SteamGridDB key (optional)", text: gridKey)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    Link(destination: URL(string: "https://www.steamgriddb.com/profile/preferences/api")!) {
+                        Label("Get a free SteamGridDB key", systemImage: "key")
+                    }
+                    Button {
+                        Task { _ = await store.findArtForEveryGame() }
+                    } label: {
+                        HStack {
+                            Label("Find art for every game", systemImage: "sparkle.magnifyingglass")
+                            Spacer()
+                            if !store.artWorking.isEmpty { ProgressView() }
+                        }
+                    }
+                    .disabled(!store.artWorking.isEmpty || store.games.isEmpty)
+                    if let progress = store.artProgress {
+                        Text(progress)
+                            .font(.footnote)
+                            .foregroundStyle(Color.secondary)
+                    }
+                } header: {
+                    Text("Game art")
+                } footer: {
+                    Text("Finds art made for each card shape. Steam games work without a key; a free SteamGridDB key covers everything else.")
+                }
+                Section {
                     Button {
                         let s = store
                         let close = dismiss
@@ -223,7 +308,7 @@ struct SettingsView: View {
                     Text("Importing replaces the games in Launcher 2. Backups work in both this app and your old launcher. You can also share a backup file to Launcher 2 from the Files app.")
                 }
                 Section {
-                    Text("Launcher 2 · version 1.2").foregroundStyle(Color.secondary)
+                    Text("Launcher 2 · version 1.3").foregroundStyle(Color.secondary)
                 }
             }
             .navigationTitle("Settings")
@@ -235,6 +320,10 @@ struct SettingsView: View {
                 }
             }
         }
+    }
+
+    private var gridKey: Binding<String> {
+        Binding(get: { store.settings.gridKey ?? "" }, set: { store.settings.gridKey = $0 })
     }
 
     private var accent: Binding<Color> {

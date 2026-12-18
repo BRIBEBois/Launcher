@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-15-intel
+    runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v5
 
@@ -33,11 +33,17 @@ jobs:
       - name: Build the app
         run: |
           set -euo pipefail
+          xcodebuild -version
+          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          echo "SDK: $SDK"
           APP=build/Payload/Launcher2.app
           mkdir -p "$APP"
-          xcrun --sdk iphoneos swiftc -O -swift-version 5 -parse-as-library -module-name Launcher2 \
-            -target arm64-apple-ios17.0 -sdk "$(xcrun --sdk iphoneos --show-sdk-path)" \
-            native/Sources/*.swift -o "$APP/Launcher2"
+          if ! xcrun --sdk iphoneos swiftc -O -swift-version 5 -parse-as-library -module-name Launcher2 \
+               -target arm64-apple-ios26.0 -sdk "$SDK" native/Sources/*.swift -o "$APP/Launcher2"; then
+            echo "Macro plugins in this Xcode:"
+            find "$(xcode-select -p)" -name "*Macros*.dylib" -path "*plugins*" 2>/dev/null | head -20
+            exit 1
+          fi
           cp native/Info.plist "$APP/Info.plist"
           cp native/AppIcon60x60@2x.png native/AppIcon60x60@3x.png "$APP/"
           /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $GITHUB_RUN_NUMBER" "$APP/Info.plist"

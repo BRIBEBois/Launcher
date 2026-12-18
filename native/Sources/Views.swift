@@ -7,6 +7,7 @@ struct HomeView: View {
     @EnvironmentObject var store: AppStore
     @Environment(\.scenePhase) private var phase
     @State private var showSettings = false
+    @State private var showAgent = false
 
     var body: some View {
         GeometryReader { geo in
@@ -15,7 +16,7 @@ struct HomeView: View {
             ZStack {
                 BackdropView()
                 VStack(spacing: 0) {
-                    TopBar(showSettings: $showSettings)
+                    TopBar(showSettings: $showSettings, showAgent: $showAgent)
                     Spacer(minLength: 6)
                     if store.games.isEmpty {
                         EmptyLibrary()
@@ -44,6 +45,9 @@ struct HomeView: View {
         .sheet(isPresented: $showSettings) {
             SettingsView().environmentObject(store)
         }
+        .sheet(isPresented: $showAgent) {
+            AgentView().environmentObject(store)
+        }
         .sheet(item: $store.editing) { game in
             GameEditor(game: game, isNew: !store.games.contains(where: { $0.id == game.id }))
                 .environmentObject(store)
@@ -59,6 +63,7 @@ struct HomeView: View {
 struct TopBar: View {
     @EnvironmentObject var store: AppStore
     @Binding var showSettings: Bool
+    @Binding var showAgent: Bool
 
     var body: some View {
         let look = store.look
@@ -75,6 +80,16 @@ struct TopBar: View {
                     .monospacedDigit()
                     .foregroundStyle(look.ink.opacity(0.85))
             }
+            Button {
+                showAgent = true
+            } label: {
+                Image(systemName: "sparkles")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(look.ink.opacity(0.85))
+                    .frame(width: 40, height: 40)
+                    .background(Circle().fill(look.ink.opacity(0.08)))
+            }
+            .accessibilityLabel("Ask Launcher")
             Button {
                 showSettings = true
             } label: {
@@ -150,14 +165,15 @@ struct CoverCard: View {
     let game: Game
     let size: CGSize
     var focused = false
+    var cardShape: CardShape? = nil   // defaults to the shape picked in Settings
 
     var body: some View {
         let look = store.look
         let shape = RoundedRectangle(cornerRadius: look.radius, style: .continuous)
         ZStack {
             ArtView(game: game, design: look.design)
-            if game.cover != nil {
-                CoverImage(game: game, box: size)
+            if let picture = game.picture(for: cardShape ?? store.settings.shape) {
+                CoverImage(file: picture.file, crop: picture.crop, box: size)
             }
         }
         .frame(width: size.width, height: size.height)
@@ -170,10 +186,11 @@ struct CoverCard: View {
     }
 }
 
-/// The game's photo, slid so the important part stays in view.
+/// A stored picture, slid so the important part stays in view.
 struct CoverImage: View {
     @EnvironmentObject var store: AppStore
-    let game: Game
+    let file: String
+    let crop: CropInfo?
     let box: CGSize
     var maxPixel: Int = 1600
     @State var image: UIImage?
@@ -186,7 +203,7 @@ struct CoverImage: View {
                 let scale = max(box.width / iw, box.height / ih)
                 let sw = iw * scale
                 let sh = ih * scale
-                let t = SmartCrop.position(image: image.size, box: box, crop: game.crop, smart: store.settings.smartCrop)
+                let t = SmartCrop.position(image: image.size, box: box, crop: crop, smart: store.settings.smartCrop)
                 Image(uiImage: image)
                     .resizable()
                     .interpolation(.high)
@@ -196,12 +213,8 @@ struct CoverImage: View {
         }
         .frame(width: box.width, height: box.height, alignment: .topLeading)
         .clipped()
-        .task(id: game.cover) {
-            if let name = game.cover {
-                image = await ImageKit.image(name, maxPixel: maxPixel)
-            } else {
-                image = nil
-            }
+        .task(id: file) {
+            image = await ImageKit.image(file, maxPixel: maxPixel)
         }
     }
 }
@@ -313,6 +326,7 @@ struct BackdropView: View {
 }
 
 struct BlurredCover: View {
+    @EnvironmentObject var store: AppStore
     let game: Game
     @State var image: UIImage?
 
@@ -330,8 +344,12 @@ struct BlurredCover: View {
                 }
             }
             .clipped()
-            .task(id: game.cover) {
-                if let name = game.cover { image = await ImageKit.image(name, maxPixel: 320) }
+            .task(id: game.picture(for: store.settings.shape)?.file) {
+                if let file = game.picture(for: store.settings.shape)?.file {
+                    image = await ImageKit.image(file, maxPixel: 320)
+                } else {
+                    image = nil
+                }
             }
     }
 }
