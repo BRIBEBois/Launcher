@@ -55,6 +55,7 @@ struct Carousel3D: View {
         let n = games.count
         let shape = store.settings.shape
         let t = tuning
+        let _ = heal(count: n)
         ZStack {
             ForEach(Array(games.enumerated()), id: \.element.id) { index, game in
                 if n <= 16 || abs(Carousel3D.offset(index: index, position: position, count: n, tuning: t)) < 8 {
@@ -77,6 +78,31 @@ struct Carousel3D: View {
 
     // MARK: Moving
 
+    /// Whether going past the end comes back round, from the app's current settings. (Change handlers can run
+    /// with an older copy of this view, so they mustn't go by `tuning`.)
+    private func looping(_ n: Int) -> Bool {
+        Carousel3D.loops(store.carousel, count: n, loop: store.loopFan)
+    }
+
+    /// Whether the carousel is resting on the picked game (on any lap of a loop).
+    private func inSync(count n: Int) -> Bool {
+        guard n > 0, dragStart == nil else { return true }
+        let i = CGFloat(store.games.firstIndex { $0.id == store.selection } ?? 0)
+        let d = position - i
+        if looping(n) {
+            let m = CGFloat(n)
+            return abs(d - (d / m).rounded() * m) < 0.01
+        }
+        return abs(d) < 0.01
+    }
+
+    /// If lots of changes at once left the carousel showing a different game from the picked one, glide back.
+    /// Checked every time the carousel is drawn, so it can't stay out of step.
+    private func heal(count n: Int) {
+        guard !inSync(count: n) else { return }
+        DispatchQueue.main.async { follow(animated: true) }
+    }
+
     /// Glides to the picked game, the shortest way round when it loops.
     private func follow(animated: Bool) {
         guard dragStart == nil else { return }
@@ -85,7 +111,7 @@ struct Carousel3D: View {
         guard n > 0 else { return }
         let i = CGFloat(games.firstIndex { $0.id == store.selection } ?? 0)
         var target = i
-        if Carousel3D.loops(tuning, count: n) {
+        if looping(n) {
             let m = CGFloat(n)
             target = i - ((i - position) / m).rounded() * m
         }
@@ -101,7 +127,7 @@ struct Carousel3D: View {
     private func select(_ p: CGFloat, count n: Int) {
         guard n > 0 else { return }
         var i = Int(p.rounded())
-        if Carousel3D.loops(tuning, count: n) {
+        if looping(n) {
             i = (i % n + n) % n
         } else {
             i = max(0, min(n - 1, i))
@@ -120,13 +146,13 @@ struct Carousel3D: View {
 
     private func drag(count n: Int) -> some Gesture {
         let unit = Carousel3D.unit(tuning)
-        let looping = Carousel3D.loops(tuning, count: n)
+        let wraps = looping(n)
         return DragGesture(minimumDistance: 6)
             .onChanged { value in
                 let start = dragStart ?? position
                 if dragStart == nil { dragStart = start }
                 var p = start - value.translation.width / unit
-                if !looping {
+                if !wraps {
                     let last = CGFloat(max(0, n - 1))
                     if p < 0 { p *= 0.35 } else if p > last { p = last + (p - last) * 0.35 }   // stretchy at the ends
                 }
@@ -138,7 +164,7 @@ struct Carousel3D: View {
                 dragStart = nil
                 let flung = start - value.predictedEndTranslation.width / unit
                 var target = min(max(flung, position - 4), position + 4).rounded()
-                if !looping {
+                if !wraps {
                     target = min(max(target, 0), CGFloat(max(0, n - 1)))
                 }
                 withAnimation(.spring(response: 0.5, dampingFraction: 0.86)) { position = target }
