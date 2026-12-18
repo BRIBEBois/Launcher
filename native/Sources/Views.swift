@@ -437,10 +437,8 @@ struct EmptyLibrary: View {
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(look.ink.opacity(0.8))
         }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [UTType.json, UTType.data]) { result in
-            if case .success(let url) = result {
-                Task { await store.importBackup(from: url) }
-            }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [UTType.json, UTType.item]) { result in
+            Task { @MainActor in store.picked(result) }
         }
     }
 }
