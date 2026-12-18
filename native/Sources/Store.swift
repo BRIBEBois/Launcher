@@ -32,6 +32,7 @@ final class AppStore: ObservableObject {
     init() { load() }
 
     var look: Look { Look.named(settings.look) }
+    var wholeArt: Bool { settings.wholeArt ?? true }
     var accent: Color { settings.accent.map { Color(hex: $0) } ?? look.accent }
     var selectedGame: Game? { games.first { $0.id == selection } ?? games.first }
 
@@ -160,6 +161,7 @@ final class AppStore: ObservableObject {
             g.crop = nil
             let art = g.art
             g.framing = g.framing?.filter { art?[$0.key] != nil }   // framing made for the photo no longer fits
+            g.view = g.view?.filter { art?[$0.key] != nil }
         }
         if let i = games.firstIndex(where: { $0.id == g.id }) {
             g.art = games[i].art   // art found online is managed separately, so keep the newest
@@ -187,6 +189,16 @@ final class AppStore: ObservableObject {
         var map = games[i].framing ?? [:]
         map[shape.rawValue] = point
         games[i].framing = map.isEmpty ? nil : map
+        games[i].view?[shape.rawValue] = nil
+    }
+
+    /// "whole" shows all of the picture, "fill" fills the card with smart crop, nil goes back to the default.
+    func setView(_ mode: String?, for id: String, shape: CardShape) {
+        guard let i = games.firstIndex(where: { $0.id == id }) else { return }
+        var map = games[i].view ?? [:]
+        map[shape.rawValue] = mode
+        games[i].view = map.isEmpty ? nil : map
+        games[i].framing?[shape.rawValue] = nil
     }
 
     /// Pictures analysed by an older version get looked at again, so titles and logos stay in view.
@@ -254,6 +266,7 @@ final class AppStore: ObservableObject {
         games[i].crop = r.1
         let art = games[i].art
         games[i].framing = games[i].framing?.filter { art?[$0.key] != nil }   // framing made for the old photo
+        games[i].view = games[i].view?.filter { art?[$0.key] != nil }
         if let old, old != r.0 { deleteCoverFile(old) }
     }
 

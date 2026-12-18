@@ -76,6 +76,7 @@ struct CropInfo: Codable, Equatable {
     var manual: CGPoint? = nil   // a focus point picked by hand in the old launcher
     var text: CGRect? = nil      // titles and logos, found by Apple's text recognition
     var version: Int? = nil      // which version of the analysis made this
+    var aspect: Double? = nil    // the picture's width ÷ height
 }
 
 /// Art made for one card shape, downloaded from the internet.
@@ -94,18 +95,37 @@ struct Game: Identifiable, Codable, Equatable {
     var crop: CropInfo? = nil
     var art: [String: ArtImage]? = nil   // card shape → art found online for that shape
     var framing: [String: CGPoint]? = nil   // card shape → the part of the picture to keep in view, picked by hand
+    var view: [String: String]? = nil       // card shape → "whole" (show all of it) or "fill" (smart crop), picked by hand
 
-    /// What a card of this shape shows: art made for that shape if there is some, otherwise the photo,
-    /// framed by hand if you've done that for this shape.
-    func picture(for shape: CardShape) -> (file: String, crop: CropInfo?)? {
-        let base: (file: String, crop: CropInfo?)
-        if let a = art?[shape.rawValue] { base = (a.file, a.crop) }
-        else if let c = cover { base = (c, crop) }
-        else { return nil }
-        guard let point = framing?[shape.rawValue] else { return base }
-        var adjusted = base.crop ?? CropInfo()
-        adjusted.manual = point
-        return (base.file, adjusted)
+    /// What a card shows, and whether the whole picture fits inside it or it fills the card.
+    struct Shown {
+        let file: String
+        let crop: CropInfo?
+        let whole: Bool
+    }
+
+    /// Art made for that shape if there is some, otherwise the photo. Art found online is shown whole by
+    /// default (it was designed to be seen that way); photos fill the card with smart crop.
+    func picture(for shape: CardShape, wholeArt: Bool = true) -> Shown? {
+        let key = shape.rawValue
+        let file: String, info: CropInfo?, isArt: Bool
+        if let a = art?[key] {
+            file = a.file; info = a.crop; isArt = true
+        } else if let c = cover {
+            file = c; info = crop; isArt = false
+        } else {
+            return nil
+        }
+        if let point = framing?[key] {
+            var adjusted = info ?? CropInfo()
+            adjusted.manual = point
+            return Shown(file: file, crop: adjusted, whole: false)
+        }
+        switch view?[key] {
+        case "whole": return Shown(file: file, crop: info, whole: true)
+        case "fill": return Shown(file: file, crop: info, whole: false)
+        default: return Shown(file: file, crop: info, whole: isArt && wholeArt)
+        }
     }
 
     /// Every stored picture this game uses.
@@ -134,6 +154,7 @@ struct Prefs: Codable, Equatable {
     var smartCrop: Bool = true
     var haptics: Bool = true
     var gridKey: String? = nil   // SteamGridDB key for finding art online
+    var wholeArt: Bool? = nil    // show online art whole instead of cropping it (on unless turned off)
 }
 
 struct SavedState: Codable {

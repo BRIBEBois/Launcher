@@ -228,6 +228,7 @@ struct SettingsView: View {
                     }
                     .pickerStyle(.segmented)
                     Toggle("Smart crop", isOn: $store.settings.smartCrop)
+                    Toggle("Show online art whole", isOn: wholeArt)
                     ColorPicker("Accent colour", selection: accent, supportsOpacity: false)
                     Toggle("Haptics", isOn: $store.settings.haptics)
                 }
@@ -309,7 +310,7 @@ struct SettingsView: View {
                     Text("Importing replaces the games in Launcher 2. Backups work in both this app and your old launcher. You can also share a backup file to Launcher 2 from the Files app.")
                 }
                 Section {
-                    Text("Launcher 2 · version 1.5").foregroundStyle(Color.secondary)
+                    Text("Launcher 2 · version 1.6").foregroundStyle(Color.secondary)
                 }
             }
             .navigationTitle("Settings")
@@ -321,6 +322,10 @@ struct SettingsView: View {
                 }
             }
         }
+    }
+
+    private var wholeArt: Binding<Bool> {
+        Binding(get: { store.wholeArt }, set: { store.settings.wholeArt = $0 })
     }
 
     private var gridKey: Binding<String> {

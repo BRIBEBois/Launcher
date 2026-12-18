@@ -170,20 +170,61 @@ struct CarouselView: View {
 
 // MARK: - Cards
 
-/// Which part of a picture to keep in view in one card shape.
+/// How a picture sits in one card shape: whole, filling the card, or with one side kept in view.
 struct FramingMenu: View {
     @EnvironmentObject var store: AppStore
     let gameID: String
     let shape: CardShape
 
     var body: some View {
+        let game = store.games.first { $0.id == gameID }
+        let shown = game?.picture(for: shape, wholeArt: store.wholeArt)
+        let point = game?.framing?[shape.rawValue]
+        let ratio = shown?.crop?.aspect.map { CGFloat($0) }
+        let wider = ratio.map { $0 > shape.ratio * 1.03 }    // the sides can be trimmed
+        let taller = ratio.map { $0 < shape.ratio / 1.03 }   // the top and bottom can be trimmed
         Menu("Framing", systemImage: "crop") {
-            Button("Automatic (smart crop)") { store.setFraming(nil, for: gameID, shape: shape) }
-            Button("Keep the left in view") { store.setFraming(CGPoint(x: 0, y: 0.5), for: gameID, shape: shape) }
-            Button("Keep the middle in view") { store.setFraming(CGPoint(x: 0.5, y: 0.5), for: gameID, shape: shape) }
-            Button("Keep the right in view") { store.setFraming(CGPoint(x: 1, y: 0.5), for: gameID, shape: shape) }
-            Button("Keep the top in view") { store.setFraming(CGPoint(x: 0.5, y: 0), for: gameID, shape: shape) }
-            Button("Keep the bottom in view") { store.setFraming(CGPoint(x: 0.5, y: 1), for: gameID, shape: shape) }
+            choice("Show the whole picture", on: point == nil && shown?.whole == true) {
+                store.setView("whole", for: gameID, shape: shape)
+            }
+            choice("Fill the card (smart crop)", on: point == nil && shown?.whole == false) {
+                store.setView("fill", for: gameID, shape: shape)
+            }
+            if wider != false {
+                Section("Fill the card, keeping in view") {
+                    choice("The left", on: point == CGPoint(x: 0, y: 0.5)) { keep(0, 0.5) }
+                    choice("The middle", on: point == CGPoint(x: 0.5, y: 0.5)) { keep(0.5, 0.5) }
+                    choice("The right", on: point == CGPoint(x: 1, y: 0.5)) { keep(1, 0.5) }
+                }
+            }
+            if taller != false {
+                Section("Fill the card, keeping in view") {
+                    choice("The top", on: point == CGPoint(x: 0.5, y: 0)) { keep(0.5, 0) }
+                    if wider == nil {
+                        choice("The bottom", on: point == CGPoint(x: 0.5, y: 1)) { keep(0.5, 1) }
+                    } else {
+                        choice("The middle", on: point == CGPoint(x: 0.5, y: 0.5)) { keep(0.5, 0.5) }
+                        choice("The bottom", on: point == CGPoint(x: 0.5, y: 1)) { keep(0.5, 1) }
+                    }
+                }
+            }
+            if wider == false && taller == false {
+                Text("This picture is almost the same shape as the card, so there's nothing to move.")
+            }
+        }
+    }
+
+    private func keep(_ x: CGFloat, _ y: CGFloat) {
+        store.setFraming(CGPoint(x: x, y: y), for: gameID, shape: shape)
+    }
+
+    private func choice(_ title: String, on: Bool, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            if on {
+                Label(title, systemImage: "checkmark")
+            } else {
+                Text(title)
+            }
         }
     }
 }
@@ -200,8 +241,8 @@ struct CoverCard: View {
         let shape = RoundedRectangle(cornerRadius: look.radius, style: .continuous)
         ZStack {
             ArtView(game: game, design: look.design)
-            if let picture = game.picture(for: cardShape ?? store.settings.shape) {
-                CoverImage(file: picture.file, crop: picture.crop, box: size)
+            if let picture = game.picture(for: cardShape ?? store.settings.shape, wholeArt: store.wholeArt) {
+                CoverImage(file: picture.file, crop: picture.crop, whole: picture.whole, box: size)
             }
         }
         .frame(width: size.width, height: size.height)
@@ -219,13 +260,30 @@ struct CoverImage: View {
     @EnvironmentObject var store: AppStore
     let file: String
     let crop: CropInfo?
+    var whole = false
     let box: CGSize
     var maxPixel: Int = 1600
     @State var image: UIImage?
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            if let image {
+            if let image, whole {
+                // All of the picture, centred, with a soft copy of it filling the rest of the card
+                ZStack {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: box.width, height: box.height)
+                        .blur(radius: 18, opaque: true)
+                        .overlay(Color.black.opacity(0.28))
+                    Image(uiImage: image)
+                        .resizable()
+                        .interpolation(.high)
+                        .scaledToFit()
+                        .frame(width: box.width, height: box.height)
+                }
+                .frame(width: box.width, height: box.height)
+            } else if let image {
                 let iw = max(image.size.width, 1)
                 let ih = max(image.size.height, 1)
                 let scale = max(box.width / iw, box.height / ih)

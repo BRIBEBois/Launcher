@@ -76,12 +76,13 @@ enum ImageKit {
 /// then slides every card's view of the picture so those stay in frame.
 enum SmartCrop {
     /// Pictures analysed by an older version get looked at again.
-    static let version = 2
+    static let version = 3
 
     static func analyze(_ data: Data) -> CropInfo {
         var info = CropInfo()
         info.version = version
         guard let image = ImageKit.downsample(data, maxPixel: 1024) else { return info }
+        info.aspect = Double(image.width) / Double(max(image.height, 1))
         let attention = VNGenerateAttentionBasedSaliencyImageRequest()
         let faces = VNDetectFaceRectanglesRequest()
         let handler = VNImageRequestHandler(cgImage: image, orientation: .up, options: [:])
@@ -141,8 +142,12 @@ enum SmartCrop {
                 faceBox = f.insetBy(dx: -f.width * 0.35, dy: -f.height * 0.35).offsetBy(dx: 0, dy: -f.height * 0.1)
             }
             let subject = faceBox ?? crop.focus
-            if let text = crop.text, !text.isNull, !text.isEmpty {
-                // Titles and logos come first: keep all of the text in, then as much of the rest as fits
+            if let found = crop.text, !found.isNull, !found.isEmpty {
+                // Titles and logos come first: keep all of the text in, with room around it when there's space,
+                // then as much of the rest as fits
+                let pad = found.height * 0.3
+                let roomy = found.insetBy(dx: -pad, dy: -pad).intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
+                let text = span(roomy).1 - span(roomy).0 <= win ? roomy : found
                 let (t0, t1) = span(text)
                 if t1 - t0 <= win {
                     let lo = max(0, t1 - win), hi = min(maxStart, t0)

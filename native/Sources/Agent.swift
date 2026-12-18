@@ -15,11 +15,11 @@ enum ShapeChoice {
 
 @Generable
 enum FramingChoice {
-    case left, center, right, top, bottom, automatic
+    case whole, fill, left, center, right, top, bottom, automatic
 }
 
 extension FramingChoice {
-    /// The point of the picture to keep in view (0 is the left or top edge), or nil for smart crop.
+    /// The point of the picture to keep in view (0 is the left or top edge), for the choices that fill the card.
     var point: CGPoint? {
         switch self {
         case .left: return CGPoint(x: 0, y: 0.5)
@@ -27,7 +27,16 @@ extension FramingChoice {
         case .right: return CGPoint(x: 1, y: 0.5)
         case .top: return CGPoint(x: 0.5, y: 0)
         case .bottom: return CGPoint(x: 0.5, y: 1)
-        case .automatic: return nil
+        case .whole, .fill, .automatic: return nil
+        }
+    }
+
+    /// "whole" or "fill" for those choices.
+    var view: String? {
+        switch self {
+        case .whole: return "whole"
+        case .fill: return "fill"
+        default: return nil
         }
     }
 }
@@ -47,20 +56,20 @@ extension ShapeChoice {
 struct FrameArtTool: Tool {
     let store: AppStore
     let name = "frameArt"
-    let description = "Slides a game's picture inside its card to keep one side in view, for example when the title or logo is cut off. automatic goes back to smart crop."
+    let description = "Changes how a game's picture sits in its card. whole shows all of the picture, centred, with nothing cut off: use it when a picture looks off-centre or cut off. fill fills the card with smart crop. left, center, right, top and bottom fill the card keeping that part in view. automatic goes back to the default."
 
     @Generable
     struct Arguments {
         @Guide(description: "The game's name.")
         var game: String
-        @Guide(description: "The part of the picture to keep in view. If text is cut off on the left, choose left. If it's cut off on the right, choose right.")
+        @Guide(description: "How to show the picture. Choose whole if it looks off-centre or anything is cut off. If text is cut off on the left, left also works.")
         var keep: FramingChoice
         @Guide(description: "The card shape to change. Leave out to change the shape in use now.")
         var shape: ShapeChoice?
     }
 
     func call(arguments: Arguments) async throws -> String {
-        await store.frame(named: arguments.game, point: arguments.keep.point, shape: arguments.shape?.shape)
+        await store.frame(named: arguments.game, keep: arguments.keep, shape: arguments.shape?.shape)
     }
 }
 
@@ -128,15 +137,23 @@ struct FindArtTool: Tool {
 
 extension AppStore {
     /// The assistant's way of moving a picture inside a card. Returns what happened, in words.
-    func frame(named name: String, point: CGPoint?, shape: CardShape?) -> String {
+    func frame(named name: String, keep: FramingChoice, shape: CardShape?) -> String {
         guard let game = game(named: name) else { return "There's no game called \(name) in the launcher." }
         let shape = shape ?? settings.shape
         guard game.picture(for: shape) != nil else { return "\(game.title) has no picture in \(shape.label.lowercased()) cards yet." }
-        setFraming(point, for: game.id, shape: shape)
         let card = "\(game.title)'s \(shape.label.lowercased()) card"
-        guard let point else { return "\(card) is back to smart crop." }
+        if let mode = keep.view {
+            setView(mode, for: game.id, shape: shape)
+            return mode == "whole" ? "\(card) now shows the whole picture, centred." : "\(card) now fills the card with smart crop."
+        }
+        guard let point = keep.point else {
+            setFraming(nil, for: game.id, shape: shape)
+            setView(nil, for: game.id, shape: shape)
+            return "\(card) is back to its default framing."
+        }
+        setFraming(point, for: game.id, shape: shape)
         let side = point.x == 0 ? "left" : point.x == 1 ? "right" : point.y == 0 ? "top" : point.y == 1 ? "bottom" : "middle"
-        return "\(card) now keeps the \(side) of the picture in view."
+        return "\(card) now fills the card, keeping the \(side) of the picture in view."
     }
 
     /// The assistant's way of changing settings. Returns what changed, in words.
@@ -218,7 +235,7 @@ final class Agent: ObservableObject {
         let instructions = """
         You are the assistant inside Launcher 2, a game launcher on the user's iPhone. \
         You change how the launcher looks with the changeLook tool, download cover art with the findArt tool, \
-        and move a game's picture inside its card with the frameArt tool when a title, logo or anything else is cut off.
+        and change how a game's picture sits in its card with the frameArt tool when it looks off-centre or something is cut off.
         Looks: console (dark and warm, wide cards), neon (black, cyan glow, tall cards), handheld (light and rounded, square cards), oled (pure black, box-art cards).
         Card shapes: wide 16:9, square, box 3:4, tall 2:3.
         The user's games: \(titles.isEmpty ? "none yet" : titles).
@@ -283,7 +300,7 @@ struct AgentView: View {
 
     private var ideas: [String] {
         var list = ["Make it neon with tall cards", "Find art for every game", "Use a purple accent"]
-        if let game = store.selectedGame { list.append("The title is cut off on the left in \(game.title)") }
+        if let game = store.selectedGame { list.append("Show the whole picture for \(game.title)") }
         list += ["Light look with square cards", "Call the top bar My Games"]
         return list
     }
