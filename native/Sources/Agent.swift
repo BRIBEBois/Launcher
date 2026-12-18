@@ -10,7 +10,12 @@ enum LookChoice {
 
 @Generable
 enum ShapeChoice {
-    case cinema, banner, wide, square, box, tall, slim
+    case cinema, banner, wide, square, bubble, box, tall, slim
+}
+
+@Generable
+enum OutlineChoice {
+    case rounded, sharp, squircle, gameboy, hud, slant, leaf, arch, pill
 }
 
 @Generable
@@ -53,9 +58,26 @@ extension ShapeChoice {
         case .banner: return .banner
         case .wide: return .wide
         case .square: return .square
+        case .bubble: return .bubble
         case .box: return .box
         case .tall: return .tall
         case .slim: return .slim
+        }
+    }
+}
+
+extension OutlineChoice {
+    var outline: CardOutline {
+        switch self {
+        case .rounded: return .rounded
+        case .sharp: return .sharp
+        case .squircle: return .squircle
+        case .gameboy: return .gameboy
+        case .hud: return .hud
+        case .slant: return .slant
+        case .leaf: return .leaf
+        case .arch: return .arch
+        case .pill: return .pill
         }
     }
 }
@@ -127,6 +149,8 @@ struct ChangeLookTool: Tool {
         var shape: ShapeChoice?
         @Guide(description: "How big the cards are.")
         var cardSize: SizeChoice?
+        @Guide(description: "The card outline. squircle is the iPhone app icon shape, gameboy has one big curved corner, hud has cut corners like sci-fi menus, slant has angled sides like Persona's menus, leaf rounds two opposite corners, arch has a rounded top, pill has fully rounded ends.")
+        var outline: OutlineChoice?
         @Guide(description: "Accent colour for buttons and highlights, as a hex code like #ff3b30.")
         var accent: String?
         @Guide(description: "New text for the title at the top of the screen.")
@@ -147,6 +171,7 @@ struct ChangeLookTool: Tool {
         case nil: look = nil
         }
         return await store.agentChange(look: look, shape: arguments.shape?.shape, size: arguments.cardSize?.value,
+                                       outline: arguments.outline?.outline,
                                        accent: arguments.accent, header: arguments.header,
                                        smartCrop: arguments.smartCrop, haptics: arguments.haptics)
     }
@@ -195,7 +220,7 @@ extension AppStore {
     }
 
     /// The assistant's way of changing settings. Returns what changed, in words.
-    func agentChange(look: String?, shape: CardShape?, size: String?, accent: String?, header: String?,
+    func agentChange(look: String?, shape: CardShape?, size: String?, outline: CardOutline?, accent: String?, header: String?,
                      smartCrop: Bool?, haptics: Bool?) -> String {
         var done: [String] = []
         if let look, let preset = Look.all.first(where: { $0.id == look }) {
@@ -209,6 +234,10 @@ extension AppStore {
         if let size {
             settings.cardSize = size
             done.append("card size to \(size)")
+        }
+        if let outline {
+            settings.outline = outline == .rounded ? nil : outline.rawValue
+            done.append("the card outline to \(outline.label)")
         }
         if let accent {
             let hex = accent.trimmingCharacters(in: CharacterSet(charactersIn: "# ")).lowercased()
@@ -279,11 +308,12 @@ final class Agent: ObservableObject {
         changeLook changes the look, the card shape and the card size. findArt downloads cover art for every card shape. \
         frameArt changes how one game's picture sits in its cards. optimizeFraming picks the best framing for every game at once.
         Looks: console (dark and warm, wide cards), neon (black, cyan glow, tall cards), handheld (light and rounded, square cards), oled (pure black, box-art cards).
-        Card shapes from widest to tallest: cinema 21:9, banner (like Steam's game headers), wide 16:9, square, box 3:4, tall 2:3, slim 9:16. Card sizes: compact, standard, large.
+        Card shapes from widest to tallest: cinema 21:9, banner (like Steam's game headers), wide 16:9, square, bubble (round, like the PS Vita), box 3:4, tall 2:3, slim 9:16. Card sizes: compact, standard, large.
+        Card outlines: rounded, sharp, squircle, gameboy, hud, slant, leaf, arch, pill.
         When asked to optimise, fix or tidy the framing, sizing or cropping, use optimizeFraming (everyShape true unless the user means one shape). \
         When one game looks off-centre or cut off, use frameArt with keep whole.
         The user's games: \(titles.isEmpty ? "none yet" : titles).
-        Right now: look \(s.look), \(s.shape.rawValue) cards, \(s.cardSize ?? "standard") size, accent \(s.accent ?? store.look.accent.hexString), title "\(s.header)".
+        Right now: look \(s.look), \(s.shape.rawValue) cards, \(store.outline.rawValue) outline, \(s.cardSize ?? "standard") size, accent \(s.accent ?? store.look.accent.hexString), title "\(s.header)".
         Always use the tools to make changes. Then reply in one or two short sentences saying what you changed. \
         If the user asks for something the tools can't do, say it isn't possible yet.
         """
@@ -348,7 +378,7 @@ struct AgentView: View {
         var list = ["Optimise the framing for every card shape", "Which card shape fits my art best?",
                     "Make it neon with slim cards", "Find art for every game"]
         if let game = store.selectedGame { list.append("Show the whole picture for \(game.title)") }
-        list += ["Cinema cards, large size", "Use a purple accent"]
+        list += ["Game Boy outline with box cards", "HUD outline, cinema cards", "Bubble cards like the PS Vita"]
         return list
     }
 

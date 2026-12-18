@@ -239,17 +239,19 @@ struct CoverCard: View {
 
     var body: some View {
         let look = store.look
-        let shape = RoundedRectangle(cornerRadius: look.radius, style: .continuous)
+        let shown = cardShape ?? store.settings.shape
+        let shape = CardOutlineShape(outline: store.outline, radius: look.radius,
+                                     circle: shown == .bubble && abs(size.width - size.height) < 1)
         ZStack {
             ArtView(game: game, design: look.design)
-            if let picture = game.picture(for: cardShape ?? store.settings.shape, wholeArt: store.wholeArt) {
+            if let picture = game.picture(for: shown, wholeArt: store.wholeArt) {
                 CoverImage(file: picture.file, crop: picture.crop, whole: picture.whole, box: size)
             }
         }
         .frame(width: size.width, height: size.height)
         .clipShape(shape)
         .overlay {
-            shape.strokeBorder(focused ? store.accent.opacity(0.9) : Color.white.opacity(0.1), lineWidth: focused ? 2.5 : 1)
+            shape.stroke(focused ? store.accent.opacity(0.9) : Color.white.opacity(0.1), lineWidth: focused ? 2.5 : 1)
         }
         .shadow(color: (look.glow ? game.tint : Color.black).opacity(focused ? 0.55 : 0.25),
                 radius: focused ? 26 : 10, y: focused ? 10 : 6)

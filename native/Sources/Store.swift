@@ -33,6 +33,7 @@ final class AppStore: ObservableObject {
 
     var look: Look { Look.named(settings.look) }
     var wholeArt: Bool { settings.wholeArt ?? true }
+    var outline: CardOutline { settings.outline.flatMap { CardOutline(rawValue: $0) } ?? .rounded }
     var cardScale: CGFloat {
         switch settings.cardSize {
         case "compact": return 0.84

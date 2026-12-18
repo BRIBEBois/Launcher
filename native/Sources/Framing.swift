@@ -10,7 +10,7 @@ extension AppStore {
               let aspect = shown.crop?.aspect, aspect > 0 else { return nil }
         let picture = CGFloat(aspect), card = shape.ratio
         let mismatch = max(picture / card, card / picture)   // 1 means the same shape as the card
-        if mismatch < 1.03 { return "fill" }                 // fits: nothing cut off, nothing empty
+        if mismatch < 1.03 || shape == .bubble { return "fill" }   // fits (circles always fill)
 
         // Filling the card would cut through the title: show it whole instead
         if let text = shown.crop?.text, !text.isNull, !text.isEmpty {

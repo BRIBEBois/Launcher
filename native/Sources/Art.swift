@@ -49,6 +49,7 @@ enum ArtFinder {
             .banner: first(assets.header_2x, assets.header, assets.main_capsule_2x),
             .wide: first(assets.main_capsule_2x, assets.main_capsule, assets.header_2x, assets.header),
             .square: first(assets.hero_capsule_2x, assets.hero_capsule, assets.library_capsule_2x),
+            .bubble: first(assets.hero_capsule_2x, assets.hero_capsule, assets.library_capsule_2x),
             .box: first(assets.library_capsule_2x, assets.library_capsule),
             .tall: first(assets.library_capsule_2x, assets.library_capsule),
             .slim: first(assets.library_capsule_2x, assets.library_capsule)
@@ -98,7 +99,7 @@ enum ArtFinder {
         let box = await grids("342x482,660x930")
         let square = await grids("512x512,1024x1024")
         let wide = await grids("920x430,460x215")
-        return [.cinema: wide, .banner: wide, .wide: wide, .square: square,
+        return [.cinema: wide, .banner: wide, .wide: wide, .square: square, .bubble: square,
                 .box: box.isEmpty ? tall : box, .tall: tall, .slim: tall]
     }
 

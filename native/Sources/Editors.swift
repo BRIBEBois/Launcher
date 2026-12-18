@@ -180,7 +180,8 @@ struct GameEditor: View {
                 .resizable()
                 .scaledToFill()
                 .frame(width: size.width, height: size.height)
-                .clipShape(RoundedRectangle(cornerRadius: store.look.radius, style: .continuous))
+                .clipShape(CardOutlineShape(outline: store.outline, radius: store.look.radius,
+                                            circle: store.settings.shape == .bubble))
         } else {
             CoverCard(game: shown, size: size)
         }
@@ -230,6 +231,17 @@ struct SettingsView: View {
                         }
                         .padding(.vertical, 6)
                     }
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(alignment: .top, spacing: 14) {
+                            ForEach(CardOutline.allCases) { outline in
+                                outlineChip(outline)
+                            }
+                        }
+                        .padding(.vertical, 6)
+                    }
+                    Text(store.outline.note)
+                        .font(.footnote)
+                        .foregroundStyle(Color.secondary)
                     Picker("Card size", selection: cardSize) {
                         Text("Compact").tag("compact")
                         Text("Standard").tag("standard")
@@ -330,7 +342,7 @@ struct SettingsView: View {
                     Text("Importing replaces the games in Launcher 2. Backups work in both this app and your old launcher. You can also share a backup file to Launcher 2 from the Files app.")
                 }
                 Section {
-                    Text("Launcher 2 · version 1.7").foregroundStyle(Color.secondary)
+                    Text("Launcher 2 · version 1.8").foregroundStyle(Color.secondary)
                 }
             }
             .navigationTitle("Settings")
@@ -348,11 +360,12 @@ struct SettingsView: View {
     private func shapeChip(_ shape: CardShape) -> some View {
         let on = store.settings.shape == shape
         let width = min(64, 40 * shape.ratio)
+        let chip = CardOutlineShape(outline: store.outline, radius: 5, circle: shape == .bubble)
         return Button {
             store.settings.shape = shape
         } label: {
             VStack(spacing: 6) {
-                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                chip
                     .fill(on ? store.accent : Color.secondary.opacity(0.22))
                     .frame(width: width, height: width / shape.ratio)
                     .frame(width: 64, height: 44, alignment: .bottom)
@@ -364,6 +377,29 @@ struct SettingsView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(shape.label)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    /// A small card in one outline, to tap.
+    private func outlineChip(_ outline: CardOutline) -> some View {
+        let on = store.outline == outline
+        return Button {
+            store.settings.outline = outline == .rounded ? nil : outline.rawValue
+        } label: {
+            VStack(spacing: 6) {
+                CardOutlineShape(outline: outline, radius: 7)
+                    .fill(on ? store.accent : Color.secondary.opacity(0.22))
+                    .frame(width: 46, height: 34)
+                Text(outline.label)
+                    .font(.caption)
+                    .fontWeight(on ? .semibold : .regular)
+                    .foregroundStyle(on ? Color.primary : Color.secondary)
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(outline.label)
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 

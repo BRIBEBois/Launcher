@@ -5,7 +5,7 @@ import UIKit
 
 /// Card shapes, from widest to tallest.
 enum CardShape: String, Codable, CaseIterable, Identifiable {
-    case cinema, banner, wide, square, box, tall, slim
+    case cinema, banner, wide, square, bubble, box, tall, slim
 
     var id: String { rawValue }
 
@@ -14,7 +14,7 @@ enum CardShape: String, Codable, CaseIterable, Identifiable {
         case .cinema: return 21.0 / 9.0
         case .banner: return 920.0 / 430.0   // Steam's game headers
         case .wide: return 16.0 / 9.0
-        case .square: return 1
+        case .square, .bubble: return 1
         case .box: return 3.0 / 4.0
         case .tall: return 2.0 / 3.0
         case .slim: return 9.0 / 16.0
@@ -27,6 +27,7 @@ enum CardShape: String, Codable, CaseIterable, Identifiable {
         case .banner: return "Banner"
         case .wide: return "Wide"
         case .square: return "Square"
+        case .bubble: return "Bubble"
         case .box: return "Box"
         case .tall: return "Tall"
         case .slim: return "Slim"
@@ -37,6 +38,7 @@ enum CardShape: String, Codable, CaseIterable, Identifiable {
     var classic: CardShape {
         switch self {
         case .cinema, .banner: return .wide
+        case .bubble: return .square
         case .slim: return .tall
         default: return self
         }
@@ -140,7 +142,7 @@ struct Game: Identifiable, Codable, Equatable {
         switch view?[key] {
         case "whole": return Shown(file: file, crop: info, whole: true)
         case "fill": return Shown(file: file, crop: info, whole: false)
-        default: return Shown(file: file, crop: info, whole: isArt && wholeArt)
+        default: return Shown(file: file, crop: info, whole: isArt && wholeArt && shape != .bubble)   // circles always fill
         }
     }
 
@@ -172,6 +174,7 @@ struct Prefs: Codable, Equatable {
     var gridKey: String? = nil   // SteamGridDB key for finding art online
     var wholeArt: Bool? = nil    // show online art whole instead of cropping it (on unless turned off)
     var cardSize: String? = nil  // "compact", "standard" or "large"
+    var outline: String? = nil   // a CardOutline; rounded unless picked
 }
 
 struct SavedState: Codable {
