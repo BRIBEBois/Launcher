@@ -7,16 +7,89 @@ import SwiftUI
 enum ArtFinder {
     typealias Choices = [CardShape: [URL]]
 
-    static func choices(for title: String, gridKey: String?) async -> Choices {
-        var out: Choices = [:]
-        if let steam = await steamArt(title) {
-            for (shape, urls) in steam { out[shape, default: []] += urls }
-        }
+    /// A game on SteamGridDB that art can come from.
+    struct Match: Identifiable, Hashable {
+        let id: Int
+        let name: String
+        let year: Int?
+        var label: String { year.map { "\(name) (\($0))" } ?? name }
+    }
+
+    /// What a search found: art for each shape, and the games it could be when it wasn't clear which one.
+    struct Found {
+        var choices: Choices = [:]
+        var matches: [Match] = []
+        var unsure = false
+    }
+
+    /// source: a SteamGridDB game picked by hand. Then the art comes from that exact game only.
+    static func find(for title: String, gridKey: String?, source: Int?) async -> Found {
+        var out = Found()
         let key = (gridKey ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        if !key.isEmpty, let grid = await gridArt(title, key: key) {
-            for (shape, urls) in grid { out[shape, default: []] += urls }
+        if let source, !key.isEmpty {
+            out.choices = (await gridArt(gameID: source, key: key)).filter { !$0.value.isEmpty }
+            return out
         }
-        return out.filter { !$0.value.isEmpty }
+        if let steam = await steamArt(title) {
+            for (shape, urls) in steam { out.choices[shape, default: []] += urls }
+        }
+        if !key.isEmpty {
+            let games = await searchGames(for: title, key: key)
+            if let pick = confidentMatch(title, in: games) {
+                for (shape, urls) in await gridArt(gameID: pick.id, key: key) { out.choices[shape, default: []] += urls }
+            } else if !games.isEmpty {
+                out.matches = games      // several games share this name (an original and a remake): ask which
+                out.unsure = true
+            }
+        }
+        out.choices = out.choices.filter { !$0.value.isEmpty }
+        return out
+    }
+
+    /// The game that's clearly this one: the only one with exactly this name, or the only close name.
+    static func confidentMatch(_ title: String, in games: [Match]) -> Match? {
+        let want = simplify(title)
+        let exact = games.filter { simplify($0.name) == want }
+        if exact.count == 1 { return exact[0] }
+        if exact.count > 1 { return nil }
+        let close = games.filter { game in
+            let have = simplify(game.name)
+            let short = have.count < want.count ? have : want
+            let long = have.count < want.count ? want : have
+            return !short.isEmpty && long.hasPrefix(short) && Double(short.count) >= Double(long.count) * 0.75
+        }
+        return close.count == 1 ? close[0] : nil
+    }
+
+    /// Games on SteamGridDB with names like this one, with their release years.
+    static func searchGames(for title: String, key: String) async -> [Match] {
+        let term = title.replacingOccurrences(of: "/", with: " ")
+            .addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? title
+        guard let url = URL(string: "https://www.steamgriddb.com/api/v2/search/autocomplete/" + term),
+              let found: GridSearch = await fetch(url, key: key) else { return [] }
+        let calendar = Calendar(identifier: .gregorian)
+        return (found.data ?? []).map { entry in
+            let year = entry.release_date.map { calendar.component(.year, from: Date(timeIntervalSince1970: $0)) }
+            return Match(id: entry.id, name: entry.name, year: year)
+        }
+    }
+
+    /// Picks a version from the games found: a year ("1998"), "original" or "remake", or words in the name ("3D").
+    static func pick(version: String, from games: [Match], title: String) -> Match? {
+        let want = simplify(title)
+        let related = games.filter { simplify($0.name).contains(want) || want.contains(simplify($0.name)) }
+        let pool = related.isEmpty ? games : related
+        let words = simplify(version)
+        let digits = version.filter { $0.isNumber }
+        if digits.count == 4, let year = Int(digits), let hit = pool.first(where: { $0.year == year }) { return hit }
+        let dated = pool.filter { $0.year != nil }.sorted { ($0.year ?? 0) < ($1.year ?? 0) }
+        if ["remake", "new", "newest", "latest", "switch2", "remaster", "remastered"].contains(where: { words.contains($0) }) {
+            return dated.last ?? pool.first
+        }
+        if ["original", "old", "oldest", "first", "classic", "n64"].contains(where: { words.contains($0) }) {
+            return dated.first ?? pool.first
+        }
+        return pool.first { simplify($0.name).contains(words) }
     }
 
     // MARK: Steam
@@ -79,16 +152,10 @@ enum ArtFinder {
 
     // MARK: SteamGridDB
 
-    static func gridArt(_ title: String, key: String) async -> Choices? {
-        let term = title.replacingOccurrences(of: "/", with: " ")
-            .addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? title
-        guard let searchURL = URL(string: "https://www.steamgriddb.com/api/v2/search/autocomplete/" + term),
-              let found: GridSearch = await fetch(searchURL, key: key),
-              let games = found.data, !games.isEmpty else { return nil }
-        let game = bestMatch(title, in: games, name: { $0.name }) ?? games[0]
-
+    /// Art for each card shape from one SteamGridDB game.
+    static func gridArt(gameID: Int, key: String) async -> Choices {
         func grids(_ dimensions: String) async -> [URL] {
-            guard let url = URL(string: "https://www.steamgriddb.com/api/v2/grids/game/\(game.id)?dimensions=\(dimensions)&types=static&nsfw=false&humor=false"),
+            guard let url = URL(string: "https://www.steamgriddb.com/api/v2/grids/game/\(gameID)?dimensions=\(dimensions)&types=static&nsfw=false&humor=false"),
                   let result: GridPictures = await fetch(url, key: key) else { return [] }
             // English art only: SteamGridDB marks each picture with the language of its text
             let english = (result.data ?? []).filter { ($0.language ?? "en").lowercased().hasPrefix("en") }
@@ -107,6 +174,7 @@ enum ArtFinder {
         struct Entry: Decodable {
             let id: Int
             let name: String
+            let release_date: Double?
         }
         let data: [Entry]?
     }
@@ -175,7 +243,9 @@ extension AppStore {
     /// Finds art for every card shape for one game, and returns which shapes got some.
     func fetchArt(for id: String) async -> [CardShape] {
         guard let game = games.first(where: { $0.id == id }) else { return [] }
-        let choices = await ArtFinder.choices(for: game.title, gridKey: settings.gridKey)
+        let result = await ArtFinder.find(for: game.title, gridKey: settings.gridKey, source: game.artSource)
+        artMatches[id] = result.unsure ? result.matches : nil
+        let choices = result.choices
         artChoices[id] = choices
         var found: [CardShape] = []
         var fetched: [URL: ArtImage] = [:]   // shapes that use the same picture share one copy
@@ -201,13 +271,18 @@ extension AppStore {
         artWorking.insert(id)
         let found = await fetchArt(for: id)
         artWorking.remove(id)
-        let note: String
+        var note: String
         if found.isEmpty {
             note = hasGridKey
                 ? "Couldn't find art for \(title) online."
                 : "Couldn't find \(title) on Steam. Add a free SteamGridDB key in Settings to search every game."
         } else {
             note = "Found art for \(title): " + found.map { $0.label.lowercased() }.joined(separator: ", ") + "."
+        }
+        if let options = artMatches[id], !options.isEmpty {
+            let list = options.prefix(5).map { $0.label }.joined(separator: "; ")
+            note = (found.isEmpty ? "" : note + " ") + "Several games online could be \(title): \(list). "
+                + "Pick the right one in its game options under Art is for."
         }
         artNotes[id] = note
         show(note, seconds: 6)
@@ -216,13 +291,14 @@ extension AppStore {
 
     func findArtForEveryGame() async -> String {
         let list = games
-        var got: [String] = [], missed: [String] = []
+        var got: [String] = [], missed: [String] = [], unsure: [String] = []
         for (n, game) in list.enumerated() {
             artProgress = "Finding art… \(n + 1) of \(list.count)"
             artWorking.insert(game.id)
             let found = await fetchArt(for: game.id)
             artWorking.remove(game.id)
-            if found.isEmpty { missed.append(game.title) } else { got.append(game.title) }
+            if artMatches[game.id] != nil { unsure.append(game.title) }
+            else if found.isEmpty { missed.append(game.title) } else { got.append(game.title) }
         }
         artProgress = nil
         var note = got.isEmpty ? "Couldn't find art for any game." : "Found art for \(got.count) of \(list.count) games."
@@ -230,19 +306,55 @@ extension AppStore {
             note += " Nothing for " + missed.joined(separator: ", ") + "."
             if !hasGridKey { note += " A free SteamGridDB key in Settings covers games that aren't on Steam." }
         }
+        if !unsure.isEmpty {
+            note += " Several games online share a name with " + unsure.joined(separator: ", ")
+                + ", so pick the right one in each game's options under Art is for."
+        }
         artProgress = note
         return note
     }
 
-    /// For the assistant: a game by name, or "all".
-    func findArt(matching name: String) async -> String {
+    /// For the assistant: a game by name, or "all", and which version when several games share a name.
+    func findArt(matching name: String, version: String? = nil) async -> String {
         let want = ArtFinder.simplify(name)
         if want.isEmpty { return "Which game?" }
         if ["all", "allgames", "everygame", "everything", "allmygames"].contains(want) {
             return await findArtForEveryGame()
         }
         guard let game = game(named: name) else { return "There's no game called \(name) in the launcher." }
-        return await findArt(for: game.id)
+        let version = (version ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !version.isEmpty else { return await findArt(for: game.id) }
+        let key = (settings.gridKey ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty else { return "Picking a version needs a free SteamGridDB key in Settings." }
+        var games = await ArtFinder.searchGames(for: game.title + " " + version, key: key)
+        for g in await ArtFinder.searchGames(for: game.title, key: key) where !games.contains(where: { $0.id == g.id }) {
+            games.append(g)
+        }
+        guard let pick = ArtFinder.pick(version: version, from: games, title: game.title) else {
+            let list = games.prefix(6).map { $0.label }.joined(separator: "; ")
+            return "Couldn't tell which version \(version) means. The games online are: \(list)."
+        }
+        return await useArtSource(pick, for: game.id)
+    }
+
+    /// Takes art only from this exact game from now on, and finds it.
+    @discardableResult
+    func useArtSource(_ match: ArtFinder.Match, for id: String) async -> String {
+        guard let i = games.firstIndex(where: { $0.id == id }) else { return "That game isn't in the launcher." }
+        games[i].artSource = match.id
+        games[i].artSourceName = match.label
+        artChoices[id] = nil
+        artMatches[id] = nil
+        let note = await findArt(for: id)
+        return "Art now comes from \(match.label). " + note
+    }
+
+    /// Back to finding art by the game's name.
+    func clearArtSource(for id: String) {
+        guard let i = games.firstIndex(where: { $0.id == id }) else { return }
+        games[i].artSource = nil
+        games[i].artSourceName = nil
+        artChoices[id] = nil
     }
 
     /// A game by the name you'd call it: "schedule 1" finds Schedule I, "donkey kong" finds Donkey Kong Bananza.
@@ -259,7 +371,7 @@ extension AppStore {
         artWorking.insert(id)
         defer { artWorking.remove(id) }
         if artChoices[id] == nil {
-            artChoices[id] = await ArtFinder.choices(for: game.title, gridKey: settings.gridKey)
+            artChoices[id] = await ArtFinder.find(for: game.title, gridKey: settings.gridKey, source: game.artSource).choices
         }
         let list = artChoices[id]?[shape] ?? []
         let key = id + "|" + shape.rawValue

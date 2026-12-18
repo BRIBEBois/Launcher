@@ -187,10 +187,12 @@ struct FindArtTool: Tool {
     struct Arguments {
         @Guide(description: "The game's name, or all for every game.")
         var game: String
+        @Guide(description: "Which version, when several games share a name: a year like 1998, or words like original, remake, 3D, HD or Switch 2. Leave out unless the user says which.")
+        var version: String?
     }
 
     func call(arguments: Arguments) async throws -> String {
-        await store.findArt(matching: arguments.game)
+        await store.findArt(matching: arguments.game, version: arguments.version)
     }
 }
 
@@ -311,7 +313,9 @@ final class Agent: ObservableObject {
         Card shapes from widest to tallest: cinema 21:9, banner (like Steam's game headers), wide 16:9, square, bubble (round, like the PS Vita), box 3:4, tall 2:3, slim 9:16. Card sizes: compact, standard, large.
         Card outlines: rounded, sharp, squircle, gameboy, hud, slant, leaf, arch, pill.
         When asked to optimise, fix or tidy the framing, sizing or cropping, use optimizeFraming (everyShape true unless the user means one shape). \
-        When one game looks off-centre or cut off, use frameArt with keep whole.
+        When one game looks off-centre or cut off, use frameArt with keep whole. \
+        If findArt says several games share a name, ask the user which version (give the years), then call findArt again with version. \
+        The exact game matters: an original and its remake have different art.
         The user's games: \(titles.isEmpty ? "none yet" : titles).
         Right now: look \(s.look), \(s.shape.rawValue) cards, \(store.outline.rawValue) outline, \(s.cardSize ?? "standard") size, accent \(s.accent ?? store.look.accent.hexString), title "\(s.header)".
         Always use the tools to make changes. Then reply in one or two short sentences saying what you changed. \

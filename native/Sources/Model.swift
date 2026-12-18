@@ -114,6 +114,8 @@ struct Game: Identifiable, Codable, Equatable {
     var art: [String: ArtImage]? = nil   // card shape → art found online for that shape
     var framing: [String: CGPoint]? = nil   // card shape → the part of the picture to keep in view, picked by hand
     var view: [String: String]? = nil       // card shape → "whole" (show all of it) or "fill" (smart crop), picked by hand
+    var artSource: Int? = nil               // the SteamGridDB game art comes from, picked by hand
+    var artSourceName: String? = nil        // its name and year, to show
 
     /// What a card shows, and whether the whole picture fits inside it or it fills the card.
     struct Shown {

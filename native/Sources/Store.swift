@@ -19,6 +19,7 @@ final class AppStore: ObservableObject {
     @Published var artWorking: Set<String> = []      // games whose art is being looked for
     @Published var artNotes: [String: String] = [:]  // the latest art message for each game
     @Published var artProgress: String? = nil       // finding art for every game
+    @Published var artMatches: [String: [ArtFinder.Match]] = [:]   // games that share a name, to pick from
 
     var artChoices: [String: [CardShape: [URL]]] = [:]   // pictures found online, for "Try another"
     var artIndex: [String: Int] = [:]

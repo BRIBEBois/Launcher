@@ -152,6 +152,19 @@ struct GameEditor: View {
                 .padding(.vertical, 10)
                 .padding(.horizontal, 6)
             }
+            if store.hasGridKey {
+                NavigationLink {
+                    ArtSourcePicker(gameID: game.id, title: live.title)
+                } label: {
+                    HStack {
+                        Text("Art is for")
+                        Spacer()
+                        Text(live.artSourceName ?? (store.artMatches[game.id] != nil ? "Pick the game" : "Matched by name"))
+                            .foregroundStyle(store.artMatches[game.id] != nil ? Color.orange : Color.secondary)
+                            .lineLimit(1)
+                    }
+                }
+            }
             Button {
                 Task { _ = await store.findArt(for: game.id) }
             } label: {
@@ -185,6 +198,89 @@ struct GameEditor: View {
         } else {
             CoverCard(game: shown, size: size)
         }
+    }
+}
+
+// MARK: - Which game the art comes from
+
+/// Lists the games on SteamGridDB with names like this one, with their years, so you can pick your version.
+struct ArtSourcePicker: View {
+    @EnvironmentObject var store: AppStore
+    @Environment(\.dismiss) private var dismiss
+    let gameID: String
+    @State private var query: String
+    @State private var results: [ArtFinder.Match] = []
+    @State private var searching = false
+
+    init(gameID: String, title: String) {
+        self.gameID = gameID
+        _query = State(initialValue: title)
+    }
+
+    var body: some View {
+        let current = store.games.first { $0.id == gameID }?.artSource
+        List {
+            Section {
+                TextField("Game name", text: $query)
+                    .submitLabel(.search)
+                    .autocorrectionDisabled()
+                    .onSubmit { Task { await search() } }
+            } footer: {
+                Text("Pick your exact version so the art matches it. The year tells an original from a remake.")
+            }
+            Section {
+                if searching {
+                    ProgressView()
+                } else if results.isEmpty {
+                    Text("No games found. Try another name.")
+                        .foregroundStyle(Color.secondary)
+                }
+                ForEach(results) { match in
+                    Button {
+                        let s = store
+                        let id = gameID
+                        Task { await s.useArtSource(match, for: id) }
+                        dismiss()
+                    } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(match.name)
+                                    .foregroundStyle(Color.primary)
+                                if let year = match.year {
+                                    Text(String(year))
+                                        .font(.caption)
+                                        .foregroundStyle(Color.secondary)
+                                }
+                            }
+                            Spacer()
+                            if current == match.id {
+                                Image(systemName: "checkmark")
+                                    .foregroundStyle(Color.accentColor)
+                            }
+                        }
+                    }
+                }
+            }
+            if current != nil {
+                Section {
+                    Button("Go back to matching by name") {
+                        store.clearArtSource(for: gameID)
+                        dismiss()
+                    }
+                }
+            }
+        }
+        .navigationTitle("Which game?")
+        .navigationBarTitleDisplayMode(.inline)
+        .task { await search() }
+    }
+
+    private func search() async {
+        let key = (store.settings.gridKey ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty else { return }
+        searching = true
+        results = await ArtFinder.searchGames(for: query, key: key)
+        searching = false
     }
 }
 
@@ -342,7 +438,7 @@ struct SettingsView: View {
                     Text("Importing replaces the games in Launcher 2. Backups work in both this app and your old launcher. You can also share a backup file to Launcher 2 from the Files app.")
                 }
                 Section {
-                    Text("Launcher 2 · version 1.8").foregroundStyle(Color.secondary)
+                    Text("Launcher 2 · version 1.9").foregroundStyle(Color.secondary)
                 }
             }
             .navigationTitle("Settings")
