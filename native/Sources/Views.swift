@@ -13,7 +13,7 @@ struct HomeView: View {
         GeometryReader { geo in
             let size = geo.size
             let layout = HomeLayout.make(size: size, shape: store.settings.shape, scale: store.cardScale,
-                                         style: store.carousel)
+                                         style: store.carousel, spread: store.spread)
             ZStack {
                 BackdropView()
                 VStack(spacing: 0) {
@@ -43,6 +43,8 @@ struct HomeView: View {
                         .zIndex(4)
                 }
             }
+            .onAppear { store.screen = size }
+            .onChange(of: size) { _, now in store.screen = now }
         }
         .sheet(isPresented: $showSettings) {
             SettingsView().environmentObject(store)
@@ -73,14 +75,16 @@ struct HomeLayout {
     static let topBar: CGFloat = 56
     static let room: CGFloat = 48   // around the cards, for the lift and the shadow
 
-    static func make(size: CGSize, shape: CardShape, scale: CGFloat, style: CarouselStyle = .flat) -> HomeLayout {
+    static func make(size: CGSize, shape: CardShape, scale: CGFloat, style: CarouselStyle = .flat,
+                     spread: CGFloat = 0.5) -> HomeLayout {
         let wide = size.width > size.height
         let info: CGFloat = wide ? 64 : 150   // one row sideways; title, details and buttons stacked upright
         let gaps: CGFloat = wide ? 12 : 24
         let fit = max(60, size.height - topBar - info - room - gaps)   // the tallest card that still fits
         let maxH = min(fit, size.height * (wide ? 0.62 : 0.44) * scale)
-        // Upright, the 3D carousels keep the middle card a little narrower so the turned cards beside it show
-        let share: CGFloat = wide ? 0.42 : (style == .flat ? 0.78 : 0.64)
+        // Upright, the 3D carousels keep the middle card a little narrower so the turned cards beside it show,
+        // and narrower still when they're spread further apart so they don't slide off the screen
+        let share: CGFloat = wide ? 0.42 : (style == .flat ? 0.78 : 0.70 - 0.12 * spread)
         let maxW = max(60, size.width * share * scale)
         var w = min(maxW, maxH * shape.ratio)
         var h = w / shape.ratio
@@ -173,7 +177,7 @@ struct CarouselView: View {
         if store.carousel == .flat {
             flat
         } else {
-            Carousel3D(style: store.carousel, size: size, layout: layout)
+            Carousel3D(tuning: store.tuning(layout: layout, width: size.width), height: layout.carouselHeight)
         }
     }
 
@@ -184,7 +188,7 @@ struct CarouselView: View {
         let h = layout.card.height
         return ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: wide ? 26 : 16) {
+                LazyHStack(spacing: Carousel3D.flatSpacing(wide: wide, spread: store.spread)) {
                     ForEach(store.games) { game in
                         CoverCard(game: game, size: CGSize(width: w, height: h), focused: game.id == store.selection)
                             .contextMenu { CardMenu(game: game, shape: shape) }
@@ -390,7 +394,8 @@ struct InfoPanel: View {
         let look = store.look
         if let game = store.selectedGame {
             if wide {
-                HStack(spacing: 16) {
+                // Sideways the details sit together under the middle card, like the upright layout
+                HStack(spacing: 22) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(game.title)
                             .font(.system(size: 22, weight: .bold, design: look.design))
@@ -403,10 +408,9 @@ struct InfoPanel: View {
                             .foregroundStyle(look.ink.opacity(0.55))
                             .lineLimit(1)
                     }
-                    Spacer(minLength: 12)
                     buttons(game, look: look)
                 }
-                .frame(maxWidth: 640)
+                .frame(maxWidth: 680)
                 .padding(.horizontal, 28)
             } else {
                 VStack(spacing: 8) {

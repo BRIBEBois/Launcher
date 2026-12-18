@@ -33,6 +33,23 @@ enum CarouselChoice {
     case flat, fan, ring
 }
 
+@Generable
+enum SpacingChoice {
+    case tight, close, normal, roomy, far
+}
+
+extension SpacingChoice {
+    var value: Double {
+        switch self {
+        case .tight: return 0
+        case .close: return 0.3
+        case .normal: return 0.5
+        case .roomy: return 0.75
+        case .far: return 1
+        }
+    }
+}
+
 extension CarouselChoice {
     var style: CarouselStyle {
         switch self {
@@ -157,6 +174,10 @@ struct ChangeLookTool: Tool {
         var cardSize: SizeChoice?
         @Guide(description: "How the games are laid out. flat is a straight row. fan is 3D like Cover Flow: the games either side turn to face the middle. ring is 3D: the games stand on a wheel that spins round and loops.")
         var carousel: CarouselChoice?
+        @Guide(description: "How far apart the cards in the carousel are, from tight to far. normal is the usual spacing.")
+        var spacing: SpacingChoice?
+        @Guide(description: "Whether the 3D fan loops from the last game back to the first, so there are always games on both sides.")
+        var loop: Bool?
         @Guide(description: "The card outline. squircle is the iPhone app icon shape, gameboy has one big curved corner, hud has cut corners like sci-fi menus, slant has angled sides like Persona's menus, leaf rounds two opposite corners, arch has a rounded top, pill has fully rounded ends.")
         var outline: OutlineChoice?
         @Guide(description: "Accent colour for buttons and highlights, as a hex code like #ff3b30.")
@@ -181,7 +202,8 @@ struct ChangeLookTool: Tool {
         return await store.agentChange(look: look, shape: arguments.shape?.shape, size: arguments.cardSize?.value,
                                        carousel: arguments.carousel?.style, outline: arguments.outline?.outline,
                                        accent: arguments.accent, header: arguments.header,
-                                       smartCrop: arguments.smartCrop, haptics: arguments.haptics)
+                                       smartCrop: arguments.smartCrop, haptics: arguments.haptics,
+                                       spacing: arguments.spacing?.value, loop: arguments.loop)
     }
 }
 
@@ -223,7 +245,8 @@ extension AppStore {
 
     /// The assistant's way of changing settings. Returns what changed, in words.
     func agentChange(look: String?, shape: CardShape?, size: String?, carousel: CarouselStyle?, outline: CardOutline?,
-                     accent: String?, header: String?, smartCrop: Bool?, haptics: Bool?) -> String {
+                     accent: String?, header: String?, smartCrop: Bool?, haptics: Bool?,
+                     spacing: Double? = nil, loop: Bool? = nil) -> String {
         var done: [String] = []
         if let look, let preset = Look.all.first(where: { $0.id == look }) {
             apply(preset)
@@ -240,6 +263,14 @@ extension AppStore {
         if let carousel {
             settings.carousel = carousel == .flat ? nil : carousel.rawValue
             done.append("the carousel to \(carousel.label)")
+        }
+        if let spacing {
+            settings.spread = spacing == 0.5 ? nil : spacing
+            done.append("the card spacing")
+        }
+        if let loop {
+            settings.loop = loop
+            done.append("looping \(loop ? "on" : "off")")
         }
         if let outline {
             settings.outline = outline == .rounded ? nil : outline.rawValue
@@ -316,14 +347,15 @@ final class Agent: ObservableObject {
         Looks: console (dark and warm, wide cards), neon (black, cyan glow, tall cards), handheld (light and rounded, square cards), oled (pure black, box-art cards).
         Card shapes from widest to tallest: cinema 21:9, banner (like Steam's game headers), wide 16:9, square, bubble (round, like the PS Vita), box 3:4, tall 2:3, slim 9:16. Card sizes: compact, standard, large.
         Card outlines: rounded, sharp, squircle, gameboy, hud, slant, leaf, arch, pill.
-        Carousels: flat (a straight row), fan (3D, like Cover Flow), ring (3D, a spinning wheel that loops). "3D carousel" means ring unless the user says fan or Cover Flow.
+        Carousels: flat (a straight row), fan (3D, like Cover Flow), ring (3D, a spinning wheel that loops). "3D carousel" means ring unless the user says fan or Cover Flow. \
+        Card spacing goes tight, close, normal, roomy, far; "further apart" or "spread out" means one step more than now. The fan can loop round or stop at the ends.
         Pictures always fill the card; there is no option to show the whole picture.
         When asked to optimise, fix or tidy the framing, sizing or cropping, use optimizeFraming (everyShape true unless the user means one shape). \
         When one game's title or logo is cut off, use frameArt to keep that side in view, or automatic to let smart crop find it. \
         If findArt says several games share a name, ask the user which version (give the years), then call findArt again with version. \
         The exact game matters: an original and its remake have different art.
         The user's games: \(titles.isEmpty ? "none yet" : titles).
-        Right now: look \(s.look), \(s.shape.rawValue) cards, \(store.outline.rawValue) outline, \(s.cardSize ?? "standard") size, \(store.carousel.rawValue) carousel, accent \(s.accent ?? store.look.accent.hexString), title "\(s.header)".
+        Right now: look \(s.look), \(s.shape.rawValue) cards, \(store.outline.rawValue) outline, \(s.cardSize ?? "standard") size, \(store.carousel.rawValue) carousel, spacing \(spacingName(store.spread)), fan looping \(store.loopFan ? "on" : "off"), accent \(s.accent ?? store.look.accent.hexString), title "\(s.header)".
         Always use the tools to make changes. Then reply in one or two short sentences saying what you changed. \
         If the user asks for something the tools can't do, say it isn't possible yet.
         """
@@ -332,6 +364,15 @@ final class Agent: ObservableObject {
         return LanguageModelSession(tools: tools) {
             instructions
         }
+    }
+
+    /// The spacing in the assistant's words.
+    private func spacingName(_ s: CGFloat) -> String {
+        if s < 0.15 { return "tight" }
+        if s < 0.4 { return "close" }
+        if s < 0.62 { return "normal" }
+        if s < 0.88 { return "roomy" }
+        return "far"
     }
 
     func send(_ prompt: String, store: AppStore) async {
@@ -388,6 +429,7 @@ struct AgentView: View {
         var list = ["Optimise the framing for every card shape", "Which card shape fits my art best?",
                     "Make it neon with slim cards", "Find art for every game"]
         list.append("Spin my games on a 3D ring")
+        list.append("Spread my games further apart")
         if let game = store.selectedGame { list.append("Keep the left of \(game.title)'s picture in view") }
         list += ["Game Boy outline with box cards", "HUD outline, cinema cards", "Bubble cards like the PS Vita"]
         return list

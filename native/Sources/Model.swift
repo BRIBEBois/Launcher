@@ -171,6 +171,8 @@ struct Prefs: Codable, Equatable {
     var carousel: String? = nil  // a CarouselStyle; flat unless picked
     var cardSize: String? = nil  // "compact", "standard" or "large"
     var outline: String? = nil   // a CardOutline; rounded unless picked
+    var spread: Double? = nil    // how far apart the cards are, 0 to 1; 0.5 unless picked
+    var loop: Bool? = nil        // whether the 3D fan loops back round to the first game; on unless turned off
 }
 
 struct SavedState: Codable {

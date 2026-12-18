@@ -42,6 +42,16 @@ final class AppStore: ObservableObject {
         default: return 1
         }
     }
+    var spread: CGFloat { CGFloat(min(max(settings.spread ?? 0.5, 0), 1)) }
+    var loopFan: Bool { settings.loop ?? true }
+    var screen: CGSize = .zero   // the home screen's size, for the carousel preview in Settings
+
+    /// Everything the carousel needs to place the cards.
+    func tuning(layout: HomeLayout, width: CGFloat) -> CarouselTuning {
+        CarouselTuning(style: carousel, card: layout.card, width: width, wide: layout.wide, spread: spread,
+                       loop: loopFan, round: settings.shape == .bubble)
+    }
+
     var accent: Color { settings.accent.map { Color(hex: $0) } ?? look.accent }
     var selectedGame: Game? { games.first { $0.id == selection } ?? games.first }
 
@@ -93,7 +103,7 @@ final class AppStore: ObservableObject {
         guard !games.isEmpty else { return }
         let n = games.count
         let i = games.firstIndex { $0.id == selection } ?? 0
-        let j = Carousel3D.loops(carousel, count: n) ? ((i + step) % n + n) % n : max(0, min(n - 1, i + step))
+        let j = Carousel3D.loops(carousel, count: n, loop: loopFan) ? ((i + step) % n + n) % n : max(0, min(n - 1, i + step))
         withAnimation(.snappy) { selection = games[j].id }
     }
 

@@ -345,15 +345,6 @@ struct SettingsView: View {
                         Text("Large").tag("large")
                     }
                     .pickerStyle(.segmented)
-                    Picker("Carousel", selection: carousel) {
-                        ForEach(CarouselStyle.allCases) { style in
-                            Text(style.label).tag(style.rawValue)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    Text(store.carousel.note)
-                        .font(.footnote)
-                        .foregroundStyle(Color.secondary)
                     Toggle("Smart crop", isOn: $store.settings.smartCrop)
                     Button {
                         framingNote = "Working on it…"
@@ -369,6 +360,7 @@ struct SettingsView: View {
                     ColorPicker("Accent colour", selection: accent, supportsOpacity: false)
                     Toggle("Haptics", isOn: $store.settings.haptics)
                 }
+                carouselSection
                 Section("Top bar") {
                     TextField("Title", text: $store.settings.header)
                 }
@@ -447,7 +439,7 @@ struct SettingsView: View {
                     Text("Importing replaces the games in Launcher 2. Backups work in both this app and your old launcher. You can also share a backup file to Launcher 2 from the Files app.")
                 }
                 Section {
-                    Text("Launcher 2 · version 1.11").foregroundStyle(Color.secondary)
+                    Text("Launcher 2 · version 1.12").foregroundStyle(Color.secondary)
                 }
             }
             .navigationTitle("Settings")
@@ -458,6 +450,46 @@ struct SettingsView: View {
                     Button("Done") { dismiss() }
                 }
             }
+        }
+    }
+
+    /// Which carousel, how far apart its cards are, and a preview of it.
+    private var carouselSection: some View {
+        Section {
+            Picker("Carousel", selection: carousel) {
+                ForEach(CarouselStyle.allCases) { style in
+                    Text(style.label).tag(style.rawValue)
+                }
+            }
+            .pickerStyle(.segmented)
+            Text(store.carousel.note)
+                .font(.footnote)
+                .foregroundStyle(Color.secondary)
+            CarouselPreview()
+                .listRowInsets(EdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12))
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text("Spacing")
+                    Spacer()
+                    Text(spacingWord)
+                        .foregroundStyle(Color.secondary)
+                }
+                HStack(spacing: 10) {
+                    Image(systemName: "arrow.right.and.line.vertical.and.arrow.left")
+                        .foregroundStyle(Color.secondary)
+                    Slider(value: spread, in: 0...1)
+                        .accessibilityLabel("Spacing")
+                    Image(systemName: "arrow.left.and.line.vertical.and.arrow.right")
+                        .foregroundStyle(Color.secondary)
+                }
+            }
+            if store.carousel == .fan {
+                Toggle("Loop round", isOn: loop)
+            }
+        } header: {
+            Text("Carousel")
+        } footer: {
+            Text(carouselFooter)
         }
     }
 
@@ -515,6 +547,35 @@ struct SettingsView: View {
     private var carousel: Binding<String> {
         Binding(get: { store.carousel.rawValue },
                 set: { store.settings.carousel = $0 == CarouselStyle.flat.rawValue ? nil : $0 })
+    }
+
+    private var spread: Binding<Double> {
+        Binding(get: { Double(store.spread) }, set: { store.settings.spread = $0 })
+    }
+
+    private var loop: Binding<Bool> {
+        Binding(get: { store.loopFan }, set: { store.settings.loop = $0 })
+    }
+
+    private var spacingWord: String {
+        let s = store.spread
+        if abs(s - 0.5) < 0.04 { return "Normal" }
+        if s < 0.2 { return "Tight" }
+        if s < 0.5 { return "Close" }
+        if s < 0.8 { return "Roomy" }
+        return "Far apart"
+    }
+
+    private var carouselFooter: String {
+        let turn = "Turn your phone sideways to see that layout here."
+        switch store.carousel {
+        case .fan:
+            return (store.loopFan
+                ? "Loop round goes from the last game back to the first, so there are always games on both sides. "
+                : "Loop round is off, so the first and last games have an empty side. ") + turn
+        case .ring, .flat:
+            return turn
+        }
     }
 
     private var gridKey: Binding<String> {

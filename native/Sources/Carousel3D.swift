@@ -24,21 +24,28 @@ enum CarouselStyle: String, CaseIterable, Identifiable {
         case .ring: return "The games stand on a wheel that spins round, and it loops back to the first game."
         }
     }
+}
 
-    /// Whether going past the last game comes back round to the first.
-    var loops: Bool { self == .ring }
+/// Everything that decides where the cards go.
+struct CarouselTuning: Equatable {
+    var style: CarouselStyle
+    var card: CGSize
+    var width: CGFloat      // how wide the screen is, for spreading the cards out to the edges sideways
+    var wide: Bool          // the phone is sideways
+    var spread: CGFloat     // 0 is close together, 0.5 is normal, 1 is far apart
+    var loop: Bool          // the fan comes back round to the first game
+    var round: Bool         // circle cards, which turn less so they don't go thin
 }
 
 // MARK: - The 3D carousels
 
 /// The 3D carousels. The nearby cards are drawn in one stack and each is moved, turned and scaled for where it
-/// is, so the nearest card is always on top and the ring can spin round in a loop. Swipe or flick to move, tap
-/// a card to bring it to the middle, and tap the middle card to play.
+/// is, so the nearest card is always on top and the carousel can go round in a loop. Swipe or flick to move,
+/// tap a card to bring it to the middle, and tap the middle card to play.
 struct Carousel3D: View {
     @EnvironmentObject var store: AppStore
-    let style: CarouselStyle
-    let size: CGSize
-    let layout: HomeLayout
+    let tuning: CarouselTuning
+    let height: CGFloat
 
     @State private var position: CGFloat = 0      // the game in the middle; in between while moving
     @State private var dragStart: CGFloat? = nil
@@ -46,33 +53,31 @@ struct Carousel3D: View {
     var body: some View {
         let games = store.games
         let n = games.count
-        let card = layout.card
-        let wide = layout.wide
         let shape = store.settings.shape
-        let unit = Carousel3D.unit(style, card: card, wide: wide)
+        let t = tuning
         ZStack {
             ForEach(Array(games.enumerated()), id: \.element.id) { index, game in
-                if n <= 16 || abs(Carousel3D.offset(index: index, position: position, count: n, style: style)) < 8 {
-                    CoverCard(game: game, size: card, focused: game.id == store.selection)
+                if n <= 16 || abs(Carousel3D.offset(index: index, position: position, count: n, tuning: t)) < 8 {
+                    CoverCard(game: game, size: t.card, focused: game.id == store.selection)
                         .contextMenu { CardMenu(game: game, shape: shape) }
                         .onTapGesture { tapped(game) }
-                        .modifier(CarouselPlacement(position: position, index: index, count: n, style: style,
-                                                    card: card, wide: wide))
+                        .modifier(CarouselPlacement(position: position, index: index, count: n, tuning: t))
                 }
             }
         }
-        .frame(width: size.width, height: layout.carouselHeight)
+        .frame(width: t.width, height: height)
         .contentShape(Rectangle())
-        .gesture(drag(count: n, unit: unit))
+        .gesture(drag(count: n))
         .onAppear { follow(animated: false) }
         .onChange(of: store.selection) { _, _ in follow(animated: true) }
         .onChange(of: n) { _, _ in follow(animated: false) }
-        .onChange(of: style) { _, _ in follow(animated: false) }
+        .onChange(of: t.style) { _, _ in follow(animated: false) }
+        .onChange(of: t.loop) { _, _ in follow(animated: false) }
     }
 
     // MARK: Moving
 
-    /// Glides to the picked game, the shortest way round on a ring.
+    /// Glides to the picked game, the shortest way round when it loops.
     private func follow(animated: Bool) {
         guard dragStart == nil else { return }
         let games = store.games
@@ -80,7 +85,7 @@ struct Carousel3D: View {
         guard n > 0 else { return }
         let i = CGFloat(games.firstIndex { $0.id == store.selection } ?? 0)
         var target = i
-        if Carousel3D.loops(style, count: n) {
+        if Carousel3D.loops(tuning, count: n) {
             let m = CGFloat(n)
             target = i - ((i - position) / m).rounded() * m
         }
@@ -96,7 +101,7 @@ struct Carousel3D: View {
     private func select(_ p: CGFloat, count n: Int) {
         guard n > 0 else { return }
         var i = Int(p.rounded())
-        if Carousel3D.loops(style, count: n) {
+        if Carousel3D.loops(tuning, count: n) {
             i = (i % n + n) % n
         } else {
             i = max(0, min(n - 1, i))
@@ -113,13 +118,15 @@ struct Carousel3D: View {
         }
     }
 
-    private func drag(count n: Int, unit: CGFloat) -> some Gesture {
-        DragGesture(minimumDistance: 6)
+    private func drag(count n: Int) -> some Gesture {
+        let unit = Carousel3D.unit(tuning)
+        let looping = Carousel3D.loops(tuning, count: n)
+        return DragGesture(minimumDistance: 6)
             .onChanged { value in
                 let start = dragStart ?? position
                 if dragStart == nil { dragStart = start }
                 var p = start - value.translation.width / unit
-                if !Carousel3D.loops(style, count: n) {
+                if !looping {
                     let last = CGFloat(max(0, n - 1))
                     if p < 0 { p *= 0.35 } else if p > last { p = last + (p - last) * 0.35 }   // stretchy at the ends
                 }
@@ -131,7 +138,7 @@ struct Carousel3D: View {
                 dragStart = nil
                 let flung = start - value.predictedEndTranslation.width / unit
                 var target = min(max(flung, position - 4), position + 4).rounded()
-                if !Carousel3D.loops(style, count: n) {
+                if !looping {
                     target = min(max(target, 0), CGFloat(max(0, n - 1)))
                 }
                 withAnimation(.spring(response: 0.5, dampingFraction: 0.86)) { position = target }
@@ -152,62 +159,126 @@ struct Carousel3D: View {
         var depth: Double = 0     // nearer cards are drawn on top
     }
 
-    /// Whether the carousel loops round. A ring needs at least three games for that.
-    static func loops(_ style: CarouselStyle, count: Int) -> Bool {
-        style.loops && count >= 3
+    /// The fan's measurements.
+    struct FanMetrics {
+        var gap: CGFloat          // from the middle card to the ones beside it
+        var step: CGFloat         // between the cards further out, which stack up behind
+        var angle: Double         // how far the cards beside the middle one turn
+        var side: CGFloat         // how big the cards beside the middle one are
+        var reach: CGFloat        // how many games show on each side
     }
 
-    /// How far a game is from the middle, in games; on a ring, the shortest way round.
-    static func offset(index: Int, position: CGFloat, count: Int, style: CarouselStyle) -> CGFloat {
+    /// Upright the fan stays tight, with the cards beside the middle one tucked behind it. Sideways there's far
+    /// more room, so the cards spread out towards the edges and turn less so more of each picture shows.
+    static func fan(_ t: CarouselTuning) -> FanMetrics {
+        let w = t.card.width
+        let s = t.spread
+        var m: FanMetrics
+        if t.wide {
+            let gap = w * (0.55 + 0.45 * s)
+            let room = (t.width / 2 - gap) / 2.4          // about three cards out to the edge
+            let step = min(w * (0.3 + 0.2 * s), max(w * 0.16, room))
+            m = FanMetrics(gap: gap, step: step, angle: 50, side: 0.84, reach: 5)
+        } else {
+            m = FanMetrics(gap: w * (0.4 + 0.4 * s), step: w * (0.14 + 0.2 * s), angle: 58, side: 0.8, reach: 4)
+        }
+        if t.round { m.angle *= 0.78 }   // a turned circle goes thin quickly
+        m.gap = max(24, m.gap)
+        m.step = max(8, m.step)
+        return m
+    }
+
+    /// The ring's measurements: how far the next card sits from the middle one, and the angle between them.
+    /// Sideways the wheel is bigger with the cards closer round it, so it reaches out towards the edges.
+    static func ring(_ t: CarouselTuning) -> (gap: CGFloat, step: Double) {
+        let w = t.card.width
+        let s = t.spread
+        let gap = t.wide ? w * (0.75 + 0.5 * s) : w * (0.5 + 0.32 * s)
+        return (max(40, gap), t.wide ? 26 : 40)
+    }
+
+    /// The space between cards in the flat row.
+    static func flatSpacing(wide: Bool, spread: CGFloat) -> CGFloat {
+        (wide ? 26 : 16) * (0.4 + 1.2 * spread)
+    }
+
+    /// How far a swipe moves to go one game along.
+    static func unit(_ t: CarouselTuning) -> CGFloat {
+        switch t.style {
+        case .fan: return fan(t).gap
+        case .ring: return ring(t).gap
+        case .flat: return t.card.width + flatSpacing(wide: t.wide, spread: t.spread)
+        }
+    }
+
+    /// Whether going past the last game comes back round to the first. That needs at least three games.
+    static func loops(_ style: CarouselStyle, count: Int, loop: Bool) -> Bool {
+        switch style {
+        case .ring: return count >= 3
+        case .fan: return loop && count >= 3
+        case .flat: return false
+        }
+    }
+
+    static func loops(_ t: CarouselTuning, count: Int) -> Bool {
+        loops(t.style, count: count, loop: t.loop)
+    }
+
+    /// How far a game is from the middle, in games; the shortest way round when it loops.
+    static func offset(index: Int, position: CGFloat, count: Int, tuning t: CarouselTuning) -> CGFloat {
         var r = CGFloat(index) - position
-        if loops(style, count: count) {
+        if loops(t, count: count) {
             let m = CGFloat(count)
             r -= (r / m).rounded() * m
         }
         return r
     }
 
-    /// How far the next card sits from the middle one, which is also how far a swipe moves by one game.
-    static func unit(_ style: CarouselStyle, card: CGSize, wide: Bool) -> CGFloat {
-        let share: CGFloat = style == .ring ? (wide ? 0.62 : 0.66) : (wide ? 0.66 : 0.6)
-        return max(40, card.width * share)
-    }
-
-    static func place(index: Int, position: CGFloat, count: Int, style: CarouselStyle,
-                      card: CGSize, wide: Bool) -> Placement {
-        let r = offset(index: index, position: position, count: count, style: style)
-        let gap = unit(style, card: card, wide: wide)
+    static func place(index: Int, position: CGFloat, count: Int, tuning t: CarouselTuning) -> Placement {
+        let r = offset(index: index, position: position, count: count, tuning: t)
+        let looped = loops(t, count: count)
+        // Where a loop joins up, a game would jump from one end to the other, so it fades out there instead
+        let seam = looped ? Double((CGFloat(count) / 2 - abs(r)) / 0.5) : 1
         var p = Placement()
-        if style == .ring {
-            let step = (wide ? 32.0 : 40.0) * Double.pi / 180     // the angle between neighbours on the wheel
+        switch t.style {
+        case .ring:
+            let m = ring(t)
+            let step = m.step * Double.pi / 180                 // the angle between neighbours on the wheel
             let phi = Double(r) * step
             guard abs(phi) < Double.pi / 2 else {                // round the back of the wheel: hidden
                 p.opacity = 0
                 p.depth = -1000
                 return p
             }
-            let radius = gap / CGFloat(sin(step))
+            let radius = m.gap / CGFloat(sin(step))
             let z = radius * CGFloat(cos(phi) - 1)               // 0 at the front, below 0 further round
-            let eye = radius * 3 + card.width
+            let eye = radius * 3 + t.card.width
             let s = eye / (eye - z)
             p.x = radius * CGFloat(sin(phi)) * s
             p.y = z * 0.1                                         // the far side rises a little, as if seen from above
             p.scale = s
             p.angle = phi * 180 / Double.pi                       // facing out from the wheel
             p.dim = -0.3 * (1 - cos(phi))
-            var fade = (cos(phi) - 0.1) / 0.3                     // gone before a card turns side-on
-            if loops(style, count: count) {
-                fade = min(fade, Double((CGFloat(count) / 2 - abs(r)) / 0.5))   // and where the wheel joins up
-            }
-            p.opacity = max(0, min(1, fade))
+            let fade = (cos(phi) - 0.1) / 0.3                     // gone before a card turns side-on
+            p.opacity = max(0, min(1, min(fade, seam)))
             p.depth = Double(z)
-        } else {
+        case .fan:
+            let m = fan(t)
             let a = max(-1, min(1, r))                            // the nearest neighbours turn the most
-            p.x = a * gap + (r - a) * card.width * 0.24          // further ones stack up behind them
-            p.angle = -Double(a) * 58                             // turned to face the middle
-            p.scale = 1 - abs(a) * 0.2
+            p.x = a * m.gap + (r - a) * m.step                    // further ones stack up behind them
+            p.angle = -Double(a) * m.angle                        // turned to face the middle
+            p.scale = 1 - abs(a) * (1 - m.side)
             p.dim = -0.1 * Double(min(abs(r), 3))
-            p.opacity = Double(max(0, min(1, 5 - abs(r))))
+            let fade = Double(m.reach + 1 - abs(r))
+            p.opacity = max(0, min(1, min(fade, seam)))
+            p.depth = -Double(abs(r))
+        case .flat:
+            // Only the preview in Settings uses this; the home screen's flat row is a real scroll view
+            let a = max(-1, min(1, r))
+            p.x = r * unit(t)
+            p.scale = 1 - abs(a) * 0.16
+            p.angle = -Double(a) * 16
+            p.opacity = (1 - Double(abs(a)) * 0.45) * Double(max(0, min(1, 4 - abs(r))))
             p.depth = -Double(abs(r))
         }
         return p
@@ -233,9 +304,7 @@ struct CarouselPlacement: ViewModifier, Animatable {
     var position: CGFloat
     let index: Int
     let count: Int
-    let style: CarouselStyle
-    let card: CGSize
-    let wide: Bool
+    let tuning: CarouselTuning
 
     var animatableData: CGFloat {
         get { position }
@@ -243,14 +312,55 @@ struct CarouselPlacement: ViewModifier, Animatable {
     }
 
     func body(content: Content) -> some View {
-        let p = Carousel3D.place(index: index, position: position, count: count, style: style, card: card, wide: wide)
+        let p = Carousel3D.place(index: index, position: position, count: count, tuning: tuning)
         content
             .brightness(p.dim)
-            .projectionEffect(Carousel3D.turn(p.angle, size: card))
+            .projectionEffect(Carousel3D.turn(p.angle, size: tuning.card))
             .scaleEffect(p.scale)
             .offset(x: p.x, y: p.y)
             .opacity(p.opacity)
             .allowsHitTesting(p.opacity > 0.3)
             .zIndex(p.depth)
+    }
+}
+
+// MARK: - Preview in Settings
+
+/// A small copy of the home screen's carousel, upright or sideways like the phone, so changes to the carousel
+/// and its spacing show straight away while Settings is open.
+struct CarouselPreview: View {
+    @EnvironmentObject var store: AppStore
+
+    var body: some View {
+        let screen = store.screen.width > 10 ? store.screen : CGSize(width: 390, height: 760)
+        let layout = HomeLayout.make(size: screen, shape: store.settings.shape, scale: store.cardScale,
+                                     style: store.carousel, spread: store.spread)
+        let t = store.tuning(layout: layout, width: screen.width)
+        let games = store.games
+        let n = games.count
+        let middle = games.firstIndex { $0.id == store.selection } ?? 0
+        let height = layout.carouselHeight
+        Color.clear
+            .aspectRatio(screen.width / max(1, height), contentMode: .fit)
+            .overlay {
+                GeometryReader { geo in
+                    ZStack {
+                        ForEach(Array(games.enumerated()), id: \.element.id) { index, game in
+                            if abs(Carousel3D.offset(index: index, position: CGFloat(middle), count: n, tuning: t)) < 7 {
+                                CoverCard(game: game, size: t.card, focused: index == middle)
+                                    .modifier(CarouselPlacement(position: CGFloat(middle), index: index, count: n,
+                                                                tuning: t))
+                            }
+                        }
+                    }
+                    .frame(width: screen.width, height: height)
+                    .scaleEffect(geo.size.width / max(1, screen.width))
+                    .frame(width: geo.size.width, height: geo.size.height)
+                }
+            }
+            .background(store.look.bg)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
