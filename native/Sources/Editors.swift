@@ -133,7 +133,6 @@ struct GameEditor: View {
 struct SettingsView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
-    @State private var importing = false
     @State private var exported: URL? = nil
 
     var body: some View {
@@ -196,7 +195,15 @@ struct SettingsView: View {
                 }
                 Section {
                     Button {
-                        importing = true
+                        let s = store
+                        let close = dismiss
+                        FilePicker.shared.pick([UTType.json, UTType.item]) { url in
+                            Task { @MainActor in
+                                try? await Task.sleep(nanoseconds: 450_000_000)   // let the picker finish closing
+                                close()
+                                await s.importBackup(from: url, removeAfter: true)
+                            }
+                        }
                     } label: {
                         Label("Import a backup file", systemImage: "square.and.arrow.down")
                     }
@@ -216,7 +223,7 @@ struct SettingsView: View {
                     Text("Importing replaces the games in Launcher 2. Backups work in both this app and your old launcher. You can also share a backup file to Launcher 2 from the Files app.")
                 }
                 Section {
-                    Text("Launcher 2 · version 1.1").foregroundStyle(Color.secondary)
+                    Text("Launcher 2 · version 1.2").foregroundStyle(Color.secondary)
                 }
             }
             .navigationTitle("Settings")
@@ -226,9 +233,6 @@ struct SettingsView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
                 }
-            }
-            .fileImporter(isPresented: $importing, allowedContentTypes: [UTType.json, UTType.item]) { result in
-                Task { @MainActor in store.picked(result) }
             }
         }
     }

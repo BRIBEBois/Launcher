@@ -407,7 +407,6 @@ struct BusyView: View {
 
 struct EmptyLibrary: View {
     @EnvironmentObject var store: AppStore
-    @State private var importing = false
 
     var body: some View {
         let look = store.look
@@ -424,7 +423,10 @@ struct EmptyLibrary: View {
                 .foregroundStyle(look.ink.opacity(0.65))
                 .padding(.horizontal, 30)
             Button {
-                importing = true
+                let s = store
+                FilePicker.shared.pick([UTType.json, UTType.item]) { url in
+                    Task { await s.importBackup(from: url, removeAfter: true) }
+                }
             } label: {
                 Label("Import backup", systemImage: "square.and.arrow.down")
                     .font(.system(size: 16, weight: .bold))
@@ -436,9 +438,6 @@ struct EmptyLibrary: View {
             Button("Add a game") { store.editing = Game() }
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(look.ink.opacity(0.8))
-        }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [UTType.json, UTType.item]) { result in
-            Task { @MainActor in store.picked(result) }
         }
     }
 }

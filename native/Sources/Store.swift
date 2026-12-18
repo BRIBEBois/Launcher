@@ -210,21 +210,11 @@ final class AppStore: ObservableObject {
 
     // MARK: Backups (same format as the old launcher, so either app can read them)
 
-    /// What the Files picker hands back.
-    func picked(_ result: Result<URL, Error>) {
-        switch result {
-        case .success(let url):
-            Task { await importBackup(from: url) }
-        case .failure(let error):
-            if (error as? CocoaError)?.code == .userCancelled { return }
-            show("Couldn't open that file. \(error.localizedDescription)", seconds: 10)
-        }
-    }
-
-    func importBackup(from url: URL) async {
+    /// removeAfter: the file is the app's own copy (from the picker or the share sheet), so tidy it up.
+    func importBackup(from url: URL, removeAfter: Bool = false) async {
         busy = "Opening the backup…"
         let loaded = await Task.detached(priority: .userInitiated) { BackupIO.load(url) }.value
-        if url.path.contains("/Inbox/") { try? FileManager.default.removeItem(at: url) }   // copies shared from Files
+        if removeAfter { try? FileManager.default.removeItem(at: url) }
         let data: Data
         switch loaded {
         case .success(let d):
