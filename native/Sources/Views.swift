@@ -12,7 +12,8 @@ struct HomeView: View {
     var body: some View {
         GeometryReader { geo in
             let size = geo.size
-            let layout = HomeLayout.make(size: size, shape: store.settings.shape, scale: store.cardScale)
+            let layout = HomeLayout.make(size: size, shape: store.settings.shape, scale: store.cardScale,
+                                         style: store.carousel)
             ZStack {
                 BackdropView()
                 VStack(spacing: 0) {
@@ -72,13 +73,15 @@ struct HomeLayout {
     static let topBar: CGFloat = 56
     static let room: CGFloat = 48   // around the cards, for the lift and the shadow
 
-    static func make(size: CGSize, shape: CardShape, scale: CGFloat) -> HomeLayout {
+    static func make(size: CGSize, shape: CardShape, scale: CGFloat, style: CarouselStyle = .flat) -> HomeLayout {
         let wide = size.width > size.height
         let info: CGFloat = wide ? 64 : 150   // one row sideways; title, details and buttons stacked upright
         let gaps: CGFloat = wide ? 12 : 24
         let fit = max(60, size.height - topBar - info - room - gaps)   // the tallest card that still fits
         let maxH = min(fit, size.height * (wide ? 0.62 : 0.44) * scale)
-        let maxW = max(60, size.width * (wide ? 0.42 : 0.78) * scale)
+        // Upright, the 3D carousels keep the middle card a little narrower so the turned cards beside it show
+        let share: CGFloat = wide ? 0.42 : (style == .flat ? 0.78 : 0.64)
+        let maxW = max(60, size.width * share * scale)
         var w = min(maxW, maxH * shape.ratio)
         var h = w / shape.ratio
         if h > fit {
@@ -167,25 +170,24 @@ struct CarouselView: View {
     let layout: HomeLayout
 
     var body: some View {
+        if store.carousel == .flat {
+            flat
+        } else {
+            Carousel3D(style: store.carousel, size: size, layout: layout)
+        }
+    }
+
+    private var flat: some View {
         let shape = store.settings.shape
         let wide = layout.wide
         let w = layout.card.width
         let h = layout.card.height
-        ScrollViewReader { proxy in
+        return ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: wide ? 26 : 16) {
                     ForEach(store.games) { game in
                         CoverCard(game: game, size: CGSize(width: w, height: h), focused: game.id == store.selection)
-                            .contextMenu {
-                                Button("Game options", systemImage: "slider.horizontal.3") { store.editing = game }
-                                FramingMenu(gameID: game.id, shape: shape)
-                                Button("Try another picture", systemImage: "arrow.triangle.2.circlepath") {
-                                    Task { await store.nextArt(for: game.id, shape: shape) }
-                                }
-                                Button("Find art online", systemImage: "sparkle.magnifyingglass") {
-                                    Task { _ = await store.findArt(for: game.id) }
-                                }
-                            }
+                            .contextMenu { CardMenu(game: game, shape: shape) }
                             .scrollTransition(.interactive, axis: .horizontal) { content, phase in
                                 content
                                     .scaleEffect(phase.isIdentity ? 1 : 0.84)
@@ -222,7 +224,25 @@ struct CarouselView: View {
 
 // MARK: - Cards
 
-/// How a picture sits in one card shape: whole, filling the card, or with one side kept in view.
+/// The long-press menu on a card.
+struct CardMenu: View {
+    @EnvironmentObject var store: AppStore
+    let game: Game
+    let shape: CardShape
+
+    var body: some View {
+        Button("Game options", systemImage: "slider.horizontal.3") { store.editing = game }
+        FramingMenu(gameID: game.id, shape: shape)
+        Button("Try another picture", systemImage: "arrow.triangle.2.circlepath") {
+            Task { await store.nextArt(for: game.id, shape: shape) }
+        }
+        Button("Find art online", systemImage: "sparkle.magnifyingglass") {
+            Task { _ = await store.findArt(for: game.id) }
+        }
+    }
+}
+
+/// How a picture fills one card shape: smart crop, or with one side kept in view.
 struct FramingMenu: View {
     @EnvironmentObject var store: AppStore
     let gameID: String
@@ -230,27 +250,24 @@ struct FramingMenu: View {
 
     var body: some View {
         let game = store.games.first { $0.id == gameID }
-        let shown = game?.picture(for: shape, wholeArt: store.wholeArt)
+        let shown = game?.picture(for: shape)
         let point = game?.framing?[shape.rawValue]
         let ratio = shown?.crop?.aspect.map { CGFloat($0) }
         let wider = ratio.map { $0 > shape.ratio * 1.03 }    // the sides can be trimmed
         let taller = ratio.map { $0 < shape.ratio / 1.03 }   // the top and bottom can be trimmed
         Menu("Framing", systemImage: "crop") {
-            choice("Show the whole picture", on: point == nil && shown?.whole == true) {
-                store.setView("whole", for: gameID, shape: shape)
-            }
-            choice("Fill the card (smart crop)", on: point == nil && shown?.whole == false) {
-                store.setView("fill", for: gameID, shape: shape)
+            choice(store.settings.smartCrop ? "Automatic (smart crop)" : "Automatic (centred)", on: point == nil) {
+                store.setFraming(nil, for: gameID, shape: shape)
             }
             if wider != false {
-                Section("Fill the card, keeping in view") {
+                Section("Keep in view") {
                     choice("The left", on: point == CGPoint(x: 0, y: 0.5)) { keep(0, 0.5) }
                     choice("The middle", on: point == CGPoint(x: 0.5, y: 0.5)) { keep(0.5, 0.5) }
                     choice("The right", on: point == CGPoint(x: 1, y: 0.5)) { keep(1, 0.5) }
                 }
             }
             if taller != false {
-                Section("Fill the card, keeping in view") {
+                Section("Keep in view") {
                     choice("The top", on: point == CGPoint(x: 0.5, y: 0)) { keep(0.5, 0) }
                     if wider == nil {
                         choice("The bottom", on: point == CGPoint(x: 0.5, y: 1)) { keep(0.5, 1) }
@@ -295,8 +312,8 @@ struct CoverCard: View {
                                      circle: shown == .bubble && abs(size.width - size.height) < 1)
         ZStack {
             ArtView(game: game, design: look.design)
-            if let picture = game.picture(for: shown, wholeArt: store.wholeArt) {
-                CoverImage(file: picture.file, crop: picture.crop, whole: picture.whole, box: size)
+            if let picture = game.picture(for: shown) {
+                CoverImage(file: picture.file, crop: picture.crop, box: size)
             }
         }
         .frame(width: size.width, height: size.height)
@@ -315,30 +332,13 @@ struct CoverImage: View {
     @EnvironmentObject var store: AppStore
     let file: String
     let crop: CropInfo?
-    var whole = false
     let box: CGSize
     var maxPixel: Int = 1600
     @State var image: UIImage?
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            if let image, whole {
-                // All of the picture, centred, with a soft copy of it filling the rest of the card
-                ZStack {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: box.width, height: box.height)
-                        .blur(radius: 18, opaque: true)
-                        .overlay(Color.black.opacity(0.28))
-                    Image(uiImage: image)
-                        .resizable()
-                        .interpolation(.high)
-                        .scaledToFit()
-                        .frame(width: box.width, height: box.height)
-                }
-                .frame(width: box.width, height: box.height)
-            } else if let image {
+            if let image {
                 let iw = max(image.size.width, 1)
                 let ih = max(image.size.height, 1)
                 let scale = max(box.width / iw, box.height / ih)

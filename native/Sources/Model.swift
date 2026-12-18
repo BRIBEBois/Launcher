@@ -113,39 +113,33 @@ struct Game: Identifiable, Codable, Equatable {
     var crop: CropInfo? = nil
     var art: [String: ArtImage]? = nil   // card shape → art found online for that shape
     var framing: [String: CGPoint]? = nil   // card shape → the part of the picture to keep in view, picked by hand
-    var view: [String: String]? = nil       // card shape → "whole" (show all of it) or "fill" (smart crop), picked by hand
     var artSource: Int? = nil               // the SteamGridDB game art comes from, picked by hand
     var artSourceName: String? = nil        // its name and year, to show
 
-    /// What a card shows, and whether the whole picture fits inside it or it fills the card.
+    /// What a card shows: the picture and how to frame it. Pictures always fill the card.
     struct Shown {
         let file: String
         let crop: CropInfo?
-        let whole: Bool
     }
 
-    /// Art made for that shape if there is some, otherwise the photo. Art found online is shown whole by
-    /// default (it was designed to be seen that way); photos fill the card with smart crop.
-    func picture(for shape: CardShape, wholeArt: Bool = true) -> Shown? {
+    /// Art made for that shape if there is some, otherwise the photo, filling the card with smart crop
+    /// (or with the part picked by hand kept in view).
+    func picture(for shape: CardShape) -> Shown? {
         let key = shape.rawValue
-        let file: String, info: CropInfo?, isArt: Bool
+        let file: String, info: CropInfo?
         if let a = art?[key] {
-            file = a.file; info = a.crop; isArt = true
+            file = a.file; info = a.crop
         } else if let c = cover {
-            file = c; info = crop; isArt = false
+            file = c; info = crop
         } else {
             return nil
         }
         if let point = framing?[key] {
             var adjusted = info ?? CropInfo()
             adjusted.manual = point
-            return Shown(file: file, crop: adjusted, whole: false)
+            return Shown(file: file, crop: adjusted)
         }
-        switch view?[key] {
-        case "whole": return Shown(file: file, crop: info, whole: true)
-        case "fill": return Shown(file: file, crop: info, whole: false)
-        default: return Shown(file: file, crop: info, whole: isArt && wholeArt && shape != .bubble)   // circles always fill
-        }
+        return Shown(file: file, crop: info)
     }
 
     /// Every stored picture this game uses.
@@ -174,7 +168,7 @@ struct Prefs: Codable, Equatable {
     var smartCrop: Bool = true
     var haptics: Bool = true
     var gridKey: String? = nil   // SteamGridDB key for finding art online
-    var wholeArt: Bool? = nil    // show online art whole instead of cropping it (on unless turned off)
+    var carousel: String? = nil  // a CarouselStyle; flat unless picked
     var cardSize: String? = nil  // "compact", "standard" or "large"
     var outline: String? = nil   // a CardOutline; rounded unless picked
 }

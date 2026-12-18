@@ -25,11 +25,26 @@ enum SizeChoice {
 
 @Generable
 enum FramingChoice {
-    case whole, fill, left, center, right, top, bottom, automatic
+    case automatic, left, center, right, top, bottom
+}
+
+@Generable
+enum CarouselChoice {
+    case flat, fan, ring
+}
+
+extension CarouselChoice {
+    var style: CarouselStyle {
+        switch self {
+        case .flat: return .flat
+        case .fan: return .fan
+        case .ring: return .ring
+        }
+    }
 }
 
 extension FramingChoice {
-    /// The point of the picture to keep in view (0 is the left or top edge), for the choices that fill the card.
+    /// The point of the picture to keep in view (0 is the left or top edge). nil is smart crop.
     var point: CGPoint? {
         switch self {
         case .left: return CGPoint(x: 0, y: 0.5)
@@ -37,16 +52,7 @@ extension FramingChoice {
         case .right: return CGPoint(x: 1, y: 0.5)
         case .top: return CGPoint(x: 0.5, y: 0)
         case .bottom: return CGPoint(x: 0.5, y: 1)
-        case .whole, .fill, .automatic: return nil
-        }
-    }
-
-    /// "whole" or "fill" for those choices.
-    var view: String? {
-        switch self {
-        case .whole: return "whole"
-        case .fill: return "fill"
-        default: return nil
+        case .automatic: return nil
         }
     }
 }
@@ -96,7 +102,7 @@ extension SizeChoice {
 struct OptimizeFramingTool: Tool {
     let store: AppStore
     let name = "optimizeFraming"
-    let description = "Checks every game's picture and picks the best framing for each: the whole picture when it's made for a similar shape, or filling the card with smart crop, always keeping titles in view. Can also switch to the card shape that fits the pictures best."
+    let description = "Frames every game's picture with smart crop, which fills the card keeping titles and faces in view, and says which titles can't fully fit. Can also switch to the card shape that fits the pictures best."
 
     @Generable
     struct Arguments {
@@ -115,13 +121,13 @@ struct OptimizeFramingTool: Tool {
 struct FrameArtTool: Tool {
     let store: AppStore
     let name = "frameArt"
-    let description = "Changes how a game's picture sits in its card. whole shows all of the picture, centred, with nothing cut off: use it when a picture looks off-centre or cut off. fill fills the card with smart crop. left, center, right, top and bottom fill the card keeping that part in view. automatic goes back to the default."
+    let description = "Changes which part of a game's picture stays in view. Pictures always fill the card. left, center, right, top and bottom keep that part in view. automatic goes back to smart crop, which keeps titles and faces in view."
 
     @Generable
     struct Arguments {
         @Guide(description: "The game's name.")
         var game: String
-        @Guide(description: "How to show the picture. Choose whole if it looks off-centre or anything is cut off. If text is cut off on the left, left also works.")
+        @Guide(description: "Which part of the picture to keep in view. If a title or logo is cut off on one side, keep that side. automatic lets smart crop decide.")
         var keep: FramingChoice
         @Guide(description: "The card shape to change. Leave out to change the shape in use now.")
         var shape: ShapeChoice?
@@ -149,6 +155,8 @@ struct ChangeLookTool: Tool {
         var shape: ShapeChoice?
         @Guide(description: "How big the cards are.")
         var cardSize: SizeChoice?
+        @Guide(description: "How the games are laid out. flat is a straight row. fan is 3D like Cover Flow: the games either side turn to face the middle. ring is 3D: the games stand on a wheel that spins round and loops.")
+        var carousel: CarouselChoice?
         @Guide(description: "The card outline. squircle is the iPhone app icon shape, gameboy has one big curved corner, hud has cut corners like sci-fi menus, slant has angled sides like Persona's menus, leaf rounds two opposite corners, arch has a rounded top, pill has fully rounded ends.")
         var outline: OutlineChoice?
         @Guide(description: "Accent colour for buttons and highlights, as a hex code like #ff3b30.")
@@ -171,7 +179,7 @@ struct ChangeLookTool: Tool {
         case nil: look = nil
         }
         return await store.agentChange(look: look, shape: arguments.shape?.shape, size: arguments.cardSize?.value,
-                                       outline: arguments.outline?.outline,
+                                       carousel: arguments.carousel?.style, outline: arguments.outline?.outline,
                                        accent: arguments.accent, header: arguments.header,
                                        smartCrop: arguments.smartCrop, haptics: arguments.haptics)
     }
@@ -203,27 +211,19 @@ extension AppStore {
         let shapes = (everyShape ? CardShape.allCases : [shape ?? settings.shape]).filter { game.picture(for: $0) != nil }
         guard !shapes.isEmpty else { return "\(game.title) has no picture there yet." }
         for s in shapes {
-            if let mode = keep.view {
-                setView(mode, for: game.id, shape: s)
-            } else if let point = keep.point {
-                setFraming(point, for: game.id, shape: s)
-            } else {
-                setFraming(nil, for: game.id, shape: s)
-                setView(nil, for: game.id, shape: s)
-            }
+            setFraming(keep.point, for: game.id, shape: s)
         }
         let card = everyShape ? "\(game.title)'s cards" : "\(game.title)'s \(shapes[0].label.lowercased()) card"
-        if let mode = keep.view {
-            return mode == "whole" ? "\(card) now show the whole picture, centred." : "\(card) now fill the card with smart crop."
+        guard let point = keep.point else {
+            return "\(card) \(everyShape ? "are" : "is") back to smart crop."
         }
-        guard let point = keep.point else { return "\(card) are back to the default framing." }
         let side = point.x == 0 ? "left" : point.x == 1 ? "right" : point.y == 0 ? "top" : point.y == 1 ? "bottom" : "middle"
-        return "\(card) now fill the card, keeping the \(side) of the picture in view."
+        return "\(card) now \(everyShape ? "keep" : "keeps") the \(side) of the picture in view."
     }
 
     /// The assistant's way of changing settings. Returns what changed, in words.
-    func agentChange(look: String?, shape: CardShape?, size: String?, outline: CardOutline?, accent: String?, header: String?,
-                     smartCrop: Bool?, haptics: Bool?) -> String {
+    func agentChange(look: String?, shape: CardShape?, size: String?, carousel: CarouselStyle?, outline: CardOutline?,
+                     accent: String?, header: String?, smartCrop: Bool?, haptics: Bool?) -> String {
         var done: [String] = []
         if let look, let preset = Look.all.first(where: { $0.id == look }) {
             apply(preset)
@@ -236,6 +236,10 @@ extension AppStore {
         if let size {
             settings.cardSize = size
             done.append("card size to \(size)")
+        }
+        if let carousel {
+            settings.carousel = carousel == .flat ? nil : carousel.rawValue
+            done.append("the carousel to \(carousel.label)")
         }
         if let outline {
             settings.outline = outline == .rounded ? nil : outline.rawValue
@@ -307,17 +311,19 @@ final class Agent: ObservableObject {
         let titles = store.games.map { $0.title }.joined(separator: ", ")
         let instructions = """
         You are the assistant inside Launcher 2, a game launcher on the user's iPhone.
-        changeLook changes the look, the card shape and the card size. findArt downloads cover art for every card shape. \
-        frameArt changes how one game's picture sits in its cards. optimizeFraming picks the best framing for every game at once.
+        changeLook changes the look, the card shape, the card size and the carousel. findArt downloads cover art for every card shape. \
+        frameArt changes which part of one game's picture stays in view. optimizeFraming frames every game with smart crop at once.
         Looks: console (dark and warm, wide cards), neon (black, cyan glow, tall cards), handheld (light and rounded, square cards), oled (pure black, box-art cards).
         Card shapes from widest to tallest: cinema 21:9, banner (like Steam's game headers), wide 16:9, square, bubble (round, like the PS Vita), box 3:4, tall 2:3, slim 9:16. Card sizes: compact, standard, large.
         Card outlines: rounded, sharp, squircle, gameboy, hud, slant, leaf, arch, pill.
+        Carousels: flat (a straight row), fan (3D, like Cover Flow), ring (3D, a spinning wheel that loops). "3D carousel" means ring unless the user says fan or Cover Flow.
+        Pictures always fill the card; there is no option to show the whole picture.
         When asked to optimise, fix or tidy the framing, sizing or cropping, use optimizeFraming (everyShape true unless the user means one shape). \
-        When one game looks off-centre or cut off, use frameArt with keep whole. \
+        When one game's title or logo is cut off, use frameArt to keep that side in view, or automatic to let smart crop find it. \
         If findArt says several games share a name, ask the user which version (give the years), then call findArt again with version. \
         The exact game matters: an original and its remake have different art.
         The user's games: \(titles.isEmpty ? "none yet" : titles).
-        Right now: look \(s.look), \(s.shape.rawValue) cards, \(store.outline.rawValue) outline, \(s.cardSize ?? "standard") size, accent \(s.accent ?? store.look.accent.hexString), title "\(s.header)".
+        Right now: look \(s.look), \(s.shape.rawValue) cards, \(store.outline.rawValue) outline, \(s.cardSize ?? "standard") size, \(store.carousel.rawValue) carousel, accent \(s.accent ?? store.look.accent.hexString), title "\(s.header)".
         Always use the tools to make changes. Then reply in one or two short sentences saying what you changed. \
         If the user asks for something the tools can't do, say it isn't possible yet.
         """
@@ -381,7 +387,8 @@ struct AgentView: View {
     private var ideas: [String] {
         var list = ["Optimise the framing for every card shape", "Which card shape fits my art best?",
                     "Make it neon with slim cards", "Find art for every game"]
-        if let game = store.selectedGame { list.append("Show the whole picture for \(game.title)") }
+        list.append("Spin my games on a 3D ring")
+        if let game = store.selectedGame { list.append("Keep the left of \(game.title)'s picture in view") }
         list += ["Game Boy outline with box cards", "HUD outline, cinema cards", "Bubble cards like the PS Vita"]
         return list
     }

@@ -345,8 +345,16 @@ struct SettingsView: View {
                         Text("Large").tag("large")
                     }
                     .pickerStyle(.segmented)
+                    Picker("Carousel", selection: carousel) {
+                        ForEach(CarouselStyle.allCases) { style in
+                            Text(style.label).tag(style.rawValue)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    Text(store.carousel.note)
+                        .font(.footnote)
+                        .foregroundStyle(Color.secondary)
                     Toggle("Smart crop", isOn: $store.settings.smartCrop)
-                    Toggle("Show online art whole", isOn: wholeArt)
                     Button {
                         framingNote = "Working on it…"
                         Task { framingNote = await store.optimizeFraming(everyShape: true, pickShape: false) }
@@ -439,7 +447,7 @@ struct SettingsView: View {
                     Text("Importing replaces the games in Launcher 2. Backups work in both this app and your old launcher. You can also share a backup file to Launcher 2 from the Files app.")
                 }
                 Section {
-                    Text("Launcher 2 · version 1.10").foregroundStyle(Color.secondary)
+                    Text("Launcher 2 · version 1.11").foregroundStyle(Color.secondary)
                 }
             }
             .navigationTitle("Settings")
@@ -504,8 +512,9 @@ struct SettingsView: View {
         Binding(get: { store.settings.cardSize ?? "standard" }, set: { store.settings.cardSize = $0 })
     }
 
-    private var wholeArt: Binding<Bool> {
-        Binding(get: { store.wholeArt }, set: { store.settings.wholeArt = $0 })
+    private var carousel: Binding<String> {
+        Binding(get: { store.carousel.rawValue },
+                set: { store.settings.carousel = $0 == CarouselStyle.flat.rawValue ? nil : $0 })
     }
 
     private var gridKey: Binding<String> {

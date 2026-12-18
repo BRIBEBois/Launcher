@@ -1,30 +1,23 @@
 import SwiftUI
 
-// MARK: - Picking the best framing for every game
+// MARK: - Framing every game at once
 
 extension AppStore {
-    /// How a game's picture should sit in one card shape: "whole" (all of it, centred) or "fill"
-    /// (fills the card with smart crop). nil when there's no picture, or it hasn't been measured yet.
-    func bestView(for game: Game, shape: CardShape) -> String? {
-        guard let shown = game.picture(for: shape, wholeArt: wholeArt),
-              let aspect = shown.crop?.aspect, aspect > 0 else { return nil }
+    /// Whether a game's title fits in one card shape now that pictures always fill the card. nil when there's
+    /// no picture, it hasn't been measured yet, or no title was found in it.
+    func titleFits(_ game: Game, shape: CardShape) -> Bool? {
+        guard let crop = game.picture(for: shape)?.crop, let aspect = crop.aspect, aspect > 0,
+              let text = crop.text, !text.isNull, !text.isEmpty else { return nil }
         let picture = CGFloat(aspect), card = shape.ratio
-        let mismatch = max(picture / card, card / picture)   // 1 means the same shape as the card
-        if mismatch < 1.03 || shape == .bubble { return "fill" }   // fits (circles always fill)
-
-        // Filling the card would cut through the title: show it whole instead
-        if let text = shown.crop?.text, !text.isNull, !text.isEmpty {
-            let titleSpan = picture > card ? text.width : text.height
-            if titleSpan > 1 / mismatch { return "whole" }
-        }
-        // Art found online was made to be seen whole: keep it whole unless that leaves a lot of empty card
-        if game.art?[shape.rawValue] != nil { return mismatch <= 1.3 ? "whole" : "fill" }
-        // Photos fill the card, with smart crop keeping faces and titles in view
-        return "fill"
+        // How much of the picture's width (or height) the card shows
+        let visible = picture > card ? card / picture : picture / card
+        let span = picture > card ? text.width : text.height
+        return span <= visible + 0.01
     }
 
-    /// Optionally switches to the card shape that fits the pictures best, then picks the framing for every
-    /// game, in the shape in use or in every shape. Says what it did.
+    /// Measures every picture again and goes back to smart crop, which fills each card keeping titles and
+    /// faces in view, in the shape in use or in every shape. Can also switch to the card shape that fits
+    /// the pictures best. Says what it did, and which titles can't fully fit.
     func optimizeFraming(everyShape: Bool, pickShape: Bool) async -> String {
         await refreshFraming()   // every picture measured first
         var shapeNote = ""
@@ -58,19 +51,26 @@ extension AppStore {
         }
 
         let shapes = everyShape ? CardShape.allCases : [settings.shape]
-        var whole = 0, fill = 0
+        var framed = 0
         for shape in shapes {
-            for game in games {
-                guard let choice = bestView(for: game, shape: shape) else { continue }
-                setView(choice, for: game.id, shape: shape)
-                if choice == "whole" { whole += 1 } else { fill += 1 }
+            for game in games where game.picture(for: shape) != nil {
+                setFraming(nil, for: game.id, shape: shape)
+                framed += 1
             }
         }
-        if whole + fill == 0 {
+        if framed == 0 {
             return "There are no pictures to frame yet. Add photos or find art online first." + shapeNote
         }
         let place = everyShape ? "every card shape" : "\(settings.shape.label.lowercased()) cards"
-        return "Framed \(whole + fill) card\(whole + fill == 1 ? "" : "s") in \(place): "
-            + "\(whole) showing the whole picture, \(fill) filling the card with smart crop." + shapeNote
+        var note = "Framed \(framed) card\(framed == 1 ? "" : "s") in \(place) with smart crop, keeping titles and faces in view."
+        let cut = games.filter { titleFits($0, shape: settings.shape) == false }.map(\.title)
+        if !cut.isEmpty {
+            note += " The title can't fully fit in \(settings.shape.label.lowercased()) cards for "
+                + cut.joined(separator: ", ") + ". Try another picture or a wider card shape."
+        }
+        if !settings.smartCrop {
+            note += " Smart crop is off, so pictures are centred. Turn it on to keep titles in view."
+        }
+        return note + shapeNote
     }
 }

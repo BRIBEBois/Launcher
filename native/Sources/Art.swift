@@ -402,15 +402,13 @@ extension AppStore {
         var map = games[i].art ?? [:]
         map[shape.rawValue] = art
         games[i].art = map.isEmpty ? nil : map
-        games[i].framing?[shape.rawValue] = nil   // a new picture starts with the default framing
-        games[i].view?[shape.rawValue] = nil
+        games[i].framing?[shape.rawValue] = nil   // a new picture starts with smart crop
     }
 
     func clearArt(for id: String) {
         guard let i = games.firstIndex(where: { $0.id == id }) else { return }
         games[i].art = nil
         games[i].framing = nil
-        games[i].view = nil
         artNotes[id] = nil
     }
 
