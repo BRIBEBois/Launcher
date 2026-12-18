@@ -45,6 +45,7 @@ final class AppStore: ObservableObject {
     var spread: CGFloat { CGFloat(min(max(settings.spread ?? 0.5, 0), 1)) }
     var loopFan: Bool { settings.loop ?? true }
     var screen: CGSize = .zero   // the home screen's size, for the carousel preview in Settings
+    var carouselPosition: CGFloat = 0   // where the carousel is (which game is in the middle), for the tests
 
     /// Everything the carousel needs to place the cards.
     func tuning(layout: HomeLayout, width: CGFloat) -> CarouselTuning {

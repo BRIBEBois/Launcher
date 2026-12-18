@@ -71,8 +71,8 @@ struct Carousel3D: View {
         .onAppear { follow(animated: false) }
         .onChange(of: store.selection) { _, _ in follow(animated: true) }
         .onChange(of: n) { _, _ in follow(animated: false) }
-        .onChange(of: t.style) { _, _ in follow(animated: false) }
-        .onChange(of: t.loop) { _, _ in follow(animated: false) }
+        .onChange(of: t) { _, _ in follow(animated: false) }   // a new style, loop, size, spacing or way up
+        .onChange(of: position) { _, now in store.carouselPosition = now }
     }
 
     // MARK: Moving

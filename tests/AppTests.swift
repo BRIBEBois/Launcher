@@ -74,6 +74,9 @@ final class TestRunner: ObservableObject {
     private var layoutChecked = 0
     private var layoutProblems: [String] = []
     private var measures: [[String: Any]] = []
+    private var problemShots = 0
+    private var wantShot: String? = nil
+    private weak var store: AppStore? = nil
     private var device = "iPhone"
     private let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
     private let started = Date()
@@ -501,6 +504,13 @@ final class TestRunner: ObservableObject {
             if abs(middle - safe.midX) > 8 { issues.append("the details aren't centred under the card (\(Int(middle)) vs \(Int(safe.midX)))") }
         }
         if !issues.isEmpty {
+            let index = store?.games.firstIndex { $0.id == store?.selection } ?? -1
+            let pos = store.map { String(format: "%.2f", Double($0.carouselPosition)) } ?? "?"
+            issues.append("picked game \(index), carousel at \(pos)")
+            if problemShots < 3 {
+                problemShots += 1
+                wantShot = "problem-\(problemShots)"
+            }
             let text = label + ": " + issues.joined(separator: "; ")
             if layoutProblems.count < 300 { layoutProblems.append(text) }
             if layoutProblems.count <= 15 { log("LAYOUT " + text) }
@@ -521,7 +531,7 @@ final class TestRunner: ObservableObject {
                         store.settings.spread = spread
                         store.selection = long.id
                         await wait(0.4)
-                        check("\(device) \(way) \(style.rawValue) \(shape.rawValue) \(size) spacing \(spread)")
+                        await checkAndShow("\(device) \(way) \(style.rawValue) \(shape.rawValue) \(size) spacing \(spread)")
                     }
                 }
             }
@@ -807,7 +817,17 @@ final class TestRunner: ObservableObject {
 
     // MARK: Run
 
+    /// Checks the layout, then takes a screenshot if that check found the first few problems.
+    private func checkAndShow(_ label: String) async {
+        check(label)
+        if let name = wantShot {
+            wantShot = nil
+            await snap(name)
+        }
+    }
+
     func run(_ store: AppStore) async {
+        self.store = store
         await wait(2.5)
         device = UIDevice.current.name.replacingOccurrences(of: "Tests ", with: "").replacingOccurrences(of: " ", with: "-")
         log("device \(device), iOS \(UIDevice.current.systemVersion)")
@@ -832,7 +852,7 @@ final class TestRunner: ObservableObject {
             await rotate(sideways)
             let way = sideways ? "sideways" : "upright"
             await wait(0.6)
-            check("\(device) \(way) flat after turning the phone")
+            await checkAndShow("\(device) \(way) flat after turning the phone")
             log("2. layout, \(way)")
             await layoutChecks(store, way: way, long: long)
             log("3. pictures, \(way)")
