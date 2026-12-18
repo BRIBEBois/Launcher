@@ -1,0 +1,90 @@
+name: App tests
+
+on:
+  push:
+    branches: [claude/app-tests]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: app-tests
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: macos-15
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Pick Xcode 26
+        run: |
+          XC="$(ls -d /Applications/Xcode_2[6-9]*.app 2>/dev/null | grep -v -i -E 'beta|release_candidate' | sort -V | tail -1 || true)"
+          sudo xcode-select -s "$XC/Contents/Developer"
+          xcodebuild -version
+          uname -m
+          xcrun simctl list runtimes | grep iOS
+
+      - name: Build the app for a phone (the same as the release build)
+        run: |
+          set -euo pipefail
+          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          mkdir -p build/device
+          xcrun --sdk iphoneos swiftc -O -swift-version 5 -parse-as-library -module-name Launcher2 \
+            -target arm64-apple-ios26.0 -sdk "$SDK" native/Sources/*.swift -o build/device/Launcher2
+
+      - name: Build the test app for the simulator
+        run: |
+          set -euo pipefail
+          SDK="$(xcrun --sdk iphonesimulator --show-sdk-path)"
+          ARCH="$(uname -m)"
+          APP=build/Launcher2Tests.app
+          mkdir -p "$APP"
+          SRC=$(ls native/Sources/*.swift | grep -v '/App.swift$')
+          xcrun --sdk iphonesimulator swiftc -Onone -swift-version 5 -parse-as-library -module-name Launcher2 \
+            -target "$ARCH-apple-ios26.0-simulator" -sdk "$SDK" $SRC tests/AppTests.swift -o "$APP/Launcher2Tests"
+          cp native/Info.plist "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier io.github.bribebois.launcher2.tests" \
+            -c "Set :CFBundleExecutable Launcher2Tests" -c "Set :CFBundleDisplayName Launcher tests" \
+            -c "Delete :CFBundleSupportedPlatforms" -c "Add :CFBundleSupportedPlatforms array" \
+            -c "Add :CFBundleSupportedPlatforms:0 string iPhoneSimulator" "$APP/Info.plist"
+          cp native/AppIcon60x60@*.png "$APP/"
+          codesign --force --sign - "$APP"
+
+      - name: Run the tests in the simulator
+        run: bash tests/run-tests.sh build/Launcher2Tests.app results
+
+      - name: Share the results on the app-test-results branch
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p results/jpg
+          cd results
+          for f in shots/*.png; do
+            [ -f "$f" ] && sips -Z 1100 -s format jpeg -s formatOptions 80 "$f" --out "jpg/$(basename "${f%.png}").jpg" > /dev/null
+          done
+          rm -rf shots
+          echo "$GITHUB_SHA run $GITHUB_RUN_ID" > source.txt
+          git init -q -b claude/app-test-results
+          git add -A
+          git -c user.name="app tests" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "Test results from run $GITHUB_RUN_ID"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:claude/app-test-results
+          echo "pushed $(ls jpg | wc -l) screenshots"
+
+      - name: Pass only if every check passed on both iPhones
+        run: |
+          python3 - <<'PY'
+          import json, glob, sys
+          reports = sorted(glob.glob("results/report-*.json"))
+          bad = len(reports) < 2
+          for f in reports:
+              r = json.load(open(f))
+              print(f, r["passed"], "passed,", r["failed"], "failed,", len(r["layoutProblems"]), "layout problems")
+              bad = bad or r["failed"] > 0 or len(r["layoutProblems"]) > 0
+          print(open("results/status.txt").read() if glob.glob("results/status.txt") else "no status")
+          sys.exit(1 if bad else 0)
+          PY

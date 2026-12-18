@@ -1,0 +1,770 @@
+// Tests for Launcher 2. Built with the app's own sources (all but App.swift) and run in the iPhone simulator.
+//  1. Logic: the carousel maths (looping, the seam where a loop joins, order, symmetry, spacing), moving with
+//     a controller, the layout sizes for many screens, saved settings and the assistant's settings changes.
+//  2. Layout: every carousel, card shape, card size and spacing, upright and sideways, checked for anything
+//     running off the screen or overlapping, and every look.
+//  3. Pictures: draws the screen and measures it, to check the fan has games on both sides of the first game
+//     and spreads across the screen sideways.
+//  4. Screenshots of the main screens, taken by the Mac, for a person to look over.
+
+import SwiftUI
+import UIKit
+
+@main
+struct AppTestsApp: App {
+    @StateObject private var store = AppStore()
+    @StateObject private var runner = TestRunner()
+
+    init() { setvbuf(stdout, nil, _IOLBF, 0) }
+
+    var body: some Scene {
+        WindowGroup {
+            TestRoot(runner: runner)
+                .environmentObject(store)
+                .preferredColorScheme(store.look.dark ? .dark : .light)
+                .statusBarHidden(true)
+                .persistentSystemOverlays(.hidden)
+                .onPreferenceChange(ProbeKey.self) { found in
+                    Task { @MainActor in runner.probes = found }
+                }
+                .task { await runner.run(store) }
+        }
+    }
+}
+
+struct TestRoot: View {
+    @ObservedObject var runner: TestRunner
+
+    var body: some View {
+        switch runner.screen {
+        case .home: HomeView()
+        case .editor(let game): GameEditor(game: game, isNew: false)
+        case .settings: SettingsView()
+        case .preview: PreviewScreen()
+        }
+    }
+}
+
+/// The carousel preview from Settings on its own, since the test can't scroll Settings down to it.
+struct PreviewScreen: View {
+    @EnvironmentObject var store: AppStore
+
+    var body: some View {
+        Form {
+            Section {
+                CarouselPreview()
+                    .listRowInsets(EdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12))
+                Text("\(store.carousel.label), spacing \(Int((store.spread * 100).rounded()))%, loop \(store.loopFan ? "on" : "off")")
+            } header: {
+                Text("Carousel preview")
+            }
+        }
+    }
+}
+
+@MainActor
+final class TestRunner: ObservableObject {
+    enum Screen: Equatable { case home, editor(Game), settings, preview }
+
+    @Published var screen: Screen = .home
+    var probes: [String: CGRect] = [:]
+
+    private var passed = 0
+    private var failures: [String] = []
+    private var layoutChecked = 0
+    private var layoutProblems: [String] = []
+    private var measures: [[String: Any]] = []
+    private var device = "iPhone"
+    private let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+    private let started = Date()
+
+    private var window: UIWindow? {
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            .flatMap { $0.windows }.first { $0.isKeyWindow }
+    }
+
+    // MARK: Helpers
+
+    private func log(_ message: String) {
+        let text = String(format: "%6.1fs ", Date().timeIntervalSince(started)) + message
+        print("[tests] " + text)
+        let url = docs.appendingPathComponent("progress.log")
+        let line = (text + "\n").data(using: .utf8) ?? Data()
+        if let handle = try? FileHandle(forWritingTo: url) {
+            handle.seekToEndOfFile()
+            handle.write(line)
+            try? handle.close()
+        } else {
+            try? line.write(to: url)
+        }
+    }
+
+    private func wait(_ seconds: Double) async {
+        try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+    }
+
+    private func expect(_ ok: Bool, _ what: @autoclosure () -> String) {
+        if ok {
+            passed += 1
+        } else {
+            let text = what()
+            if failures.count < 400 { failures.append(text) }
+            if failures.count <= 40 { log("FAIL " + text) }
+        }
+    }
+
+    /// Asks the Mac to take a screenshot, and waits until it has.
+    private func snap(_ name: String) async {
+        await wait(0.9)
+        let request = docs.appendingPathComponent("snap-request")
+        try? "\(device)-\(name)".write(to: request, atomically: true, encoding: .utf8)
+        for _ in 0..<150 {
+            await wait(0.1)
+            if !FileManager.default.fileExists(atPath: request.path) { return }
+        }
+        try? FileManager.default.removeItem(at: request)
+        log("screenshot \(name) was not taken")
+    }
+
+    private func rotate(_ sideways: Bool) async {
+        guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else { return }
+        window?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
+        scene.requestGeometryUpdate(.iOS(interfaceOrientations: sideways ? .landscapeRight : .portrait)) { error in
+            print("[tests] rotate failed: \(error.localizedDescription)")
+        }
+        await wait(2)
+        let bounds = window?.bounds ?? .zero
+        log("rotated \(sideways ? "sideways" : "upright"): \(Int(bounds.width))x\(Int(bounds.height))")
+        expect((bounds.width > bounds.height) == sideways, "\(device): the screen didn't turn \(sideways ? "sideways" : "upright")")
+    }
+
+    private func pick(_ store: AppStore, carousel: CarouselStyle) {
+        store.settings.carousel = carousel == .flat ? nil : carousel.rawValue
+    }
+
+    // MARK: Test library
+
+    private let titles = ["Mario Kart World", "Pokemon Pokopia", "Schedule I", "The Legend of Zelda: Ocarina of Time",
+                          "Angry Birds Space", "Donkey Kong Bananza", "Hades II"]
+
+    private func photo(_ title: String, hue: CGFloat) -> Data? {
+        let size = CGSize(width: 1200, height: 800)
+        let image = UIGraphicsImageRenderer(size: size).image { context in
+            let colours = [UIColor(hue: hue, saturation: 0.6, brightness: 0.9, alpha: 1).cgColor,
+                           UIColor(hue: hue + 0.08, saturation: 0.7, brightness: 0.55, alpha: 1).cgColor]
+            if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colours as CFArray, locations: [0, 1]) {
+                context.cgContext.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: size.width, y: size.height), options: [])
+            }
+            UIColor(white: 1, alpha: 0.85).setFill()
+            context.cgContext.fillEllipse(in: CGRect(x: 760, y: 300, width: 300, height: 300))
+            let text = NSAttributedString(string: title.uppercased(), attributes: [
+                .font: UIFont.systemFont(ofSize: 80, weight: .black),
+                .foregroundColor: UIColor.white
+            ])
+            text.draw(in: CGRect(x: 60, y: 70, width: 700, height: 600))
+        }
+        return image.jpegData(compressionQuality: 0.85)
+    }
+
+    /// Adds the test games with their pictures stored directly, so nothing waits on picture analysis.
+    private func setUp(_ store: AppStore) {
+        log("adding \(titles.count) test games")
+        var list: [Game] = []
+        for (i, title) in titles.enumerated() {
+            var game = Game()
+            game.title = title
+            game.link = i == 1 ? "" : "game\(i)://"
+            game.played = i == 2 ? Date().timeIntervalSince1970 * 1000 - 7 * 3_600_000 : 0
+            game.hue = Double(i) * 360 / Double(titles.count)
+            if let data = photo(title, hue: CGFloat(i) / CGFloat(titles.count)) {
+                let name = UUID().uuidString + ".img"
+                if (try? data.write(to: Paths.cover(name), options: .atomic)) != nil {
+                    game.cover = name
+                    game.crop = CropInfo(aspect: 1.5)
+                }
+            }
+            list.append(game)
+        }
+        store.games = list
+        store.selection = list[2].id
+        store.toast = nil
+        store.busy = nil
+        log("library ready: \(store.games.count) games, \(store.games.filter { $0.cover != nil }.count) with pictures")
+    }
+
+    // MARK: 1. Logic
+
+    private func logicTests(_ store: AppStore) {
+        let before = passed
+        let failedBefore = failures.count
+        carouselMathsTests()
+        layoutSizeTests()
+        moveTests(store)
+        savedSettingsTests(store)
+        assistantTests(store)
+        log("logic: \(passed - before) passed, \(failures.count - failedBefore) failed")
+    }
+
+    private func carouselMathsTests() {
+        let card = CGSize(width: 180, height: 240)
+        for style in [CarouselStyle.fan, .ring] {
+            for wide in [false, true] {
+                for spread in [CGFloat(0), 0.25, 0.5, 0.75, 1] {
+                    for loop in [true, false] {
+                        for round in [false, true] {
+                            let t = CarouselTuning(style: style, card: round ? CGSize(width: 220, height: 220) : card,
+                                                   width: wide ? 832 : 440, wide: wide, spread: spread, loop: loop, round: round)
+                            for n in [1, 2, 3, 4, 5, 7, 12] {
+                                carouselMaths(t, count: n)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Spacing: further apart as the slider goes up
+        for style in [CarouselStyle.fan, .ring, .flat] {
+            for wide in [false, true] {
+                var last: CGFloat = 0
+                for spread in stride(from: CGFloat(0), through: 1, by: 0.1) {
+                    let t = CarouselTuning(style: style, card: card, width: wide ? 832 : 440, wide: wide, spread: spread,
+                                           loop: true, round: false)
+                    let unit = Carousel3D.unit(t)
+                    expect(unit > last, "\(style.rawValue) \(wide ? "sideways" : "upright"): spacing \(spread) isn't further apart than the step before (\(unit) vs \(last))")
+                    last = unit
+                }
+            }
+        }
+
+        // Upright at normal spacing the fan is exactly the 1.11 one
+        let upright = CarouselTuning(style: .fan, card: card, width: 440, wide: false, spread: 0.5, loop: true, round: false)
+        let m = Carousel3D.fan(upright)
+        expect(abs(m.gap - card.width * 0.6) < 0.01 && abs(m.step - card.width * 0.24) < 0.01 && m.angle == 58 && m.side == 0.8,
+               "the upright fan at normal spacing changed from 1.11 (gap \(m.gap), step \(m.step), angle \(m.angle))")
+        let ring = Carousel3D.ring(CarouselTuning(style: .ring, card: card, width: 440, wide: false, spread: 0.5, loop: true, round: false))
+        expect(abs(ring.gap - card.width * 0.66) < 0.01 && ring.step == 40, "the upright ring at normal spacing changed from 1.11")
+        let old = HomeLayout.make(size: CGSize(width: 440, height: 860), shape: .box, scale: 1, style: .fan, spread: 0.5)
+        expect(old.card.width == 281 && old.card.height == 375, "the upright 3D card at normal spacing changed size from 1.11's 281x375 (\(old.card))")
+
+        // Circle cards turn less
+        let square = CarouselTuning(style: .fan, card: CGSize(width: 220, height: 220), width: 832, wide: true, spread: 0.5, loop: true, round: false)
+        var circle = square
+        circle.round = true
+        expect(Carousel3D.fan(circle).angle < Carousel3D.fan(square).angle, "circle cards don't turn less than square ones")
+
+        // Sideways the fan reaches out towards the edges
+        for shape in [CardShape.box, .tall, .square, .bubble] {
+            let layout = HomeLayout.make(size: CGSize(width: 832, height: 419), shape: shape, scale: 1, style: .fan, spread: 0.5)
+            let t = CarouselTuning(style: .fan, card: layout.card, width: 832, wide: true, spread: 0.5, loop: true, round: shape == .bubble)
+            let n = 7
+            var reach: CGFloat = 0
+            for i in 0..<n {
+                let p = Carousel3D.place(index: i, position: 3, count: n, tuning: t)
+                if p.opacity > 0.5 { reach = max(reach, abs(p.x) + layout.card.width * p.scale * 0.3) }
+            }
+            expect(reach >= 416 * 0.6, "sideways \(shape.rawValue) fan only reaches \(Int(reach)) of 416 points from the middle")
+            expect(reach <= 416 * 1.25, "sideways \(shape.rawValue) fan reaches \(Int(reach)) points, well off the screen")
+        }
+    }
+
+    private func carouselMaths(_ t: CarouselTuning, count n: Int) {
+        let name = "\(t.style.rawValue) \(t.wide ? "sideways" : "upright") spacing \(t.spread) loop \(t.loop)\(t.round ? " circles" : "") \(n) games"
+        let loops = Carousel3D.loops(t, count: n)
+        expect(loops == (t.style == .ring ? n >= 3 : (t.loop && n >= 3)), "\(name): loops is \(loops)")
+        expect(Carousel3D.unit(t) >= 24, "\(name): a swipe step is only \(Carousel3D.unit(t))")
+        let quarters = max(1, n * 4 - 3)
+        for step in 0..<quarters {
+            let position = CGFloat(step) / 4
+            var visible: [(r: CGFloat, p: Carousel3D.Placement)] = []
+            for i in 0..<n {
+                let r = Carousel3D.offset(index: i, position: position, count: n, tuning: t)
+                let p = Carousel3D.place(index: i, position: position, count: n, tuning: t)
+                let numbers = [Double(p.x), Double(p.y), Double(p.scale), p.angle, p.dim, p.opacity, p.depth]
+                expect(numbers.allSatisfy { $0.isFinite }, "\(name): game \(i) at \(position) has a broken number \(numbers)")
+                if loops {
+                    expect(abs(r) <= CGFloat(n) / 2 + 0.001, "\(name): game \(i) at \(position) is \(r) away, more than halfway round")
+                } else {
+                    expect(abs(r - (CGFloat(i) - position)) < 0.001, "\(name): game \(i) at \(position) is \(r) away without looping")
+                }
+                expect(p.opacity >= 0 && p.opacity <= 1, "\(name): game \(i) opacity \(p.opacity)")
+                expect(p.scale > 0.3 && p.scale <= 1.001, "\(name): game \(i) scale \(p.scale)")
+                expect(abs(p.angle) < 90, "\(name): game \(i) is turned side-on (\(p.angle)°)")
+                if p.opacity > 0.01 { visible.append((r: r, p: p)) }
+            }
+            if step % 4 == 0 {
+                let mid = step / 4
+                let p = Carousel3D.place(index: mid, position: position, count: n, tuning: t)
+                expect(abs(p.x) < 0.001 && abs(p.angle) < 0.001 && abs(p.scale - 1) < 0.001 && p.opacity > 0.99,
+                       "\(name): the middle game isn't straight on at \(position)")
+                let top = visible.max { $0.p.depth < $1.p.depth }
+                expect(top.map { abs($0.r) < 0.001 } ?? false, "\(name): the middle game isn't on top at \(position)")
+                // Games on both sides of the first game when it loops; none to the left when it doesn't
+                if mid == 0 {
+                    let left = visible.filter { $0.r < -0.5 && $0.p.opacity > 0.5 }
+                    if loops {
+                        expect(!left.isEmpty, "\(name): nothing to the left of the first game")
+                    } else {
+                        expect(left.isEmpty, "\(name): something to the left of the first game without looping")
+                    }
+                }
+            }
+            let sorted = visible.sorted { $0.r < $1.r }
+            if sorted.count > 1 {
+                for k in 1..<sorted.count {
+                    expect(sorted[k].p.x > sorted[k - 1].p.x - 0.001,
+                           "\(name): at \(position) the games are out of order (\(sorted[k - 1].r) at \(Int(sorted[k - 1].p.x)), \(sorted[k].r) at \(Int(sorted[k].p.x)))")
+                }
+            }
+        }
+
+        // Mirror image either side of the middle
+        if n == 12 && !loops {
+            for k in 1...4 {
+                let a = Carousel3D.place(index: 6 + k, position: 6, count: n, tuning: t)
+                let b = Carousel3D.place(index: 6 - k, position: 6, count: n, tuning: t)
+                expect(abs(a.x + b.x) < 0.01 && abs(a.angle + b.angle) < 0.01 && abs(a.scale - b.scale) < 0.001
+                       && abs(a.opacity - b.opacity) < 0.001, "\(name): the sides aren't a mirror image \(k) out")
+            }
+        }
+
+        // Where a loop joins up, a game may only jump across while it's invisible
+        if loops {
+            for i in 0..<n {
+                var last: Carousel3D.Placement? = nil
+                for step in 0...(n * 20) {
+                    let position = CGFloat(step) / 20
+                    let p = Carousel3D.place(index: i, position: position, count: n, tuning: t)
+                    if let q = last, abs(p.x - q.x) > t.card.width * 1.5 {
+                        expect(p.opacity < 0.05 && q.opacity < 0.05,
+                               "\(name): game \(i) jumps across the screen while showing at \(position) (opacity \(q.opacity) → \(p.opacity))")
+                    }
+                    last = p
+                }
+            }
+        }
+    }
+
+    private func layoutSizeTests() {
+        let screens: [CGSize] = [CGSize(width: 440, height: 860), CGSize(width: 402, height: 800), CGSize(width: 390, height: 763),
+                                 CGSize(width: 375, height: 647), CGSize(width: 320, height: 548),
+                                 CGSize(width: 832, height: 419), CGSize(width: 788, height: 381), CGSize(width: 750, height: 369),
+                                 CGSize(width: 667, height: 375), CGSize(width: 568, height: 320)]
+        for screen in screens {
+            for shape in CardShape.allCases {
+                for scale in [CGFloat(0.84), 1, 1.14] {
+                    for style in CarouselStyle.allCases {
+                        for spread in [CGFloat(0), 0.5, 1] {
+                            let l = HomeLayout.make(size: screen, shape: shape, scale: scale, style: style, spread: spread)
+                            let name = "\(Int(screen.width))x\(Int(screen.height)) \(shape.rawValue) \(scale) \(style.rawValue) \(spread)"
+                            let used = HomeLayout.topBar + l.carouselHeight + l.infoHeight
+                            expect(used <= screen.height + 0.5, "\(name): needs \(Int(used)) points of \(Int(screen.height)) tall")
+                            expect(l.card.width <= screen.width * 0.95, "\(name): the card is \(Int(l.card.width)) wide on a \(Int(screen.width)) screen")
+                            expect(l.card.width >= 40 && l.card.height >= 40, "\(name): the card is tiny \(l.card)")
+                            expect(abs(l.card.width / max(1, l.card.height) - shape.ratio) < 0.05 * shape.ratio,
+                                   "\(name): the card isn't \(shape.label)-shaped (\(l.card))")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func moveTests(_ store: AppStore) {
+        let saved = store.settings
+        let ids = store.games.map(\.id)
+        guard let first = ids.first, let last = ids.last, ids.count >= 3 else { return }
+        func tryMove(_ style: CarouselStyle, loop: Bool, wraps: Bool) {
+            pick(store, carousel: style)
+            store.settings.loop = loop
+            store.selection = last
+            store.move(1)
+            expect(store.selection == (wraps ? first : last),
+                   "\(style.rawValue) loop \(loop): going right from the last game went to \(store.selectedGame?.title ?? "nothing")")
+            store.selection = first
+            store.move(-1)
+            expect(store.selection == (wraps ? last : first),
+                   "\(style.rawValue) loop \(loop): going left from the first game went to \(store.selectedGame?.title ?? "nothing")")
+            store.selection = ids[1]
+            store.move(1)
+            expect(store.selection == ids[2], "\(style.rawValue) loop \(loop): going right from the second game didn't reach the third")
+        }
+        tryMove(.fan, loop: true, wraps: true)
+        tryMove(.fan, loop: false, wraps: false)
+        tryMove(.ring, loop: false, wraps: true)
+        tryMove(.ring, loop: true, wraps: true)
+        tryMove(.flat, loop: true, wraps: false)
+        store.settings = saved
+        store.selection = ids[2]
+    }
+
+    private func savedSettingsTests(_ store: AppStore) {
+        // Settings saved by 1.11, without spacing or looping, still load, and come out as normal spacing with looping on
+        let json = """
+        {"look":"console","shape":"box","header":"Games","smartCrop":true,"haptics":true,"carousel":"fan","cardSize":"standard"}
+        """
+        let decoded = try? JSONDecoder().decode(Prefs.self, from: Data(json.utf8))
+        expect(decoded != nil, "settings saved by 1.11 don't load")
+        expect(decoded?.spread == nil && decoded?.loop == nil, "settings saved by 1.11 load with spacing or looping set")
+        if let decoded {
+            let saved = store.settings
+            store.settings = decoded
+            expect(abs(store.spread - 0.5) < 0.001 && store.loopFan, "1.11 settings don't come out as normal spacing with looping on")
+            store.settings = saved
+        }
+        // Out-of-range spacing is held to the slider's ends
+        let saved = store.settings
+        store.settings.spread = 3
+        expect(store.spread == 1, "spacing above the top of the slider isn't held at the top")
+        store.settings.spread = -2
+        expect(store.spread == 0, "spacing below the bottom of the slider isn't held at the bottom")
+        // Round trip
+        var p = Prefs()
+        p.spread = 0.8
+        p.loop = false
+        if let data = try? JSONEncoder().encode(p), let back = try? JSONDecoder().decode(Prefs.self, from: data) {
+            expect(back == p, "spacing and looping don't survive saving")
+        } else {
+            expect(false, "settings with spacing and looping can't be saved")
+        }
+        // Saved to disk by the app
+        store.settings.spread = 0.85
+        store.settings.loop = false
+        store.saveNow()
+        if let data = try? Data(contentsOf: Paths.state), let state = try? JSONDecoder().decode(SavedState.self, from: data) {
+            expect(state.settings.spread == 0.85 && state.settings.loop == false, "the saved file doesn't hold the spacing and looping")
+        } else {
+            expect(false, "the app's saved file can't be read back")
+        }
+        store.settings = saved
+        store.saveNow()
+    }
+
+    private func assistantTests(_ store: AppStore) {
+        let saved = store.settings
+        let reply = store.agentChange(look: nil, shape: nil, size: nil, carousel: .fan, outline: nil, accent: nil, header: nil,
+                                      smartCrop: nil, haptics: nil, spacing: SpacingChoice.far.value, loop: false)
+        expect(store.carousel == .fan && store.settings.spread == 1 && store.settings.loop == false,
+               "the assistant's change didn't set the fan, far spacing and looping off: \(reply)")
+        expect(reply.contains("spacing") && reply.contains("looping off"), "the assistant's reply doesn't say what changed: \(reply)")
+        _ = store.agentChange(look: nil, shape: nil, size: nil, carousel: nil, outline: nil, accent: nil, header: nil,
+                              smartCrop: nil, haptics: nil, spacing: SpacingChoice.normal.value, loop: nil)
+        expect(store.settings.spread == nil, "normal spacing from the assistant isn't stored as the default")
+        let values = [SpacingChoice.tight, .close, .normal, .roomy, .far].map(\.value)
+        expect(values == values.sorted() && values.first == 0 && values.last == 1, "the assistant's spacing steps aren't in order: \(values)")
+        let nothing = store.agentChange(look: nil, shape: nil, size: nil, carousel: nil, outline: nil, accent: nil, header: nil,
+                                        smartCrop: nil, haptics: nil)
+        expect(nothing == "Nothing changed.", "an empty change from the assistant said: \(nothing)")
+        store.settings = saved
+    }
+
+    // MARK: 2. Layout
+
+    private func check(_ label: String) {
+        layoutChecked += 1
+        guard let window else { return }
+        let safe = window.bounds.inset(by: window.safeAreaInsets)
+        let wide = window.bounds.width > window.bounds.height
+        var issues: [String] = []
+        func find(_ name: String) -> CGRect? {
+            guard let r = probes[name], !r.isNull, r.width > 0, r.height > 0 else {
+                issues.append("\(name) missing")
+                return nil
+            }
+            return r
+        }
+        let top = find("topbar"), card = find("card"), title = find("title"), play = find("play"), options = find("options")
+        let slack: CGFloat = 1.5
+        for (name, rect) in [("top bar", top), ("card", card), ("title", title), ("play button", play), ("options button", options)] {
+            guard let r = rect else { continue }
+            if r.minY < safe.minY - slack || r.maxY > safe.maxY + slack {
+                issues.append("\(name) runs off the screen (y \(Int(r.minY))–\(Int(r.maxY)), screen \(Int(safe.minY))–\(Int(safe.maxY)))")
+            }
+            if r.minX < safe.minX - slack || r.maxX > safe.maxX + slack {
+                issues.append("\(name) runs off the side (x \(Int(r.minX))–\(Int(r.maxX)), screen \(Int(safe.minX))–\(Int(safe.maxX)))")
+            }
+        }
+        if let top, let card, card.minY < top.maxY - slack { issues.append("card overlaps the top bar") }
+        if let card, let title, title.minY < card.maxY - slack { issues.append("title overlaps the card") }
+        if let card, let play, play.minY < card.maxY - slack { issues.append("play button overlaps the card") }
+        if let title, let play, title.insetBy(dx: slack, dy: slack).intersects(play) { issues.append("title overlaps the play button") }
+        if let card, card.height < 70 || card.width < 40 { issues.append("card is tiny (\(Int(card.width))x\(Int(card.height)))") }
+        if let card, abs(card.midX - safe.midX) > 3 { issues.append("the middle card is off centre (\(Int(card.midX)) vs \(Int(safe.midX)))") }
+        if wide, let title, let options {
+            let middle = (title.minX + options.maxX) / 2
+            if abs(middle - safe.midX) > 8 { issues.append("the details aren't centred under the card (\(Int(middle)) vs \(Int(safe.midX)))") }
+        }
+        if !issues.isEmpty {
+            let text = label + ": " + issues.joined(separator: "; ")
+            if layoutProblems.count < 300 { layoutProblems.append(text) }
+            if layoutProblems.count <= 15 { log("LAYOUT " + text) }
+        }
+    }
+
+    private func layoutChecks(_ store: AppStore, way: String, long: Game) async {
+        store.apply(Look.named("console"))
+        store.settings.outline = nil
+        for style in CarouselStyle.allCases {
+            pick(store, carousel: style)
+            log("\(way): \(style.label), every shape, size and spacing")
+            for shape in CardShape.allCases {
+                for size in ["compact", "standard", "large"] {
+                    for spread in [0.0, 0.5, 1.0] {
+                        store.settings.shape = shape
+                        store.settings.cardSize = size
+                        store.settings.spread = spread
+                        store.selection = long.id
+                        await wait(0.4)
+                        check("\(device) \(way) \(style.rawValue) \(shape.rawValue) \(size) spacing \(spread)")
+                    }
+                }
+            }
+        }
+        store.settings.cardSize = "standard"
+        store.settings.spread = nil
+        log("\(way): every look and outline with the fan")
+        pick(store, carousel: .fan)
+        for look in Look.all {
+            store.apply(look)
+            pick(store, carousel: .fan)
+            for shape in CardShape.allCases {
+                store.settings.shape = shape
+                store.selection = long.id
+                await wait(0.35)
+                check("\(device) \(way) fan \(look.id) \(shape.rawValue)")
+            }
+        }
+        store.apply(Look.named("console"))
+        pick(store, carousel: .fan)
+        for outline in CardOutline.allCases {
+            store.settings.outline = outline == .rounded ? nil : outline.rawValue
+            store.settings.shape = .box
+            await wait(0.35)
+            check("\(device) \(way) fan outline \(outline.rawValue)")
+        }
+        store.settings.outline = nil
+    }
+
+    // MARK: 3. Pictures
+
+    private func render() -> UIImage? {
+        guard let window else { return nil }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(bounds: window.bounds, format: format).image { _ in
+            _ = window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        }
+    }
+
+    /// For each column across the band, whether anything brighter than the black background is there.
+    private func filled(_ image: UIImage, band: CGRect) -> [Bool] {
+        guard let cg = image.cgImage else { return [] }
+        let w = cg.width, h = cg.height
+        guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                  space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return [] }
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+        guard let raw = ctx.data else { return [] }
+        let px = raw.bindMemory(to: UInt8.self, capacity: w * h * 4)
+        let k = CGFloat(w) / max(1, image.size.width)
+        let x0 = max(0, Int(band.minX * k)), x1 = min(w, Int(band.maxX * k))
+        let y0 = max(0, Int(band.minY * k)), y1 = min(h, Int(band.maxY * k))
+        guard x1 > x0, y1 > y0 else { return [] }
+        var out: [Bool] = []
+        for x in x0..<x1 {
+            var lit = 0
+            for y in stride(from: y0, to: y1, by: 2) {
+                let i = (y * w + x) * 4
+                let lum = (Int(px[i]) * 299 + Int(px[i + 1]) * 587 + Int(px[i + 2]) * 114) / 1000
+                if lum > 26 { lit += 1 }
+            }
+            out.append(lit > 2)
+        }
+        return out
+    }
+
+    private func share(_ columns: [Bool]) -> Double {
+        columns.isEmpty ? -1 : Double(columns.filter { $0 }.count) / Double(columns.count)
+    }
+
+    /// Measures how much of the left side, and of the whole width, has cards on it.
+    private func measure(_ label: String, store: AppStore) async -> (left: Double, across: Double) {
+        await wait(1.3)
+        guard let window, let card = probes["card"], let image = render() else {
+            expect(false, "\(label): couldn't draw the screen to measure it")
+            return (-1, -1)
+        }
+        let safe = window.bounds.inset(by: window.safeAreaInsets)
+        let rows = CGRect(x: 0, y: card.midY - card.height * 0.25, width: 0, height: card.height * 0.5)
+        let leftBand = CGRect(x: safe.minX, y: rows.minY, width: max(0, card.minX - 6 - safe.minX), height: rows.height)
+        let wholeBand = CGRect(x: safe.minX, y: rows.minY, width: safe.width, height: rows.height)
+        let left = share(filled(image, band: leftBand))
+        let across = share(filled(image, band: wholeBand))
+        let centre = share(filled(image, band: card.insetBy(dx: card.width * 0.3, dy: card.height * 0.3)))
+        expect(centre > 0.9, "\(label): the drawing of the screen came out blank (middle card \(centre)), so it can't be measured")
+        measures.append(["what": label, "left": (left * 100).rounded() / 100, "across": (across * 100).rounded() / 100])
+        log(String(format: "measure %@: left side %.0f%% filled, whole width %.0f%%", label, left * 100, across * 100))
+        return (left, across)
+    }
+
+    private func pictureTests(_ store: AppStore, way: String, sideways: Bool) async {
+        let ids = store.games.map(\.id)
+        store.apply(Look.named("oled"))   // a plain black background, so anything lit is a card
+        store.settings.outline = nil
+        store.settings.cardSize = "standard"
+        store.settings.spread = nil
+        for shape in [CardShape.box, .bubble] {
+            store.settings.shape = shape
+            pick(store, carousel: .fan)
+            store.settings.loop = true
+            store.selection = ids[0]
+            let on = await measure("\(device) \(way) fan \(shape.rawValue) first game, loop on", store: store)
+            expect(on.left > 0.4, "\(device) \(way) fan \(shape.rawValue): with looping on, the left of the first game is only \(Int(on.left * 100))% filled")
+            store.settings.loop = false
+            let off = await measure("\(device) \(way) fan \(shape.rawValue) first game, loop off", store: store)
+            expect(off.left < 0.08, "\(device) \(way) fan \(shape.rawValue): with looping off the left of the first game should be empty, but it's \(Int(off.left * 100))% filled")
+            store.settings.loop = true
+        }
+        store.settings.shape = .box
+        pick(store, carousel: .ring)
+        store.selection = ids[0]
+        let ring = await measure("\(device) \(way) ring box first game", store: store)
+        expect(ring.left > 0.3, "\(device) \(way) ring: the left of the first game is only \(Int(ring.left * 100))% filled")
+        // How far the carousel spreads across the screen at each spacing
+        for style in [CarouselStyle.fan, .ring] {
+            pick(store, carousel: style)
+            var acrossBySpacing: [Double] = []
+            for spread in [0.0, 0.5, 1.0] {
+                store.settings.spread = spread
+                store.selection = ids[3]
+                let m = await measure("\(device) \(way) \(style.rawValue) box middle game, spacing \(spread)", store: store)
+                acrossBySpacing.append(m.across)
+            }
+            if sideways {
+                expect(acrossBySpacing[1] > 0.7, "\(device) \(way) \(style.rawValue): at normal spacing the cards only cover \(Int(acrossBySpacing[1] * 100))% of the width")
+            }
+        }
+        store.settings.spread = nil
+        store.apply(Look.named("console"))
+        pick(store, carousel: .fan)
+    }
+
+    // MARK: 4. Screenshots
+
+    private func screenshots(_ store: AppStore, way: String, long: Game) async {
+        let ids = store.games.map(\.id)
+        store.apply(Look.named("console"))
+        store.settings.outline = nil
+        store.settings.cardSize = "standard"
+        store.settings.loop = true
+        pick(store, carousel: .fan)
+        store.settings.shape = .box
+        for spread in [0.0, 0.5, 1.0] {
+            store.settings.spread = spread
+            store.selection = ids[2]
+            await snap("\(way)-fan-box-spacing-\(Int(spread * 100))")
+        }
+        store.settings.spread = nil
+        store.settings.shape = .bubble
+        store.selection = ids[0]
+        await snap("\(way)-fan-bubble-first-game-loop-on")
+        store.settings.loop = false
+        await snap("\(way)-fan-bubble-first-game-loop-off")
+        store.settings.loop = true
+        for shape in [CardShape.wide, .tall, .cinema, .slim] {
+            store.settings.shape = shape
+            store.selection = ids[2]
+            await snap("\(way)-fan-\(shape.rawValue)")
+        }
+        pick(store, carousel: .ring)
+        store.settings.shape = .box
+        for spread in [0.0, 0.5, 1.0] {
+            store.settings.spread = spread
+            store.selection = ids[2]
+            await snap("\(way)-ring-box-spacing-\(Int(spread * 100))")
+        }
+        pick(store, carousel: .flat)
+        store.settings.shape = .wide
+        for spread in [0.0, 1.0] {
+            store.settings.spread = spread
+            store.selection = ids[2]
+            await snap("\(way)-flat-wide-spacing-\(Int(spread * 100))")
+        }
+        store.settings.spread = nil
+        pick(store, carousel: .fan)
+        store.settings.shape = .box
+        for look in Look.all {
+            store.apply(look)
+            pick(store, carousel: .fan)
+            store.settings.shape = .box
+            store.selection = long.id
+            await snap("\(way)-look-\(look.id)")
+        }
+        store.apply(Look.named("console"))
+        pick(store, carousel: .fan)
+        store.settings.shape = .box
+        store.selection = ids[2]
+        await wait(0.4)
+        store.launching = store.selectedGame
+        await snap("\(way)-opening-a-game")
+        store.launching = nil
+        for spread in [0.0, 1.0] {
+            store.settings.spread = spread
+            screen = .preview
+            await snap("\(way)-settings-preview-fan-spacing-\(Int(spread * 100))")
+        }
+        pick(store, carousel: .ring)
+        screen = .preview
+        await snap("\(way)-settings-preview-ring")
+        pick(store, carousel: .fan)
+        store.settings.spread = nil
+        screen = .settings
+        await snap("\(way)-settings")
+        if let game = store.selectedGame {
+            screen = .editor(game)
+            await snap("\(way)-game-options")
+        }
+        screen = .home
+        await wait(0.6)
+    }
+
+    // MARK: Run
+
+    func run(_ store: AppStore) async {
+        await wait(2.5)
+        device = UIDevice.current.name.replacingOccurrences(of: "Tests ", with: "").replacingOccurrences(of: " ", with: "-")
+        log("device \(device), iOS \(UIDevice.current.systemVersion)")
+        setUp(store)
+        await wait(1)
+        await snap("00-start")
+        guard let long = store.game(named: "The Legend of Zelda: Ocarina of Time") else {
+            log("the test library is missing")
+            finish()
+            return
+        }
+        log("1. logic")
+        logicTests(store)
+        for sideways in [false, true] {
+            await rotate(sideways)
+            let way = sideways ? "sideways" : "upright"
+            log("2. layout, \(way)")
+            await layoutChecks(store, way: way, long: long)
+            log("3. pictures, \(way)")
+            await pictureTests(store, way: way, sideways: sideways)
+            log("4. screenshots, \(way)")
+            await screenshots(store, way: way, long: long)
+        }
+        await rotate(false)
+        finish()
+    }
+
+    private func finish() {
+        let report: [String: Any] = ["device": device, "passed": passed, "failed": failures.count, "failures": failures,
+                                     "layoutChecked": layoutChecked, "layoutProblems": layoutProblems, "measures": measures]
+        if let data = try? JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted]) {
+            try? data.write(to: docs.appendingPathComponent("report.json"))
+        }
+        log("done: \(passed) checks passed, \(failures.count) failed; \(layoutChecked) layouts checked, \(layoutProblems.count) with problems")
+        try? "done".write(to: docs.appendingPathComponent("done"), atomically: true, encoding: .utf8)
+    }
+}

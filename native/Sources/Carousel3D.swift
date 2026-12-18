@@ -237,8 +237,8 @@ struct Carousel3D: View {
     static func place(index: Int, position: CGFloat, count: Int, tuning t: CarouselTuning) -> Placement {
         let r = offset(index: index, position: position, count: count, tuning: t)
         let looped = loops(t, count: count)
-        // Where a loop joins up, a game would jump from one end to the other, so it fades out there instead
-        let seam = looped ? Double((CGFloat(count) / 2 - abs(r)) / 0.5) : 1
+        // Where a loop joins up, a game jumps from one end to the other, so it has faded out completely by then
+        let seam = looped ? Double((CGFloat(count) / 2 - 0.1 - abs(r)) / 0.4) : 1
         var p = Placement()
         switch t.style {
         case .ring:
