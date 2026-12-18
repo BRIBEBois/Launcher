@@ -2,7 +2,7 @@ import SwiftUI
 
 // MARK: - Finding art online
 
-/// Finds cover art made for each card shape: Steam's own art for Steam games (no account needed),
+/// Finds English cover art made for each card shape: Steam's own art for Steam games (no account needed),
 /// and SteamGridDB's community art for everything else (needs a free API key).
 enum ArtFinder {
     typealias Choices = [CardShape: [URL]]
@@ -86,7 +86,9 @@ enum ArtFinder {
         func grids(_ dimensions: String) async -> [URL] {
             guard let url = URL(string: "https://www.steamgriddb.com/api/v2/grids/game/\(game.id)?dimensions=\(dimensions)&types=static&nsfw=false&humor=false"),
                   let result: GridPictures = await fetch(url, key: key) else { return [] }
-            let sorted = (result.data ?? []).sorted { ($0.score ?? 0) > ($1.score ?? 0) }
+            // English art only: SteamGridDB marks each picture with the language of its text
+            let english = (result.data ?? []).filter { ($0.language ?? "en").lowercased().hasPrefix("en") }
+            let sorted = english.sorted { ($0.score ?? 0) > ($1.score ?? 0) }
             return sorted.prefix(8).compactMap { URL(string: $0.url) }
         }
         let tall = await grids("600x900")
@@ -108,6 +110,7 @@ enum ArtFinder {
         struct Picture: Decodable {
             let url: String
             let score: Int?
+            let language: String?
         }
         let data: [Picture]?
     }

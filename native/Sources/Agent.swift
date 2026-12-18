@@ -62,7 +62,7 @@ struct ChangeLookTool: Tool {
 struct FindArtTool: Tool {
     let store: AppStore
     let name = "findArt"
-    let description = "Downloads cover art made for every card shape from the internet, for one game or for all games."
+    let description = "Downloads English cover art made for every card shape from the internet, for one game or for all games."
 
     @Generable
     struct Arguments {
