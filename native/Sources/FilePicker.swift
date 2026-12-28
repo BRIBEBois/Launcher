@@ -18,6 +18,17 @@ final class FilePicker: NSObject, UIDocumentPickerDelegate {
         top.present(picker, animated: true)
     }
 
+    /// Picks a folder where it is, like a game's folder under On My iPhone.
+    @MainActor
+    func pickFolder(done: @escaping (URL) -> Void) {
+        guard let top = FilePicker.topController() else { return }
+        self.done = done
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.folder], asCopy: false)
+        picker.delegate = self
+        picker.allowsMultipleSelection = false
+        top.present(picker, animated: true)
+    }
+
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
         let finish = done
         done = nil

@@ -43,6 +43,10 @@ struct HomeView: View {
                     BusyView(text: text)
                         .zIndex(4)
                 }
+                if !store.unlockedNow.isEmpty {
+                    UnlockBanner(items: store.unlockedNow)
+                        .zIndex(5)
+                }
             }
             .onAppear { store.noteScreen(size) }
             .onChange(of: size) { _, now in store.noteScreen(now) }
@@ -57,9 +61,44 @@ struct HomeView: View {
             GameEditor(game: game, isNew: !store.games.contains(where: { $0.id == game.id }))
                 .environmentObject(store)
         }
-        .onChange(of: phase) { _, now in
-            if now == .active { store.cameBack() }
+        .sheet(item: $store.page) { page in
+            PlayView(page: page).environmentObject(store)
         }
+        .confirmationDialog(askTitle, isPresented: asking, titleVisibility: .visible, presenting: store.askAbout) { s in
+            Button("Yes, about " + PlayText.length(s.length)) { store.answer(s.length / 60) }
+            ForEach([120.0, 60, 30].filter { $0 * 60 < s.length - 600 }, id: \.self) { minutes in
+                Button("More like " + PlayText.length(minutes * 60)) { store.answer(minutes) }
+            }
+            Button("I didn't play it", role: .destructive) { store.answer(nil) }
+        } message: { _ in
+            Text("The launcher couldn't tell when you stopped. Setting up exact timing on the Playtime page fixes this.")
+        }
+        .onChange(of: phase) { _, now in
+            switch now {
+            case .active:
+                store.cameBack()
+                store.comeBack()
+            case .background:
+                store.goAway()
+            default:
+                break
+            }
+        }
+    }
+
+    private var askTitle: String {
+        guard let s = store.askAbout else { return "" }
+        return "Did you play \(store.title(of: s.game) ?? "a game") for \(PlayText.length(s.length))?"
+    }
+
+    /// Closing the question without answering keeps the guess. The button's own answer comes first, so this waits a moment.
+    private var asking: Binding<Bool> {
+        Binding(get: { store.askAbout != nil }, set: { shown in
+            guard !shown else { return }
+            DispatchQueue.main.async {
+                if let s = store.askAbout { store.answer(s.length / 60) }
+            }
+        })
     }
 }
 
@@ -135,7 +174,7 @@ struct TopBar: View {
 
     var body: some View {
         let look = store.look
-        HStack(spacing: 14) {
+        HStack(spacing: 11) {
             Text(store.settings.header.uppercased())
                 .font(.system(size: 13, weight: .semibold, design: look.design))
                 .tracking(2.5)
@@ -148,6 +187,16 @@ struct TopBar: View {
                     .monospacedDigit()
                     .foregroundStyle(look.ink.opacity(0.85))
             }
+            Button {
+                store.page = .time
+            } label: {
+                Image(systemName: "trophy.fill")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(look.ink.opacity(0.85))
+                    .frame(width: 40, height: 40)
+                    .background(Circle().fill(look.ink.opacity(0.08)))
+            }
+            .accessibilityLabel("Playtime and achievements")
             Button {
                 showAgent = true
             } label: {
@@ -370,10 +419,7 @@ struct InfoPanel: View {
                             .lineLimit(1)
                             .minimumScaleFactor(0.7)
                             .probe("title")
-                        Text(subtitle(game))
-                            .font(.system(size: 13, weight: .medium, design: look.design))
-                            .foregroundStyle(look.ink.opacity(0.55))
-                            .lineLimit(1)
+                        subtitleLine(game, look: look)
                     }
                     buttons(game, look: look)
                 }
@@ -388,10 +434,7 @@ struct InfoPanel: View {
                         .minimumScaleFactor(0.8)
                         .multilineTextAlignment(.center)
                         .probe("title")
-                    Text(subtitle(game))
-                        .font(.system(size: 13, weight: .medium, design: look.design))
-                        .foregroundStyle(look.ink.opacity(0.55))
-                        .lineLimit(1)
+                    subtitleLine(game, look: look)
                     buttons(game, look: look)
                         .padding(.top, 6)
                 }
@@ -427,8 +470,26 @@ struct InfoPanel: View {
         }
     }
 
+    /// The game's time, or when it was last played. Tap the time for the whole story.
+    private func subtitleLine(_ game: Game, look: Look) -> some View {
+        Button {
+            store.page = .game(game.id)
+        } label: {
+            Text(subtitle(game))
+                .font(.system(size: 13, weight: .medium, design: look.design))
+                .foregroundStyle(look.ink.opacity(0.55))
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+        }
+        .buttonStyle(.plain)
+        .disabled(store.timeLine(game.id) == nil)
+        .accessibilityHint("Shows your playtime")
+        .probe("subtitle")
+    }
+
     private func subtitle(_ game: Game) -> String {
         if game.url == nil { return "Add its URL scheme to play" }
+        if let time = store.timeLine(game.id) { return time }
         if game.played > 0 {
             let date = Date(timeIntervalSince1970: game.played / 1000)
             return "Last played " + RelativeDateTimeFormatter().localizedString(for: date, relativeTo: Date())

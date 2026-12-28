@@ -37,7 +37,7 @@ for TYPE in "iPhone 17 Pro Max" "iPhone 16e"; do
   xcrun simctl bootstatus "$DEV" -b > /dev/null
   echo "   booted in $((SECONDS - T0))s"
   xcrun simctl install "$DEV" "$APP"
-  LAUNCHED=$(xcrun simctl launch --stdout="$OUT/console-$TAG.log" --stderr="$OUT/console-$TAG.log" "$DEV" "$BID")
+  LAUNCHED=$(SIMCTL_CHILD_ONLY="${ONLY:-}" xcrun simctl launch --stdout="$OUT/console-$TAG.log" --stderr="$OUT/console-$TAG.log" "$DEV" "$BID")
   PID=$(echo "$LAUNCHED" | awk '{print $NF}')
   echo "   launched: $LAUNCHED"
   DATA=$(xcrun simctl get_app_container "$DEV" "$BID" data)

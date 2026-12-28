@@ -27,13 +27,14 @@ jobs:
           uname -m
           xcrun simctl list runtimes | grep iOS
 
-      - name: Build the app for a phone (the same as the release build)
+      - name: Test the playtime, achievement and save-reading logic
         run: |
-          set -euo pipefail
-          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
-          mkdir -p build/device
-          xcrun --sdk iphoneos swiftc -O -swift-version 5 -parse-as-library -module-name Launcher2 \
-            -target arm64-apple-ios26.0 -sdk "$SDK" native/Sources/*.swift -o build/device/Launcher2
+          swiftc -swift-version 5 -parse-as-library native/Shared/Signal.swift native/Sources/PlayLog.swift \
+            native/Sources/Achievements.swift native/Sources/SaveReader.swift tests/LogicTests.swift -o logic
+          TZ=America/New_York ./logic
+
+      - name: Build the app for a phone (the same as the release build)
+        run: bash native/build.sh build/device "$GITHUB_RUN_NUMBER"
 
       - name: Build the test app for the simulator
         run: |
@@ -42,7 +43,7 @@ jobs:
           ARCH="$(uname -m)"
           APP=build/Launcher2Tests.app
           mkdir -p "$APP"
-          SRC=$(ls native/Sources/*.swift | grep -v '/App.swift$')
+          SRC=$(ls native/Sources/*.swift native/Shared/*.swift | grep -v '/App.swift$')
           xcrun --sdk iphonesimulator swiftc -Onone -swift-version 5 -parse-as-library -module-name Launcher2 \
             -target "$ARCH-apple-ios26.0-simulator" -sdk "$SDK" $SRC tests/AppTests.swift -o "$APP/Launcher2Tests"
           cp native/Info.plist "$APP/Info.plist"
@@ -54,6 +55,8 @@ jobs:
           codesign --force --sign - "$APP"
 
       - name: Run the tests in the simulator
+        env:
+          ONLY: ${{ contains(github.event.head_commit.message, '[quick]') && 'play' || '' }}
         run: bash tests/run-tests.sh build/Launcher2Tests.app results
 
       - name: Share the results on the app-test-results branch

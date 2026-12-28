@@ -31,32 +31,7 @@ jobs:
           ls native native/Sources
 
       - name: Build the app
-        run: |
-          set -euo pipefail
-          # Apple's on-device AI needs Xcode 26 or newer: use the newest one installed
-          XC="$(ls -d /Applications/Xcode_2[6-9]*.app 2>/dev/null | grep -v -i -E 'beta|release_candidate' | sort -V | tail -1 || true)"
-          if [ -z "$XC" ]; then echo "No Xcode 26 on this machine:"; ls -d /Applications/Xcode*.app; exit 1; fi
-          sudo xcode-select -s "$XC/Contents/Developer"
-          xcodebuild -version
-          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
-          echo "SDK: $SDK"
-          APP=build/Payload/Launcher2.app
-          mkdir -p "$APP"
-          if ! xcrun --sdk iphoneos swiftc -O -swift-version 5 -parse-as-library -module-name Launcher2 \
-               -target arm64-apple-ios26.0 -sdk "$SDK" native/Sources/*.swift -o "$APP/Launcher2"; then
-            echo "Macro plugins in this Xcode:"
-            find "$(xcode-select -p)" -name "*Macros*.dylib" -path "*plugins*" 2>/dev/null | head -20
-            exit 1
-          fi
-          cp native/Info.plist "$APP/Info.plist"
-          cp native/AppIcon60x60@2x.png native/AppIcon60x60@3x.png "$APP/"
-          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $GITHUB_RUN_NUMBER" "$APP/Info.plist"
-          plutil -convert binary1 "$APP/Info.plist"
-          printf 'APPL????' > "$APP/PkgInfo"
-          codesign --force --sign - --timestamp=none "$APP" || echo "Skipped ad-hoc signing; FlareStore signs the app anyway"
-          cd build
-          zip -qry Launcher2.ipa Payload
-          ls -l Launcher2.ipa
+        run: bash native/build.sh build "$GITHUB_RUN_NUMBER"
 
       - name: Put it on the Releases page
         env:

@@ -21,6 +21,21 @@ final class AppStore: ObservableObject {
     @Published var artProgress: String? = nil       // finding art for every game
     @Published var artMatches: [String: [ArtFinder.Match]] = [:]   // games that share a name, to pick from
 
+    // Playtime and achievements (see Tracking.swift)
+    @Published var play = PlayLog() { didSet { schedulePlaySave() } }
+    @Published var page: PlayPage? = nil                 // the playtime page, when it's open
+    @Published var unlockedNow: [Achievement] = []       // just unlocked, showing at the top
+    @Published var askAbout: PlaySession? = nil          // a long estimate to check with you
+    @Published var saveChecks: [String: SaveCheck] = [:]  // what watched save values say, by achievement
+    var tracking = false
+    var settling: Task<Void, Never>? = nil
+    var awayAt = Date().timeIntervalSince1970            // when the launcher last wasn't in front
+    var backAt = Date().timeIntervalSince1970            // when it last came back
+    var backAwake = ProcessInfo.processInfo.systemUptime
+    var beforeOpening: OpenedGame? = nil
+    private var playSaveTask: Task<Void, Never>?
+    private var unlockTask: Task<Void, Never>?
+
     var artChoices: [String: [CardShape: [URL]]] = [:]   // pictures found online, for "Try another"
     var artIndex: [String: Int] = [:]
 
@@ -117,6 +132,9 @@ final class AppStore: ObservableObject {
     private func load() {
         loading = true
         defer { loading = false }
+        if let data = try? Data(contentsOf: Paths.play), let saved = try? JSONDecoder().decode(PlayLog.self, from: data) {
+            play = saved
+        }
         guard let data = try? Data(contentsOf: Paths.state),
               let saved = try? JSONDecoder().decode(SavedState.self, from: data) else { return }
         games = saved.games
@@ -139,6 +157,34 @@ final class AppStore: ObservableObject {
         let state = SavedState(games: games, settings: settings, selection: selection)
         if let data = try? JSONEncoder().encode(state) {
             try? data.write(to: Paths.state, options: .atomic)
+        }
+    }
+
+    private func schedulePlaySave() {
+        guard !loading else { return }
+        playSaveTask?.cancel()
+        playSaveTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            guard !Task.isCancelled else { return }
+            self?.savePlayNow()
+        }
+    }
+
+    func savePlayNow() {
+        playSaveTask?.cancel()
+        if let data = try? JSONEncoder().encode(play) { try? data.write(to: Paths.play, options: .atomic) }
+    }
+
+    /// Shows achievements at the top of the screen for a few seconds.
+    func showUnlocked(_ list: [Achievement]) {
+        guard !list.isEmpty else { return }
+        if settings.haptics { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+        withAnimation(.spring(response: 0.5, dampingFraction: 0.8)) { unlockedNow = list }
+        unlockTask?.cancel()
+        unlockTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 5_000_000_000)
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeIn(duration: 0.25)) { self?.unlockedNow = [] }
         }
     }
 
@@ -184,6 +230,7 @@ final class AppStore: ObservableObject {
         let id = game.id
         let title = game.title
         launchedAt = Date()
+        noteOpened(game)
         withAnimation(.easeOut(duration: 0.25)) { launching = game }
         Task { [weak self] in
             let opened = await UIApplication.shared.open(url, options: [:])
@@ -192,7 +239,9 @@ final class AppStore: ObservableObject {
                 if let i = self.games.firstIndex(where: { $0.id == id }) {
                     self.games[i].played = Date().timeIntervalSince1970 * 1000
                 }
+                await self.schedulePops(for: id)
             } else {
+                self.openingFailed()
                 withAnimation(.easeOut(duration: 0.2)) { self.launching = nil }
                 self.show("\(title) didn't open. If iPhone asked “Open in \(title)?”, tap Open. It only asks once per game.", seconds: 8)
             }
@@ -241,6 +290,8 @@ final class AppStore: ObservableObject {
         }
         if let i = games.firstIndex(where: { $0.id == g.id }) {
             g.art = games[i].art   // art found online is managed separately, so keep the newest
+            g.folder = games[i].folder   // and so is the game's folder
+            g.folderName = games[i].folderName
             games[i] = g
         } else {
             games.append(g)
@@ -378,6 +429,7 @@ final class AppStore: ObservableObject {
         if let a = backup.accent { settings.accent = a }
         if let h = backup.header, !h.isEmpty { settings.header = h }
         if let s = backup.shape { settings.shape = s }
+        if let times = backup.play { play.merge(times) }
         selection = imported.first?.id
         show("Brought in \(imported.count) game\(imported.count == 1 ? "" : "s")")
         for entry in backup.entries {
@@ -390,9 +442,10 @@ final class AppStore: ObservableObject {
         let settings = self.settings
         let accent = self.accent.hexString
         let selected = games.firstIndex { $0.id == selection } ?? 0
+        let play = self.play
         busy = "Making the backup…"
         let url = await Task.detached(priority: .userInitiated) {
-            BackupIO.write(games: games, settings: settings, accent: accent, current: selected)
+            BackupIO.write(games: games, settings: settings, accent: accent, current: selected, play: play)
         }.value
         busy = nil
         if url == nil { show("Couldn't make the backup") }
@@ -416,6 +469,7 @@ enum BackupIO {
         var accent: String? = nil
         var header: String? = nil
         var shape: CardShape? = nil
+        var play: PlayLog? = nil
     }
 
     /// Reads a picked or shared file, letting iCloud download it first if it has to.
@@ -478,6 +532,9 @@ enum BackupIO {
         out.accent = ui["accent"] as? String
         out.header = ui["header"] as? String
         if let s = ui["shape"] as? String { out.shape = s == "circle" ? .square : CardShape(rawValue: s) }
+        if let times = root["play"], let data = try? JSONSerialization.data(withJSONObject: times) {
+            out.play = try? JSONDecoder().decode(PlayLog.self, from: data)
+        }
         return out
     }
 
@@ -495,7 +552,7 @@ enum BackupIO {
         return g
     }
 
-    static func write(games: [Game], settings: Prefs, accent: String, current: Int) -> URL? {
+    static func write(games: [Game], settings: Prefs, accent: String, current: Int, play: PlayLog = PlayLog()) -> URL? {
         var list: [[String: Any]] = []
         var images: [String: String] = [:]
         var crops: [String: Any] = [:]
@@ -512,6 +569,7 @@ enum BackupIO {
             }
             list.append(item)
         }
+        let times = (try? JSONEncoder().encode(play)).flatMap { try? JSONSerialization.jsonObject(with: $0) }
         let root: [String: Any] = [
             "app": "game-launcher",
             "v": 7,
@@ -521,7 +579,8 @@ enum BackupIO {
             "ui": ["accent": accent, "header": settings.header, "shape": settings.shape.classic.rawValue],
             "mine": [Any](),
             "images": images,
-            "crops": crops
+            "crops": crops,
+            "play": times ?? [String: Any]()
         ]
         guard let data = try? JSONSerialization.data(withJSONObject: root) else { return nil }
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("game-launcher-backup.json")
