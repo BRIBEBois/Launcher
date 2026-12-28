@@ -56,6 +56,11 @@ final class EngineHost: GameHost {
 
     func needs(jit: Bool) -> [HostNeed] {
         var list: [HostNeed] = []
+        // iOS only lets an app signed for development run code from its own storage, so this goes for every game
+        if !LCUtils.strataCanDebug() {
+            list.append(HostNeed(id: "debug", title: "Launcher 2 needs a development certificate",
+                                 detail: "Games can't run inside an app signed with a distribution certificate, with or without JIT. FlareStore's Standard and Premium plans have the development kind. A new certificate can mean deleting Launcher 2 first, so back up your saves before you switch."))
+        }
         if LCUtils.liveProcessBundleIdentifier() == nil {
             list.append(HostNeed(id: "extensions", title: "Launcher 2 was signed without its extensions",
                                  detail: "Sign it again with extensions kept. Games can't run beside the launcher without them."))
@@ -68,10 +73,7 @@ final class EngineHost: GameHost {
             list.append(HostNeed(id: "certificate", title: "Add your signing certificate",
                                  detail: "Games stored inside have to be signed with the same certificate as Launcher 2. Import the .p12 file you use in FlareStore under Certificate below. It stays in this phone's keychain."))
         }
-        if jit && !LCUtils.strataCanDebug() {
-            list.append(HostNeed(id: "debug", title: "This certificate doesn't allow JIT",
-                                 detail: "It takes a development certificate. Native games don't need it."))
-        } else if jit && !FileManager.default.fileExists(atPath: LiveBoardBuiltInJIT.pairingURL.path) {
+        if jit && !FileManager.default.fileExists(atPath: LiveBoardBuiltInJIT.pairingURL.path) {
             list.append(HostNeed(id: "pairing", title: "Set up JIT", detail: "Import the pairing file once under JIT below."))
         }
         return list
