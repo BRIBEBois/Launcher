@@ -16,7 +16,7 @@ bash engine/Scripts/fetch-libidevice.sh
 if ! xcodebuild archive -project engine/LiveContainer.xcodeproj -scheme LiveContainer -configuration Release \
      -sdk iphoneos -arch arm64 -derivedDataPath "$OUT/derived" -archivePath "$OUT/one" > "$OUT/xcodebuild.log" 2>&1; then
   echo "The build failed:"
-  grep -E "error:|fatal|Undefined symbol|ld: " "$OUT/xcodebuild.log" | sort -u | cut -c1-600 | head -80 || true
+  grep -E "error:|fatal|Undefined symbol|ld: " "$OUT/xcodebuild.log" | sort -u | cut -c1-600 | head -120 || true
   echo "--- end of the log"
   tail -40 "$OUT/xcodebuild.log" | cut -c1-400
   exit 1

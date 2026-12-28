@@ -26,11 +26,7 @@ jobs:
           TZ=America/New_York ./logic
 
   build:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-15, macos-15-intel]   # whichever machine comes free first
-    runs-on: ${{ matrix.os }}
+    runs-on: macos-15
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
@@ -38,12 +34,14 @@ jobs:
           submodules: true
 
       - name: Build
-        run: bash engine/build.sh build "$GITHUB_RUN_NUMBER"
+        run: |
+          defaults write com.apple.dt.Xcode IDEBuildingContinueBuildingAfterErrors -bool YES
+          bash engine/build.sh build "$GITHUB_RUN_NUMBER"
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: one-app-${{ matrix.os }}
+          name: one-app
           path: |
             build/Launcher2-one.ipa
             build/xcodebuild.log
