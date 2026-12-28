@@ -110,8 +110,10 @@ extension AppStore {
             return
         }
         await settle(now: now, awake: awake, back: false)
-        if let on = play.running, let game = play.opened?.game, on.at - (play.opened?.at ?? 0) < 3600 {
-            await schedulePops(for: game)
+        // Only when it's clear which game it is: the one just opened from here, or the one you were just in
+        if let on = play.running, let o = play.opened {
+            let last = play.sessions.last
+            if on.at - o.at < 20 || (last?.game == o.game && on.at - (last?.end ?? 0) < 600) { await schedulePops(for: o.game) }
         }
     }
 
@@ -141,7 +143,7 @@ extension AppStore {
             askAbout = last   // a long guess, so check before anything unlocks
             return
         }
-        await finishPlay(Set(made.map(\.game)))
+        if returned || !made.isEmpty { await finishPlay(Set(made.map(\.game))) }
     }
 
     /// After playing: look at the saves, unlock what was reached and clear any pop-ups still waiting.

@@ -411,8 +411,8 @@ struct SettingsView: View {
                         HStack {
                             Label("Exact timing", systemImage: "timer")
                             Spacer()
-                            Text(store.play.lastOff == nil ? "Set up" : "On")
-                                .foregroundStyle(store.play.lastOff == nil ? Color.orange : Color.secondary)
+                            Text(store.play.focusWorks ? "On" : "Set up")
+                                .foregroundStyle(store.play.focusWorks ? Color.secondary : Color.orange)
                         }
                     }
                     Toggle("Pop up when an achievement unlocks", isOn: pops)

@@ -14,7 +14,12 @@ concurrency:
 
 jobs:
   test:
-    runs-on: macos-15-intel
+    # Whichever kind of Mac is free first
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel, macos-15]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 55
     steps:
       - uses: actions/checkout@v5
@@ -64,6 +69,7 @@ jobs:
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
+          BRANCH: claude/app-test-results${{ matrix.os == 'macos-15' && '-arm' || '' }}
         run: |
           mkdir -p results/jpg
           cd results
@@ -72,11 +78,11 @@ jobs:
           done
           rm -rf shots
           echo "$GITHUB_SHA run $GITHUB_RUN_ID" > source.txt
-          git init -q -b claude/app-test-results
+          git init -q -b "$BRANCH"
           git add -A
           git -c user.name="app tests" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
             commit -q -m "Test results from run $GITHUB_RUN_ID"
-          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:claude/app-test-results
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:"$BRANCH"
           echo "pushed $(ls jpg | wc -l) screenshots"
 
       - name: Pass only if every check passed on both iPhones

@@ -44,6 +44,7 @@ struct PlayLog: Codable, Equatable {
     var signals: [FocusSignal] = []         // heard but not added up yet
     var lastSignal: FocusSignal? = nil      // the newest one ever heard
     var signalCount = 0
+    var onCount = 0                         // how many of them said a game opened
     var lastOff: FocusSignal? = nil         // the newest one for leaving a game
     var blind = false                       // the extension couldn't take back the app's pop-ups last time
     var custom: [Achievement] = []
@@ -66,6 +67,7 @@ struct PlayLog: Codable, Equatable {
         signals = read(.signals, [])
         lastSignal = (try? c.decodeIfPresent(FocusSignal.self, forKey: .lastSignal)) ?? nil
         signalCount = read(.signalCount, 0)
+        onCount = read(.onCount, 0)
         lastOff = (try? c.decodeIfPresent(FocusSignal.self, forKey: .lastOff)) ?? nil
         blind = read(.blind, false)
         custom = read(.custom, [])
@@ -95,6 +97,7 @@ struct PlayLog: Codable, Equatable {
         guard !new.isEmpty else { return }
         signals += new
         signalCount += new.count
+        onCount += new.filter(\.on).count
         if let newest = new.max(by: { $0.at < $1.at }), newest.at >= (lastSignal?.at ?? 0) { lastSignal = newest }
         for off in new.filter({ !$0.on }).sorted(by: { $0.at < $1.at }) where off.at >= (lastOff?.at ?? 0) {
             lastOff = off
@@ -102,8 +105,20 @@ struct PlayLog: Codable, Equatable {
         }
     }
 
+    /// Whether the Focus has been heard turning both on and off, so timing is exact.
+    var focusWorks: Bool { onCount > 0 && lastOff != nil }
+
+    /// Whether the filter was added but its switch was left off, so games opening are never heard.
+    var switchLeftOff: Bool { onCount == 0 && signalCount > 1 }
+
+    /// Whether a game's latest time is only a guess although exact timing works, so it's probably missing from the Focus.
+    func missingFromFocus(_ game: String) -> Bool {
+        guard focusWorks, let last = sessions.last(where: { $0.game == game }), !last.exact else { return false }
+        return last.start > (sessions.first { $0.exact }?.start ?? .infinity)
+    }
+
     /// Whether pop-ups set to appear while playing are sure to be taken back when the game closes.
-    var canCancelPops: Bool { lastOff != nil && !blind }
+    var canCancelPops: Bool { focusWorks && !blind }
 
     /// Whether word that the game closed is probably still on its way.
     var expectsSignal: Bool {

@@ -144,7 +144,7 @@ struct TimePage: View {
     }
 
     private var timing: some View {
-        let on = store.play.lastOff != nil
+        let on = store.play.focusWorks
         return Section {
             NavigationLink(value: PlayRoute.focus) {
                 HStack {
@@ -345,6 +345,11 @@ struct GameTimePage: View {
                 if days.contains(where: { $0.seconds > 0 }) {
                     WeekChart(days: days, colour: store.accent)
                 }
+                if log.missingFromFocus(gameID) {
+                    Label("These times are estimates. Add \(title) to your Focus to time it exactly.", systemImage: "timer")
+                        .font(.footnote)
+                        .foregroundStyle(Color.secondary)
+                }
                 if let before = log.earlier[gameID], before > 0 {
                     HStack {
                         Text("Before the launcher")
@@ -443,7 +448,7 @@ struct FocusGuide: View {
 
     var body: some View {
         let log = store.play
-        let on = log.lastOff != nil
+        let on = log.focusWorks
         List {
             Section {
                 HStack(spacing: 14) {
@@ -451,7 +456,7 @@ struct FocusGuide: View {
                         .font(.system(size: 28))
                         .foregroundStyle(on ? Color.green : Color.secondary)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(on ? "Exact timing is on" : "Not set up yet")
+                        Text(on ? "Exact timing is on" : log.signalCount > 0 ? "Almost there" : "Not set up yet")
                             .font(.headline)
                         Text(status(log))
                             .font(.subheadline)
@@ -491,6 +496,7 @@ struct FocusGuide: View {
     }
 
     private func status(_ log: PlayLog) -> String {
+        if log.switchLeftOff { return "Launcher 2 is in your Focus, but Track playtime is switched off there. See step 4." }
         if let last = log.lastSignal {
             return (last.on ? "A game opened " : "A game closed ") + PlayText.when(last.at).lowercasedFirst
         }

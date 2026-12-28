@@ -1010,7 +1010,7 @@ final class TestRunner: ObservableObject {
         expect(store.play.signalCount == 1 && store.play.lastSignal?.on == true, "the app didn't hear the Focus turn on (\(store.play.signalCount))")
         do { _ = try await PlayingFocusFilter().perform() } catch { expect(false, "the Focus filter failed turning off: \(error)") }
         await wait(0.6)
-        expect(store.play.signalCount == 2 && store.play.lastOff != nil, "the app didn't hear the Focus turn off (\(store.play.signalCount))")
+        expect(store.play.signalCount == 2 && store.play.focusWorks, "the app didn't hear the Focus turn off (\(store.play.signalCount))")
         expect(store.play.sessions.isEmpty, "a second of play was counted: \(store.play.sessions)")
         log("the phone passes signals by: \(FocusMailbox.link)")
 
