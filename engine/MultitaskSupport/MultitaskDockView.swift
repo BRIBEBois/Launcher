@@ -299,7 +299,8 @@ class AppInfoProvider {
         super.init()
         NotificationCenter.default.addObserver(forName: Notification.Name("StrataMinimizeAllWindows"), object: nil, queue: .main) { [weak self] _ in self?.minimizeAllWindows() }
         LCUtils.strataSetSwitcherLiveProvider({ key in MultitaskDockManager.shared.liveView(forKey: key ?? "") }, front: { MultitaskDockManager.shared.frontKey() })
-        keyWindow!.rootViewController!.view.subviews.first!.addSubview(self.windowHostingView)
+        let home: UIView = keyWindow!.rootViewController!.view
+        (home.subviews.first ?? home).addSubview(self.windowHostingView)   // the launcher may not have any views of its own there
         setupDockView()
         let observer = Unmanaged.passUnretained(self).toOpaque()
         CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), observer, { _, pointer, _, _, _ in
