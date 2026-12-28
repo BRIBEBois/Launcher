@@ -47,8 +47,9 @@ for name, bundle in (("app", app), ("extension", ext)):
     print(f"  intents: {', '.join(actions) or 'none'}")
     if not found: ok = False; continue
     text = json.dumps(found)
-    print("  filter:", text[:900])
-    if "focus" not in text.lower().replace("playingfocusfilter", ""):
+    system = {k: v for k, v in found.items() if "system" in k.lower() or "protocol" in k.lower()}
+    print("  filter:", json.dumps(system)[:700])
+    if "focus" not in json.dumps(system).lower():
         print("  it isn't marked as a Focus filter"); ok = False
 info = plistlib.load(open(os.path.join(ext, "Info.plist"), "rb"))
 print("extension point:", info.get("EXAppExtensionAttributes"))

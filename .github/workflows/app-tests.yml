@@ -50,7 +50,8 @@ jobs:
           /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier io.github.bribebois.launcher2.tests" \
             -c "Set :CFBundleExecutable Launcher2Tests" -c "Set :CFBundleDisplayName Launcher tests" \
             -c "Delete :CFBundleSupportedPlatforms" -c "Add :CFBundleSupportedPlatforms array" \
-            -c "Add :CFBundleSupportedPlatforms:0 string iPhoneSimulator" "$APP/Info.plist"
+            -c "Add :CFBundleSupportedPlatforms:0 string iPhoneSimulator" \
+            -c "Add :UIDeviceFamily array" -c "Add :UIDeviceFamily:0 integer 1" "$APP/Info.plist"
           cp native/AppIcon60x60@*.png "$APP/"
           codesign --force --sign - "$APP"
 

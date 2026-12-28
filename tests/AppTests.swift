@@ -1100,7 +1100,7 @@ final class TestRunner: ObservableObject {
         for (d, h, m) in [(1, 17, 40.0), (3, 18, 55), (6, 12, 35)] { session(store, long.id, daysAgo: d, hour: h, minutes: m, exact: d != 3) }
         for (d, h, m) in [(2, 11, 20.0), (4, 9, 15)] { session(store, shop.id, daysAgo: d, hour: h, minutes: m) }
         session(store, "", daysAgo: 1, hour: 22, minutes: 42)
-        store.play.earlier = [ids[6]: 31 * 3600]
+        store.play.earlier = [ids[6]: 31.0 * 3600]
         store.play.names = Dictionary(uniqueKeysWithValues: store.games.map { ($0.id, $0.title) })
         store.keep(Achievement(id: "boss", title: "Beat the Final Boss", icon: "crown.fill", tier: .gold, game: long.id, rule: AchievementRule(kind: .manual), custom: true))
         await store.celebrate()
@@ -1143,7 +1143,7 @@ final class TestRunner: ObservableObject {
             // The main screen still fits with the time under the title and the extra button
             screen = .home
             await wait(0.6)
-            store.play.earlier[long.id] = 1234 * 3600 + 40 * 60   // the longest line it could need
+            store.play.earlier[long.id] = 1234.0 * 3600 + 2400   // the longest line it could need
             for style in CarouselStyle.allCases {
                 pick(store, carousel: style)
                 for shape in CardShape.allCases {
