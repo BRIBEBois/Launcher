@@ -400,7 +400,7 @@ class LCAppModel: ObservableObject, Hashable {
         } else if multitask, #available(iOS 16.0, *) {
             // Full screen from the start when it runs beside the launcher, and shown once its window is ready
             let pid = try await LCUtils.launchMultitaskGuestApp(appInfo.displayName(), fullScreen: seamless)
-            if seamless, #available(iOS 17.4, *) { LCUtils.strataPresentFullscreenGuest(withPID: pid.int32Value) }
+            if seamless, let pid, #available(iOS 17.4, *) { LCUtils.strataPresentFullscreenGuest(withPID: pid.int32Value) }
         } else {
             if #available(iOS 26.0, *), FileManager.default.fileExists(atPath: "\(appInfo.bundlePath()!)/Frameworks/MetalANGLE.framework/MetalANGLE") {
                 let fileContents = "\(appInfo.bundlePath()!)/Frameworks/MetalANGLE.framework/MetalANGLE".data(using: .utf8)
