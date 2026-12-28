@@ -1,0 +1,4 @@
+.DS_Store
+xcuserdata
+# Fetched and checked by Scripts/fetch-libidevice.sh
+Vendor/StikJIT/idevice/libidevice_ffi.a

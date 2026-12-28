@@ -2,6 +2,7 @@
 
 import SwiftUI
 
+#if !ONE_APP   // the one app starts from engine/LiveContainerSwiftUI/Launcher2/OneApp.swift
 @main
 struct LauncherApp: App {
     @StateObject private var store = AppStore()
@@ -23,3 +24,4 @@ struct LauncherApp: App {
         }
     }
 }
+#endif

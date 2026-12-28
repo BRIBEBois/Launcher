@@ -1,0 +1,8 @@
+// Launcher 2 (one app). Test builds have their own ID, so the Launcher 2 on your phone and its data stay as they are.
+
+DEVELOPMENT_TEAM[config=Debug] = AAAAA11111
+DEVELOPMENT_TEAM[config=Release] = AAAAA11111
+
+DEVELOPMENT_TEAM_SUFFIX =
+APP_GROUP_SIDESTORE = group.io.github.bribebois.launcher2
+LIVECONTAINER_BUNDLE_IDENTIFIER = io.github.bribebois.launcher2.one

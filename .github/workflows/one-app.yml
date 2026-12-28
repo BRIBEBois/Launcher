@@ -1,0 +1,33 @@
+name: One app
+
+on:
+  push:
+    branches: [claude/one-app]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: one-app
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: true
+
+      - name: Build
+        run: bash engine/build.sh build "$GITHUB_RUN_NUMBER"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: one-app
+          path: |
+            build/Launcher2-one.ipa
+            build/xcodebuild.log
+          if-no-files-found: warn

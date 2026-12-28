@@ -1,6 +1,6 @@
 // Tests for the playtime, achievement and save-reading logic. They need no phone or simulator:
 //   swiftc -swift-version 5 -parse-as-library native/Shared/Signal.swift native/Sources/PlayLog.swift \
-//     native/Sources/Achievements.swift native/Sources/SaveReader.swift tests/LogicTests.swift -o logic && ./logic
+//     native/Sources/Achievements.swift native/Sources/SaveReader.swift native/Sources/Hosted.swift tests/LogicTests.swift -o logic && ./logic
 
 import Foundation
 
@@ -15,6 +15,7 @@ struct LogicTests {
 
     static func main() {
         timing()
+        hosted()
         totals()
         storage()
         changesByHand()
@@ -218,6 +219,87 @@ struct LogicTests {
         made = log.settle(back(1100))
         expect(made.count == 1 && made[0].game == "hades" && log.opened?.counted == true, "a slow start wasn't counted: \(made)")
         expect(log.settle(back(1200)).isEmpty, "a slow start was counted twice")
+    }
+
+    // MARK: Games in the host
+
+    static func stretch(_ from: Double, _ to: Double, _ bundle: String = "com.example.hades.app", id: String = "s1", done: Bool = true) -> HostedStretch {
+        HostedStretch(id: id, key: "local:" + bundle, name: "Hades II", start: t0 + from, end: t0 + to, done: done)
+    }
+
+    static func hosted() {
+        let links = ["hades": Hosted.link("com.example.hades.app"), "zelda": "zelda://"]
+        expect(Hosted.bundle(links["hades"]!) == "com.example.hades.app", "the link doesn't give its game back: \(links["hades"]!)")
+        expect(Hosted.bundle("zelda://") == nil && Hosted.bundle("") == nil, "a direct link looks hosted")
+        expect(Hosted.bundle(Hosted.link("My Game & Co.app")) == "My Game & Co.app", "a name with spaces doesn't survive the link")
+
+        // No Focus: the host's time replaces the estimate
+        var log = opened()
+        var made = log.addHosted([stretch(3, 1803)], links: links)
+        expect(made.count == 1 && made[0].game == "hades" && made[0].exact && abs(made[0].length - 1800) < 0.01, "a hosted game wasn't timed: \(made)")
+        expect(log.settle(back(2400)).isEmpty && abs(log.total("hades") - 1800) < 0.01, "the estimate was added on top: \(log.total("hades"))")
+        expect(log.addHosted([stretch(3, 1803)], links: links).isEmpty, "the same file counted twice")
+
+        // The Focus saw it too, in either order
+        log = opened()
+        log.addHosted([stretch(3, 1803)], links: links)
+        log.hear([on(1.5), off(1806)])
+        log.settle(back(1900))
+        expect(abs(log.total(nil) - 1800) < 0.01, "Focus and host both counted: \(log.total(nil))")
+        log = opened()
+        log.hear([on(1.5), off(1806)])
+        log.settle(back(1900))
+        log.addHosted([stretch(3, 1803)], links: links)
+        expect(abs(log.total(nil) - 1800) < 0.01 && log.sessions.count == 1, "the late host file was added on top: \(log.sessions)")
+
+        // Straight from a direct game into a hosted one under one Focus: both keep their own time
+        log = opened("zelda")
+        log.hear([on(1), off(5400)])
+        log.addHosted([stretch(3600, 5400)], links: links)
+        log.settle(back(5500))
+        expect(abs(log.total("zelda") - 3599) < 0.01 && abs(log.total("hades") - 1800) < 0.01, "two games in one Focus: \(log.total("zelda")), \(log.total("hades"))")
+
+        // Minimised for a while and brought back: two stretches, one go
+        log = opened()
+        log.addHosted([stretch(0, 600, id: "a"), stretch(700, 1300, id: "b")], links: links)
+        expect(log.sessions.count == 2 && log.sittings("hades").count == 1 && abs(log.total("hades") - 1200) < 0.01, "minimising went wrong")
+
+        // Opened in the host itself before it was in the launcher, then added
+        log = PlayLog()
+        log.addHosted([stretch(0, 900)], links: [:])
+        expect(log.ranking().first?.game == "host:com.example.hades.app" && log.names["host:com.example.hades.app"] == "Hades II", "a game the launcher doesn't know was lost")
+        log.addHosted([], links: links)
+        expect(abs(log.total("hades") - 900) < 0.01, "its time didn't move over")
+
+        // Misfires and nonsense clocks don't count
+        log = PlayLog()
+        expect(log.addHosted([stretch(0, 5), stretch(50, 10, id: "x"), stretch(0, 90 * 3600, id: "y")], links: links).isEmpty, "a misfire counted")
+
+        // It reaches achievements like any other time
+        log = opened()
+        log.addHosted([stretch(0, 3700)], links: links)
+        let new = log.unlockNew(Achievement.builtIn([(id: "hades", title: "Hades II")]), library: ["hades"], now: t0 + 3700)
+        expect(new.contains { $0.id == "game:hades:hours:1" } && new.contains { $0.id == "all:hours:1" }, "an hour in the host unlocked nothing: \(new.map(\.id))")
+
+        // The files: finished ones are read, one still being written is left alone, an abandoned one is picked up
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let now = t0 + 1000
+        for s in [stretch(0, 500, id: "done"), stretch(600, 995, id: "open", done: false), stretch(100, 400, id: "killed", done: false)] {
+            try? JSONEncoder().encode(s).write(to: folder.appendingPathComponent(s.id + ".json"))
+        }
+        try? Data("{".utf8).write(to: folder.appendingPathComponent("broken.json"))
+        let found = HostedInbox.read([folder], now: now)
+        expect(Set(found.map(\.stretch.id)) == ["done", "killed"], "read the wrong files: \(found.map(\.stretch.id))")
+        HostedInbox.clear(found.map(\.file))
+        let left = Set((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [])
+        expect(left == ["open.json", "broken.json"], "cleared the wrong files: \(left)")
+        // What the host really writes, when a sample is given
+        if let sample = ProcessInfo.processInfo.environment["HOST_SAMPLE"] {
+            let real = HostedInbox.read([URL(fileURLWithPath: sample)], now: Date().timeIntervalSince1970 + 60)
+            expect(real.count == 2 && real.allSatisfy { $0.stretch.bundle == "com.example.hades.app" }, "couldn't read the host's own files: \(real)")
+        }
+        try? FileManager.default.removeItem(at: folder)
     }
 
     // MARK: Totals

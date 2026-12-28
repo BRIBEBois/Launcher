@@ -1,0 +1,6 @@
+[submodule "engine/OpenSSL"]
+	path = engine/OpenSSL
+	url = https://github.com/krzyzanowskim/OpenSSL
+[submodule "engine/litehook"]
+	path = engine/litehook
+	url = https://github.com/LiveContainer/litehook

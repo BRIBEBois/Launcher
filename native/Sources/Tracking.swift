@@ -96,7 +96,21 @@ extension AppStore {
             await hearNew()
         }
         guard !Task.isCancelled else { return }
+        let hosted = addHosted()
         await settle(now: backAt, awake: backAwake, back: true)
+        if !hosted.isEmpty { await finishPlay(hosted) }
+    }
+
+    /// Adds what the game host timed, and says which games it was.
+    private func addHosted() -> Set<String> {
+        let found = HostedInbox.read(HostedInbox.folders(Signing.appGroups), now: Date().timeIntervalSince1970)
+        let links = Dictionary(uniqueKeysWithValues: games.map { ($0.id, $0.link) })
+        let made = play.addHosted(found.map(\.stretch), links: links)
+        if !found.isEmpty {
+            savePlayNow()
+            HostedInbox.clear(found.map(\.file))
+        }
+        return Set(made.map(\.game))
     }
 
     /// A signal came while the app is around, usually with a game in front.
