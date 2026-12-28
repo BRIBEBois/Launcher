@@ -41,6 +41,10 @@ struct TestRoot: View {
         case .editor(let game): GameEditor(game: game, isNew: false)
         case .settings: SettingsView()
         case .preview: PreviewScreen()
+        case .play(let page): PlayView(page: page).id(page.id)
+        case .achievement(let item): AchievementEditor(item: item, isNew: true).id(item.id)
+        case .browser(let game): NavigationStack { SaveBrowser(game: game) { _ in } }
+        case .guide: NavigationStack { FocusGuide() }
         }
     }
 }
@@ -64,7 +68,7 @@ struct PreviewScreen: View {
 
 @MainActor
 final class TestRunner: ObservableObject {
-    enum Screen: Equatable { case home, editor(Game), settings, preview }
+    enum Screen: Equatable { case home, editor(Game), settings, preview, play(PlayPage), achievement(Achievement), browser(Game), guide }
 
     @Published var screen: Screen = .home
     var probes: [String: CGRect] = [:]
@@ -568,8 +572,10 @@ final class TestRunner: ObservableObject {
             return r
         }
         let top = find("topbar"), card = find("card"), title = find("title"), play = find("play"), options = find("options")
+        let line = find("subtitle")
         let slack: CGFloat = 1.5
-        for (name, rect) in [("top bar", top), ("card", card), ("title", title), ("play button", play), ("options button", options)] {
+        if let line, let play, line.insetBy(dx: slack, dy: slack).intersects(play) { issues.append("the line under the title overlaps the play button") }
+        for (name, rect) in [("top bar", top), ("card", card), ("title", title), ("line under the title", line), ("play button", play), ("options button", options)] {
             guard let r = rect else { continue }
             if r.minY < safe.minY - slack || r.maxY > safe.maxY + slack {
                 issues.append("\(name) runs off the screen (y \(Int(r.minY))–\(Int(r.maxY)), screen \(Int(safe.minY))–\(Int(safe.maxY)))")
@@ -975,6 +981,206 @@ final class TestRunner: ObservableObject {
         await wait(0.8)
     }
 
+    // MARK: 6. Playtime and achievements
+
+    private func session(_ store: AppStore, _ game: String, daysAgo: Int, hour: Int, minutes: Double, exact: Bool = true) {
+        let calendar = Calendar.current
+        let day = calendar.date(byAdding: .day, value: -daysAgo, to: calendar.startOfDay(for: Date())) ?? Date()
+        let start = day.timeIntervalSince1970 + Double(hour) * 3600
+        store.play.sessions.append(PlaySession(game: game, start: start, end: start + minutes * 60, exact: exact))
+        store.play.sessions.sort { $0.start < $1.start }
+    }
+
+    private func playtimeTests(_ store: AppStore, long: Game) async {
+        log("6. playtime and achievements")
+        let ids = store.games.map(\.id)
+        store.settings.pops = nil
+        store.startTracking()
+        await wait(0.5)
+
+        // The real Focus filter, run the way iPhone runs it
+        store.play = PlayLog()
+        store.noteOpened(long)
+        store.goAway()
+        let filter = PlayingFocusFilter()
+        expect(filter.tracking == false, "the Focus filter's switch doesn't start off")
+        filter.tracking = true
+        do { _ = try await filter.perform() } catch { expect(false, "the Focus filter failed: \(error)") }
+        await wait(0.3)
+        expect(store.play.signalCount == 1 && store.play.lastSignal?.on == true, "the app didn't hear the Focus turn on (\(store.play.signalCount))")
+        do { _ = try await PlayingFocusFilter().perform() } catch { expect(false, "the Focus filter failed turning off: \(error)") }
+        await wait(0.6)
+        expect(store.play.signalCount == 2 && store.play.focusWorks, "the app didn't hear the Focus turn off (\(store.play.signalCount))")
+        expect(store.play.sessions.isEmpty, "a second of play was counted: \(store.play.sessions)")
+        log("the phone passes signals by: \(FocusMailbox.link)")
+
+        // Fifty minutes in a game, then back
+        let now = Date().timeIntervalSince1970
+        let up = ProcessInfo.processInfo.systemUptime
+        store.play = PlayLog()
+        store.play.opened = OpenedGame(game: long.id, at: now - 3010, awake: up - 3010)
+        store.awayAt = now - 3009
+        store.play.hear([FocusSignal(at: now - 3008, awake: up - 3008, on: true), FocusSignal(at: now - 8, awake: up - 8, on: false)])
+        store.comeBack()
+        await wait(1.5)
+        expect(store.play.sessions.count == 1 && store.play.sessions.first?.exact == true && abs((store.play.sessions.first?.length ?? 0) - 3000) < 1,
+               "fifty minutes came out as \(store.play.sessions)")
+        expect(store.play.unlocked["all:first"] != nil && store.unlockedNow.contains { $0.id == "all:first" }, "the first game didn't unlock anything")
+        expect(store.timeLine(long.id) == "50 min played", "the line under the title says \(store.timeLine(long.id) ?? "nothing")")
+        store.selection = long.id
+        screen = .home
+        await wait(0.6)
+        await wait(5.5)   // the real one has gone by now, so this one stays for the picture
+        store.unlockedNow = store.achievements.filter { $0.id == "all:first" }
+        await snap("play-unlocked")
+        store.unlockedNow = []
+
+        // No signals and three hours away: it asks, and nothing long unlocks before the answer
+        store.play = PlayLog()
+        store.play.opened = OpenedGame(game: long.id, at: now - 11_000, awake: up - 11_000)
+        store.awayAt = now - 10_999
+        store.comeBack()
+        await wait(1.5)
+        expect(store.askAbout != nil, "a three-hour guess wasn't checked (sessions \(store.play.sessions.map(\.length)))")
+        expect(store.play.unlocked.isEmpty, "something unlocked before the answer: \(store.play.unlocked.keys)")
+        await snap("play-asking")
+        store.answer(30)
+        await wait(0.8)
+        expect(store.askAbout == nil && abs(store.play.total(long.id) - 1800) < 1, "the answer wasn't used: \(store.play.total(long.id))")
+        expect(store.play.unlocked["all:session:3"] == nil && store.play.unlocked["all:first"] != nil, "the wrong things unlocked: \(store.play.unlocked.keys)")
+        store.unlockedNow = []
+
+        // A pretend game folder, picked once and read later
+        let folder = docs.appendingPathComponent("Schedule I")
+        let money = folder.appendingPathComponent("Saves/SaveGame_1/Money.json")
+        try? FileManager.default.createDirectory(at: money.deletingLastPathComponent(), withIntermediateDirectories: true)
+        func writeMoney(_ balance: Int, _ rank: Int) {
+            try? Data(#"{"DataType":"MoneyData","OnlineBalance":\#(balance),"Networth":\#(balance * 3),"LifetimeEarnings":\#(balance * 2)}"#.utf8).write(to: money)
+            try? Data(#"{"Rank":\#(rank),"Tier":2,"XP":\#(rank * 340),"Quests":[{"Title":"First delivery","Done":\#(rank > 3)},{"Title":"Grow room","Done":false}]}"#.utf8)
+                .write(to: folder.appendingPathComponent("Saves/SaveGame_1/Rank.json"))
+        }
+        writeMoney(1200, 3)
+        let shop = store.games.first { $0.title == "Schedule I" } ?? long
+        store.linkFolder(folder, to: shop.id)
+        await wait(1)
+        expect(store.games.first { $0.id == shop.id }?.folderName == "Schedule I", "the game's folder wasn't kept")
+        store.keep(Achievement(id: "rich", title: "Big Money", icon: "dollarsign.circle.fill", tier: .gold, game: shop.id,
+                               rule: AchievementRule(kind: .save, save: SaveTarget(file: "Saves/SaveGame_1/Money.json", key: "OnlineBalance", number: 5000)), custom: true))
+        await wait(1)
+        expect(store.play.unlocked["rich"] == nil && store.saveChecks["rich"]?.value == 1200, "watching the save: \(String(describing: store.saveChecks["rich"]))")
+        writeMoney(6400, 4)
+        await store.finishPlay([shop.id])
+        expect(store.play.unlocked["rich"] != nil, "reaching the goal in the save didn't unlock it: \(String(describing: store.saveChecks["rich"]))")
+        let changed = GameFolder.changes(shop.id)
+        expect(changed.contains { $0.key == "OnlineBalance" && $0.before == "1,200" && $0.after == "6,400" } && changed.contains { $0.key == "Quests/First delivery/Done" },
+               "what changed in the save: \(changed)")
+
+        // Backups carry it all, and adding one back counts nothing twice
+        if let url = BackupIO.write(games: store.games, settings: store.settings, accent: "#ffffff", current: 0, play: store.play),
+           let data = try? Data(contentsOf: url), let backup = BackupIO.parse(data) {
+            expect(backup.play?.custom.map(\.id) == ["rich"] && backup.play?.sessions == store.play.sessions, "the backup lost playtime or achievements")
+            var copy = store.play
+            if let times = backup.play { copy.merge(times) }
+            expect(copy.sessions == store.play.sessions && copy.custom.count == 1 && copy.unlocked == store.play.unlocked, "bringing a backup back counted things twice")
+        } else {
+            expect(false, "the backup couldn't be made or read")
+        }
+        // Games saved by 1.14 still load
+        let old = #"{"games":[{"id":"x","title":"Old","link":"old://","hue":10,"played":0}],"settings":{"look":"console","shape":"box","header":"Games","smartCrop":true,"haptics":true},"selection":"x"}"#
+        expect((try? JSONDecoder().decode(SavedState.self, from: Data(old.utf8)))?.games.count == 1, "a library saved by 1.14 doesn't load")
+
+        // The assistant's tools
+        let added = store.agentAddAchievement(title: "Kart Legend", game: "Mario Kart World", kind: .hours, amount: 20, note: nil)
+        expect(store.play.custom.contains { $0.title == "Kart Legend" && $0.rule.amount == 20 && $0.game == ids[0] }, "the assistant's achievement: \(added)")
+        expect(store.agentAddAchievement(title: "X", game: "Nope", kind: .hours, amount: 2, note: nil).contains("no game"), "an unknown game was accepted")
+        expect(store.agentPlaytime("all").contains("All games") && store.agentPlaytime(long.title).contains("30 min"), "the assistant's playtime: \(store.agentPlaytime(long.title))")
+
+        // A fuller history for the pictures
+        store.play.sessions = []
+        for (d, h, m) in [(0, 0, 25.0), (1, 14, 95), (2, 20, 62), (4, 21, 48), (5, 15, 130), (9, 13, 200)] { session(store, ids[0], daysAgo: d, hour: h, minutes: m) }
+        for (d, h, m) in [(1, 17, 40.0), (3, 18, 55), (6, 12, 35)] { session(store, long.id, daysAgo: d, hour: h, minutes: m, exact: d != 3) }
+        for (d, h, m) in [(2, 11, 20.0), (4, 9, 15)] { session(store, shop.id, daysAgo: d, hour: h, minutes: m) }
+        session(store, "", daysAgo: 1, hour: 22, minutes: 42)
+        store.play.earlier = [ids[6]: 31.0 * 3600]
+        store.play.names = Dictionary(uniqueKeysWithValues: store.games.map { ($0.id, $0.title) })
+        store.keep(Achievement(id: "boss", title: "Beat the Final Boss", icon: "crown.fill", tier: .gold, game: long.id, rule: AchievementRule(kind: .manual), custom: true))
+        await store.celebrate()
+        store.unlockedNow = []
+        store.selection = ids[0]
+        expect(store.timeLine(ids[0])?.contains(" played · ") == true, "the line under the title says \(store.timeLine(ids[0]) ?? "nothing")")
+
+        for sideways in [false, true] {
+            screen = .home
+            await rotate(sideways)
+            let way = sideways ? "sideways" : "upright"
+            store.selection = ids[0]
+            await snap("play-\(way)-home")
+            screen = .play(.time)
+            await snap("play-\(way)-time")
+            scroll(0.55)
+            await snap("play-\(way)-time-lower")
+            screen = .play(.game(ids[0]))
+            await snap("play-\(way)-game")
+            screen = .play(.achievements)
+            await snap("play-\(way)-achievements")
+            scroll(0.35)
+            await snap("play-\(way)-achievements-lower")
+            screen = .achievement(Achievement(id: "new-hours", title: "Kart Legend", icon: "flag.checkered", tier: .gold, game: ids[0], rule: AchievementRule(kind: .hours, amount: 20), custom: true))
+            await snap("play-\(way)-new-achievement")
+            screen = .achievement(Achievement(id: "new-save", title: "Millionaire", icon: "dollarsign.circle.fill", tier: .gold, game: shop.id,
+                                              rule: AchievementRule(kind: .save, save: SaveTarget(file: "Saves/SaveGame_1/Money.json", key: "OnlineBalance", number: 1_000_000)), custom: true))
+            await wait(0.4)
+            scroll(1)
+            await snap("play-\(way)-new-achievement-save")
+            screen = .browser(store.games.first { $0.id == shop.id } ?? shop)
+            await wait(0.8)
+            await snap("play-\(way)-pick-a-value")
+            screen = .guide
+            await snap("play-\(way)-focus-guide")
+            screen = .editor(store.games.first { $0.id == shop.id } ?? shop)
+            await wait(0.6)
+            scroll(0.42)
+            await snap("play-\(way)-game-options")
+            // The main screen still fits with the time under the title and the extra button
+            screen = .home
+            await wait(0.6)
+            store.play.earlier[long.id] = 1234.0 * 3600 + 2400   // the longest line it could need
+            store.selection = long.id
+            await wait(1.6)   // let the carousel finish gliding to it
+            for style in CarouselStyle.allCases {
+                pick(store, carousel: style)
+                for shape in CardShape.allCases {
+                    store.settings.shape = shape
+                    store.selection = long.id
+                    await wait(0.4)
+                    await checkAndShow("\(device) \(way) \(style.rawValue) \(shape.rawValue) with playtime")
+                }
+            }
+            store.play.earlier[long.id] = nil
+            pick(store, carousel: .fan)
+            store.settings.shape = .box
+        }
+        await rotate(false)
+        store.play = PlayLog()
+        store.saveChecks = [:]
+        store.unlinkFolder(shop.id)
+        expect(GameFolder.changes(shop.id).isEmpty, "notes about a forgotten folder were kept")
+        store.settings.shape = .wide
+        pick(store, carousel: .flat)
+        store.savePlayNow()
+        log("playtime and achievements done")
+    }
+
+    /// Scrolls the list on screen part of the way down.
+    private func scroll(_ part: CGFloat) {
+        guard let window else { return }
+        let scrolls = views(UIScrollView.self, in: window).filter { $0.contentSize.height > $0.bounds.height + 20 }
+        guard let list = scrolls.max(by: { $0.contentSize.height < $1.contentSize.height }) else { return }
+        let top = -list.adjustedContentInset.top
+        let bottom = list.contentSize.height - list.bounds.height + list.adjustedContentInset.bottom
+        list.setContentOffset(CGPoint(x: 0, y: top + (bottom - top) * part), animated: false)
+    }
+
     // MARK: Run
 
     /// Checks the layout, then takes a screenshot if that check found the first few problems.
@@ -999,8 +1205,14 @@ final class TestRunner: ObservableObject {
             finish()
             return
         }
+        if ProcessInfo.processInfo.environment["ONLY"] == "play" {
+            await playtimeTests(store, long: long)
+            finish()
+            return
+        }
         log("1. logic")
         logicTests(store)
+        await playtimeTests(store, long: long)
         for sideways in [false, true] {
             // Turn the phone with the flat row showing, which has to re-centre the picked game itself
             pick(store, carousel: .flat)

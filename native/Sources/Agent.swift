@@ -120,6 +120,67 @@ extension SizeChoice {
     }
 }
 
+@Generable
+enum GoalChoice {
+    case hoursPlayed, hoursInOneGo, timesPlayed, daysInARow, differentDays, tickItMyself
+}
+
+extension GoalChoice {
+    var kind: AchievementRule.Kind {
+        switch self {
+        case .hoursPlayed: return .hours
+        case .hoursInOneGo: return .session
+        case .timesPlayed: return .opens
+        case .daysInARow: return .streak
+        case .differentDays: return .days
+        case .tickItMyself: return .manual
+        }
+    }
+}
+
+/// Makes one of the player's own achievements.
+struct AddAchievementTool: Tool {
+    let store: AppStore
+    let name = "addAchievement"
+    let description = "Adds a custom achievement the user can unlock."
+
+    @Generable
+    struct Arguments {
+        @Guide(description: "A short, catchy name of one to four words.")
+        var title: String
+        @Guide(description: "The game's name, or all for every game together.")
+        var game: String
+        @Guide(description: "What unlocks it. tickItMyself is for things in a game that can't be measured, like beating a boss.")
+        var goal: GoalChoice
+        @Guide(description: "How many hours, times or days. 1 for tickItMyself.")
+        var amount: Int
+        @Guide(description: "What to do to unlock it, in a few words. Only for tickItMyself.")
+        var note: String?
+    }
+
+    func call(arguments: Arguments) async throws -> String {
+        await store.agentAddAchievement(title: arguments.title, game: arguments.game, kind: arguments.goal.kind,
+                                        amount: arguments.amount, note: arguments.note)
+    }
+}
+
+/// Looks up time played.
+struct PlaytimeTool: Tool {
+    let store: AppStore
+    let name = "playtime"
+    let description = "Looks up how long the user has played, for one game or all of them."
+
+    @Generable
+    struct Arguments {
+        @Guide(description: "The game's name, or all for every game.")
+        var game: String
+    }
+
+    func call(arguments: Arguments) async throws -> String {
+        await store.agentPlaytime(arguments.game)
+    }
+}
+
 /// Picks the best framing for every game at once.
 struct OptimizeFramingTool: Tool {
     let store: AppStore
@@ -257,6 +318,43 @@ extension AppStore {
         return "\(card) now \(everyShape ? "keep" : "keeps") the \(side) of the picture in view."
     }
 
+    private func meansAll(_ name: String) -> Bool {
+        let n = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return n.isEmpty || ["all", "every game", "all games", "any", "any game", "everything"].contains(n)
+    }
+
+    /// The assistant's way of making an achievement.
+    func agentAddAchievement(title: String, game name: String, kind: AchievementRule.Kind, amount: Int, note: String?) -> String {
+        var found: Game? = nil
+        if !meansAll(name) {
+            found = game(named: name)
+            if found == nil { return "There's no game called \(name) in the launcher." }
+        }
+        let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty else { return "It needs a name." }
+        let icons: [AchievementRule.Kind: String] = [.hours: "hourglass", .session: "flame.fill", .opens: "gamecontroller.fill",
+                                                     .streak: "calendar", .days: "calendar", .manual: "flag.checkered"]
+        let goal = kind == .manual ? 1 : Double(min(max(amount, 1), 10_000))
+        let item = Achievement(title: String(title.prefix(40)), icon: icons[kind] ?? "trophy.fill", tier: .silver, game: found?.id,
+                               rule: AchievementRule(kind: kind, amount: goal), note: kind == .manual ? note : nil, custom: true)
+        keep(item)
+        return "Added \(item.title): \(item.detail(found?.title)). It's on the Achievements page under Yours."
+    }
+
+    /// The assistant's way of looking up time played.
+    func agentPlaytime(_ name: String) -> String {
+        let log = play
+        if !meansAll(name) {
+            guard let game = game(named: name) else { return "There's no game called \(name) in the launcher." }
+            guard let line = timeLine(game.id) else { return "No time recorded for \(game.title) yet." }
+            return "\(game.title): \(line). On \(log.days(game.id).count) different days."
+        }
+        let week = log.lastDays(7).reduce(0) { $0 + $1.seconds }
+        let top = log.ranking().prefix(5).map { "\(title(of: $0.game) ?? "a removed game") \(PlayText.length($0.seconds))" }.joined(separator: ", ")
+        let done = achievements.filter { log.unlocked[$0.id] != nil }.count
+        return "All games: \(PlayText.length(log.total(nil))). Last 7 days: \(PlayText.short(week)). Today: \(PlayText.short(log.today())). Most played: \(top.isEmpty ? "nothing yet" : top). \(done) achievements unlocked."
+    }
+
     /// The assistant's way of changing settings. Returns what changed, in words.
     func agentChange(look: String?, shape: CardShape?, size: String?, carousel: CarouselStyle?, outline: CardOutline?,
                      accent: String?, header: String?, smartCrop: Bool?, haptics: Bool?,
@@ -331,7 +429,7 @@ final class Agent: ObservableObject {
     @Published var canUndo = false
 
     private var session: LanguageModelSession? = nil
-    private var before: (Prefs, [Game])? = nil
+    private var before: (Prefs, [Game], [Achievement])? = nil
 
     /// Why Apple's on-device AI can't be used right now, if it can't.
     static var problem: String? {
@@ -360,7 +458,8 @@ final class Agent: ObservableObject {
         let instructions = """
         You are the assistant inside Launcher 2, a game launcher on the user's iPhone.
         changeLook changes the look (colours only), the card shape, the card size, the spacing and the carousel. findArt downloads cover art for every card shape. \
-        frameArt changes which part of one game's picture stays in view. optimizeFraming frames every game with smart crop at once.
+        frameArt changes which part of one game's picture stays in view. optimizeFraming frames every game with smart crop at once. \
+        addAchievement makes a custom achievement. playtime looks up time played; never guess times.
         Looks are colour themes and never change the cards: console (dark and warm), neon (black, cyan glow), handheld (light, rounded font), oled (pure black). \
         Card shape, size and spacing are set separately for upright and sideways; use orientation when the user says which way up.
         Card shapes from widest to tallest: cinema 21:9, banner (like Steam's game headers), wide 16:9, square, bubble (round, like the PS Vita), box 3:4, tall 2:3, slim 9:16. Card sizes: compact, standard, large.
@@ -378,7 +477,8 @@ final class Agent: ObservableObject {
         If the user asks for something the tools can't do, say it isn't possible yet.
         """
         let tools: [any Tool] = [ChangeLookTool(store: store), FindArtTool(store: store),
-                                 FrameArtTool(store: store), OptimizeFramingTool(store: store)]
+                                 FrameArtTool(store: store), OptimizeFramingTool(store: store),
+                                 AddAchievementTool(store: store), PlaytimeTool(store: store)]
         return LanguageModelSession(tools: tools) {
             instructions
         }
@@ -402,7 +502,7 @@ final class Agent: ObservableObject {
             return
         }
         thinking = true
-        before = (store.settings, store.games)
+        before = (store.settings, store.games, store.play.custom)
         let session = self.session ?? makeSession(store)
         self.session = session
         do {
@@ -422,13 +522,14 @@ final class Agent: ObservableObject {
             messages.append(Message(mine: false, text: "Something went wrong: \(error.localizedDescription)"))
         }
         thinking = false
-        if let before { canUndo = before.0 != store.settings || before.1 != store.games }
+        if let before { canUndo = before.0 != store.settings || before.1 != store.games || before.2 != store.play.custom }
     }
 
     func undo(_ store: AppStore) {
         guard let before else { return }
         store.settings = before.0
         store.games = before.1
+        store.play.custom = before.2
         self.before = nil
         canUndo = false
         messages.append(Message(mine: false, text: "Undone. Everything is back how it was."))
@@ -448,7 +549,11 @@ struct AgentView: View {
                     "Make it neon with slim cards", "Find art for every game"]
         list.append("Spin my games on a 3D ring")
         list.append("Spread my games further apart")
-        if let game = store.selectedGame { list.append("Keep the left of \(game.title)'s picture in view") }
+        if let game = store.selectedGame {
+            list.append("Make an achievement for 20 hours in \(game.title)")
+            list.append("How long have I played this week?")
+            list.append("Keep the left of \(game.title)'s picture in view")
+        }
         list += ["Game Boy outline with box cards", "HUD outline, cinema cards", "Bubble cards like the PS Vita"]
         return list
     }
@@ -499,7 +604,7 @@ struct AgentView: View {
 
     private var intro: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Tell me how you want the launcher to look, or ask me to find art for your games.")
+            Text("Tell me how you want the launcher to look, or ask me to find art, make achievements or look up your playtime.")
                 .foregroundStyle(Color.secondary)
             if let problem = Agent.problem {
                 Text(problem)

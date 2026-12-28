@@ -114,6 +114,8 @@ struct Game: Identifiable, Codable, Equatable {
     var framing: [String: CGPoint]? = nil   // card shape → the part of the picture to keep in view, picked by hand
     var artSource: Int? = nil               // the SteamGridDB game art comes from, picked by hand
     var artSourceName: String? = nil        // its name and year, to show
+    var folder: Data? = nil                 // lets the launcher read the game's folder in Files, picked once
+    var folderName: String? = nil
 
     /// What a card shows: the picture and how to frame it. Pictures always fill the card.
     struct Shown {
@@ -176,6 +178,7 @@ struct Prefs: Codable, Equatable {
     var shapeSideways: CardShape? = nil
     var cardSizeSideways: String? = nil
     var spreadSideways: Double? = nil
+    var pops: Bool? = nil        // achievements pop up while you play and after; off until it's turned on
 }
 
 struct SavedState: Codable {
@@ -194,6 +197,8 @@ enum Paths {
     }()
 
     static var state: URL { folder.appendingPathComponent("state.json") }
+    static var play: URL { folder.appendingPathComponent("play.json") }
+    static var saves: URL { folder.appendingPathComponent("saves", isDirectory: true) }
     static var covers: URL { folder.appendingPathComponent("covers", isDirectory: true) }
     static func cover(_ name: String) -> URL { covers.appendingPathComponent(name) }
 }

@@ -27,13 +27,14 @@ jobs:
           uname -m
           xcrun simctl list runtimes | grep iOS
 
-      - name: Build the app for a phone (the same as the release build)
+      - name: Test the playtime, achievement and save-reading logic
         run: |
-          set -euo pipefail
-          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
-          mkdir -p build/device
-          xcrun --sdk iphoneos swiftc -O -swift-version 5 -parse-as-library -module-name Launcher2 \
-            -target arm64-apple-ios26.0 -sdk "$SDK" native/Sources/*.swift -o build/device/Launcher2
+          swiftc -swift-version 5 -parse-as-library native/Shared/Signal.swift native/Sources/PlayLog.swift \
+            native/Sources/Achievements.swift native/Sources/SaveReader.swift tests/LogicTests.swift -o logic
+          TZ=America/New_York ./logic
+
+      - name: Build the app for a phone (the same as the release build)
+        run: bash native/build.sh build/device "$GITHUB_RUN_NUMBER"
 
       - name: Build the test app for the simulator
         run: |
@@ -42,24 +43,28 @@ jobs:
           ARCH="$(uname -m)"
           APP=build/Launcher2Tests.app
           mkdir -p "$APP"
-          SRC=$(ls native/Sources/*.swift | grep -v '/App.swift$')
+          SRC=$(ls native/Sources/*.swift native/Shared/*.swift | grep -v '/App.swift$')
           xcrun --sdk iphonesimulator swiftc -Onone -swift-version 5 -parse-as-library -module-name Launcher2 \
             -target "$ARCH-apple-ios26.0-simulator" -sdk "$SDK" $SRC tests/AppTests.swift -o "$APP/Launcher2Tests"
           cp native/Info.plist "$APP/Info.plist"
           /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier io.github.bribebois.launcher2.tests" \
             -c "Set :CFBundleExecutable Launcher2Tests" -c "Set :CFBundleDisplayName Launcher tests" \
             -c "Delete :CFBundleSupportedPlatforms" -c "Add :CFBundleSupportedPlatforms array" \
-            -c "Add :CFBundleSupportedPlatforms:0 string iPhoneSimulator" "$APP/Info.plist"
+            -c "Add :CFBundleSupportedPlatforms:0 string iPhoneSimulator" \
+            -c "Add :UIDeviceFamily array" -c "Add :UIDeviceFamily:0 integer 1" "$APP/Info.plist"
           cp native/AppIcon60x60@*.png "$APP/"
           codesign --force --sign - "$APP"
 
       - name: Run the tests in the simulator
+        env:
+          ONLY: ${{ contains(github.event.head_commit.message, '[quick]') && 'play' || '' }}
         run: bash tests/run-tests.sh build/Launcher2Tests.app results
 
       - name: Share the results on the app-test-results branch
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
+          BRANCH: claude/app-test-results
         run: |
           mkdir -p results/jpg
           cd results
@@ -68,11 +73,11 @@ jobs:
           done
           rm -rf shots
           echo "$GITHUB_SHA run $GITHUB_RUN_ID" > source.txt
-          git init -q -b claude/app-test-results
+          git init -q -b "$BRANCH"
           git add -A
           git -c user.name="app tests" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
             commit -q -m "Test results from run $GITHUB_RUN_ID"
-          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:claude/app-test-results
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:"$BRANCH"
           echo "pushed $(ls jpg | wc -l) screenshots"
 
       - name: Pass only if every check passed on both iPhones

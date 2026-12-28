@@ -15,6 +15,8 @@ struct GameEditor: View {
     @State private var newPreview: UIImage? = nil
     @State private var removeCover = false
     @State private var askDelete = false
+    @State private var hours = ""            // played before the launcher kept time
+    @State private var hoursLoaded = false
 
     init(game: Game, isNew: Bool, embedded: Bool = false) {
         _game = State(initialValue: game)
@@ -65,11 +67,19 @@ struct GameEditor: View {
             } footer: {
                 Text("Photos are kept at full resolution, and smart crop keeps faces and the important part in view in every card shape.")
             }
+            timeSection
             if !isNew {
                 artSection
                 Section {
                     Button("Delete this game", role: .destructive) { askDelete = true }
                 }
+            }
+        }
+        .onAppear {
+            guard !hoursLoaded else { return }
+            hoursLoaded = true
+            if let before = store.play.earlier[game.id], before > 0 {
+                hours = PlayText.number(before / 3600).replacingOccurrences(of: ",", with: "")
             }
         }
         .navigationTitle(isNew ? "Add a game" : "Game options")
@@ -83,6 +93,7 @@ struct GameEditor: View {
             ToolbarItem(placement: .confirmationAction) {
                 Button("Save") {
                     store.commit(game, coverData: newCover, removeCover: removeCover && newCover == nil)
+                    store.setEarlier(game.id, hours: PlayText.typed(hours))
                     dismiss()
                 }
                 .disabled(game.title.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -107,6 +118,43 @@ struct GameEditor: View {
     }
 
     private var hasCover: Bool { newCover != nil || (game.cover != nil && !removeCover) }
+
+    private var timeSection: some View {
+        Section {
+            HStack {
+                Text("Hours already played")
+                Spacer()
+                TextField("0", text: $hours)
+                    .keyboardType(.decimalPad)
+                    .multilineTextAlignment(.trailing)
+                    .frame(width: 80)
+            }
+            if !isNew {
+                if let name = live.folderName, live.folder != nil {
+                    HStack {
+                        Label(name, systemImage: "folder")
+                            .lineLimit(1)
+                        Spacer()
+                        Button("Forget", role: .destructive) { store.unlinkFolder(game.id) }
+                            .buttonStyle(.borderless)
+                    }
+                } else {
+                    Button {
+                        let s = store
+                        let id = game.id
+                        FilePicker.shared.pickFolder { s.linkFolder($0, to: id) }
+                    } label: {
+                        Label("Choose its folder in Files", systemImage: "folder.badge.plus")
+                    }
+                }
+            }
+        } header: {
+            Text("Playtime and achievements")
+        } footer: {
+            Text(isNew ? "Hours from before the launcher kept time are added to its total."
+                       : "Hours from before the launcher kept time are added to its total. Choosing the game's folder, under On My iPhone, lets achievements read its save files.")
+        }
+    }
 
     private var withoutCover: Game {
         var g = game
@@ -356,6 +404,19 @@ struct SettingsView: View {
                 Section("Top bar") {
                     TextField("Title", text: $store.settings.header)
                 }
+                Section("Playtime and achievements") {
+                    NavigationLink {
+                        FocusGuide()
+                    } label: {
+                        HStack {
+                            Label("Exact timing", systemImage: "timer")
+                            Spacer()
+                            Text(store.play.focusWorks ? "On" : "Set up")
+                                .foregroundStyle(store.play.focusWorks ? Color.secondary : Color.orange)
+                        }
+                    }
+                    Toggle("Pop up when an achievement unlocks", isOn: pops)
+                }
                 Section("Games") {
                     ForEach(store.games) { game in
                         NavigationLink {
@@ -428,10 +489,10 @@ struct SettingsView: View {
                 } header: {
                     Text("Backup")
                 } footer: {
-                    Text("Importing replaces the games in Launcher 2. Backups work in both this app and your old launcher. You can also share a backup file to Launcher 2 from the Files app.")
+                    Text("Importing replaces the games in Launcher 2. Playtime and achievements in the backup are added to what's here. Backups work in both this app and your old launcher. You can also share a backup file to Launcher 2 from the Files app.")
                 }
                 Section {
-                    Text("Launcher 2 · version 1.14").foregroundStyle(Color.secondary)
+                    Text("Launcher 2 · version 1.15").foregroundStyle(Color.secondary)
                 }
             }
             .navigationTitle("Settings")
@@ -595,6 +656,10 @@ struct SettingsView: View {
         if s < 0.5 { return "Close" }
         if s < 0.8 { return "Roomy" }
         return "Far apart"
+    }
+
+    private var pops: Binding<Bool> {
+        Binding(get: { store.settings.pops == true }, set: { on in Task { await store.setPops(on) } })
     }
 
     private var gridKey: Binding<String> {
