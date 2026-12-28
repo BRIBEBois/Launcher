@@ -98,7 +98,11 @@ extension AppStore {
         guard !Task.isCancelled else { return }
         let hosted = addHosted()
         await settle(now: backAt, awake: backAwake, back: true)
-        if !hosted.isEmpty { await finishPlay(hosted) }
+        if !hosted.isEmpty {
+            savesDue = true
+            await finishPlay(hosted)
+            await keepSaves()   // does nothing until the engine is there, which then does it
+        }
     }
 
     /// Adds what the engine timed for games stored inside, and says which games it was.

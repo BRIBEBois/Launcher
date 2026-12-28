@@ -35,6 +35,8 @@ protocol GameHost: AnyObject {
     func add(_ ipa: URL, progress: @escaping @MainActor (Double) -> Void) async throws -> HostedGame
     /// Opens a game, turning JIT on first if it needs it.
     func open(_ key: String, progress: @escaping @MainActor (String) -> Void) async throws
+    /// Whether a game is in front of the launcher now.
+    var showing: Bool { get }
     /// The folder a game keeps its data in. It's made if the game hasn't run yet.
     func saves(for key: String) throws -> URL
     /// Takes a game out, with or without its saves.
@@ -68,6 +70,11 @@ extension AppStore {
                 if let self, let i = self.games.firstIndex(where: { $0.id == id }) {
                     self.games[i].played = Date().timeIntervalSince1970 * 1000
                 }
+                // Never leave the launch screen up if the game's window doesn't come
+                try? await Task.sleep(nanoseconds: 12_000_000_000)
+                guard let self, self.launching?.id == id, !host.showing, UIApplication.shared.applicationState == .active else { return }
+                withAnimation(.easeOut(duration: 0.2)) { self.launching = nil }
+                self.show("\(title) started but never showed anything. Try “Give it the whole app” on its page under Games stored inside.", seconds: 10)
             } catch {
                 guard let self else { return }
                 self.busy = nil
@@ -80,8 +87,7 @@ extension AppStore {
     /// A game inside was closed or put away, and the launcher is showing again.
     func backFromInside() {
         withAnimation(.easeOut(duration: 0.3)) { launching = nil }
-        comeBack()
-        Task { await keepSaves() }
+        comeBack()   // adds the time up, then copies the saves
     }
 
     // MARK: Adding
@@ -191,6 +197,7 @@ extension AppStore {
             return GameFolder.open(bookmark) { SaveKeeper.keep(made, in: $0) } ?? false
         }.value
         if done {
+            savesDue = false
             settings.savesKept = Date().timeIntervalSince1970
             if tell { show("Copies of your saves go to “\(settings.saveFolderName ?? "that folder")” after every game.", seconds: 6) }
         } else {
@@ -224,22 +231,8 @@ extension AppStore {
     }
 }
 
-/// Files the daily copy in the folder that was picked.
-enum SaveKeeper {
-    static let most = 7
-    static let start = "Launcher 2 saves "
-
-    static func name(_ date: Date) -> String {
-        let p = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: date)
-        return start + String(format: "%04d-%02d-%02d.zip", p.year ?? 0, p.month ?? 0, p.day ?? 0)
-    }
-
-    /// The older copies to clear away: only files named exactly like the ones made here.
-    static func old(_ names: [String]) -> [String] {
-        let ours = names.filter { $0.range(of: "^Launcher 2 saves [0-9]{4}-[0-9]{2}-[0-9]{2}\\.zip$", options: .regularExpression) != nil }
-        return Array(ours.sorted(by: >).dropFirst(most))
-    }
-
+extension SaveKeeper {
+    /// Files a finished backup in the folder and checks it there.
     static func keep(_ made: URL, in folder: URL, now: Date = Date()) -> Bool {
         let target = folder.appendingPathComponent(name(now))
         var trouble: NSError? = nil

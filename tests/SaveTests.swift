@@ -109,6 +109,12 @@ extension LogicTests {
         }
         expect(!files.fileExists(atPath: place.appendingPathComponent("evil").path) && !files.fileExists(atPath: place.appendingPathComponent("Data/evil").path), "a file landed outside the folder")
 
+        // The daily copies: seven stay, and nothing that isn't one of them is ever cleared
+        let days = (1...9).map { SaveKeeper.name(Date(timeIntervalSince1970: t0 + Double($0) * 86_400)) }
+        let others = ["Launcher 2 saves.zip", "Launcher 2 saves 2026-12-28 14.30.zip", "My Launcher 2 saves 2020-01-01.zip", "photo.jpg"]
+        expect(Set(SaveKeeper.old(days.shuffled() + others)) == Set(days.prefix(2)), "the wrong copies are cleared: \(SaveKeeper.old(days + others))")
+        expect(SaveKeeper.old(others).isEmpty && SaveKeeper.old(Array(days.prefix(7))).isEmpty, "cleared a copy too soon")
+
         // Names
         expect(SaveArchive.safeName("Zelda: Ocarina / Time", or: "x") == "Zelda Ocarina Time" && SaveArchive.safeName("///", or: "com.a") == "com.a", "folder names")
         expect(SaveArchive.fileName(Date(timeIntervalSince1970: 0), calendar: utc()) == "Launcher 2 saves 1969-12-31 19.00.zip", "the file's name")

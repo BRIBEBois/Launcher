@@ -20,6 +20,7 @@ final class EngineHost: GameHost {
         await load()
         store.objectWillChange.send()
         store.host = self
+        if store.savesDue { await store.keepSaves() }   // the last game had taken over the whole app
         // Why the last game couldn't start, when it had taken over the whole app
         if let error = UserDefaults.standard.string(forKey: "error") {
             UserDefaults.standard.removeObject(forKey: "error")
@@ -46,6 +47,8 @@ final class EngineHost: GameHost {
     var stored: [HostedGame] {
         apps.map(describe).sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
     }
+
+    var showing: Bool { MultitaskDockManager.shared.immersiveGuestActive }
 
     // MARK: What has to be set up
 

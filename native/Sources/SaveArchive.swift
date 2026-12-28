@@ -239,6 +239,23 @@ enum SaveArchive {
     }
 }
 
+/// The daily copies in the folder that was picked: what they're called, and which ones have had their time.
+enum SaveKeeper {
+    static let most = 7
+    static let start = "Launcher 2 saves "
+
+    static func name(_ date: Date) -> String {
+        let p = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: date)
+        return start + String(format: "%04d-%02d-%02d.zip", p.year ?? 0, p.month ?? 0, p.day ?? 0)
+    }
+
+    /// The older copies to clear away: only files named exactly like the ones made here.
+    static func old(_ names: [String]) -> [String] {
+        let ours = names.filter { $0.range(of: "^Launcher 2 saves [0-9]{4}-[0-9]{2}-[0-9]{2}\\.zip$", options: .regularExpression) != nil }
+        return Array(ours.sorted(by: >).dropFirst(most))
+    }
+}
+
 // MARK: - The zip format, without compression
 
 struct Checksum {
