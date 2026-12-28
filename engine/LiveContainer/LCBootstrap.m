@@ -993,7 +993,7 @@ int LiveContainerMain(int argc, char *argv[]) {
         StrataStartMemoryOverlaySampler([LCSharedUtils appGroupID], isLiveProcess ? @"app" : @"Strata + app", controlsName);
         // A game in its own process is timed by Strata (AppSceneViewController). In this path Strata has become the
         // game, so it's timed from in here.
-        if (!isLiveProcess && selectedApp && !isSideStore) StrataPlayTrackInProcess([LCSharedUtils appGroupPath], controlsKey, controlsName);
+        if (!isLiveProcess && selectedApp && !isSideStore) StrataPlayTrackInProcess(controlsKey, controlsName);
         // iOS often terminates a backgrounded game to reclaim memory; the next cold start would then show the
         // launcher. Remember the guest only while it is in the background so the launcher can reopen it.
         [lcUserDefaults removeObjectForKey:@"StrataResumeGuest"];

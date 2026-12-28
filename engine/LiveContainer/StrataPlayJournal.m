@@ -56,16 +56,17 @@ static const double StrataPlayBeat = 10;
 }
 @end
 
-NSURL *StrataPlayFolder(NSURL *appGroup) {
-    NSURL *folder = [appGroup URLByAppendingPathComponent:@"Library/StrataPlay" isDirectory:YES];
-    if (!folder || ![NSFileManager.defaultManager createDirectoryAtURL:folder withIntermediateDirectories:YES attributes:nil error:nil]) return nil;
-    return folder;
+NSURL *StrataPlayFolder(void) {
+    // Launcher 2's own folder. LC_HOME_PATH still says where that is once a game runs in this process.
+    const char *home = getenv("LC_HOME_PATH");
+    NSURL *folder = [NSURL fileURLWithPath:[(home ? @(home) : NSHomeDirectory()) stringByAppendingPathComponent:@"Library/Application Support/Launcher2/hosted"] isDirectory:YES];
+    return [NSFileManager.defaultManager createDirectoryAtURL:folder withIntermediateDirectories:YES attributes:nil error:nil] ? folder : nil;
 }
 
-void StrataPlayTrackInProcess(NSURL *appGroup, NSString *key, NSString *name) {
+void StrataPlayTrackInProcess(NSString *key, NSString *name) {
     static StrataPlayJournal *journal;   // kept for as long as the game runs
     // The folder is worked out now, before the game's own file and bundle hooks go in.
-    journal = [[StrataPlayJournal alloc] initWithFolder:StrataPlayFolder(appGroup) key:key name:name];
+    journal = [[StrataPlayJournal alloc] initWithFolder:StrataPlayFolder() key:key name:name];
     if (!journal) return;
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     [center addObserverForName:@"UIApplicationDidBecomeActiveNotification" object:nil queue:nil usingBlock:^(NSNotification *note) { [journal resume]; }];

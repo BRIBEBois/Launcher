@@ -12,8 +12,21 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  logic:
+    runs-on: ubuntu-latest
+    container: swift:6.0
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Test the playtime, achievement, save-reading and save-backup logic
+        run: |
+          swiftc -swift-version 5 -parse-as-library native/Shared/Signal.swift native/Sources/PlayLog.swift \
+            native/Sources/Achievements.swift native/Sources/SaveReader.swift native/Sources/Hosted.swift \
+            native/Sources/SaveArchive.swift tests/LogicTests.swift tests/SaveTests.swift -o logic
+          TZ=America/New_York ./logic
+
   build:
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5

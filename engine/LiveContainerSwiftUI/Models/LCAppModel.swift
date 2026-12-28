@@ -239,18 +239,7 @@ class LCAppModel: ObservableObject, Hashable {
             guard let delegate else { throw "App library is not ready to prepare the 32-bit runtime." }
             try await delegate.ensureBundled32BitRuntime(for: self)
         }
-        if uiContainers.isEmpty {
-            let newName = NSUUID().uuidString
-            let newContainer = LCContainer(folderName: newName, name: newName, isShared: uiIsShared)
-            uiContainers.append(newContainer)
-            if uiSelectedContainer == nil {
-                uiSelectedContainer = newContainer;
-            }
-            appInfo.containers = uiContainers;
-            newContainer.makeLCContainerInfoPlist(appIdentifier: appInfo.bundleIdentifier()!, keychainGroupId: Int.random(in: 0..<SharedModel.keychainAccessGroupCount))
-            appInfo.dataUUID = newName
-            uiDefaultDataFolder = newName
-        }
+        ensureContainer()
         if let containerFolderName {
             uiSelectedContainer = uiContainers.first { $0.folderName == containerFolderName } ?? uiSelectedContainer
         }
@@ -409,7 +398,9 @@ class LCAppModel: ObservableObject, Hashable {
                 }
             }
         } else if multitask, #available(iOS 16.0, *) {
-            try await LCUtils.launchMultitaskGuestApp(appInfo.displayName())
+            // Full screen from the start when it runs beside the launcher, and shown once its window is ready
+            let pid = try await LCUtils.launchMultitaskGuestApp(appInfo.displayName(), fullScreen: seamless)
+            if seamless, #available(iOS 17.4, *) { LCUtils.strataPresentFullscreenGuest(withPID: pid.int32Value) }
         } else {
             if #available(iOS 26.0, *), FileManager.default.fileExists(atPath: "\(appInfo.bundlePath()!)/Frameworks/MetalANGLE.framework/MetalANGLE") {
                 let fileContents = "\(appInfo.bundlePath()!)/Frameworks/MetalANGLE.framework/MetalANGLE".data(using: .utf8)
@@ -427,6 +418,30 @@ class LCAppModel: ObservableObject, Hashable {
         }
     }
     
+    /// Makes the folder the app keeps its data in, or takes back the one it had before it was removed.
+    func ensureContainer() {
+        guard uiContainers.isEmpty, let identifier = appInfo.bundleIdentifier() else { return }
+        let used = Set(DataManager.shared.model.apps.flatMap { $0.uiContainers.map(\.folderName) })
+        let kept = ((try? FileManager.default.contentsOfDirectory(atPath: LCPath.dataPath.path)) ?? []).first { name in
+            guard !used.contains(name) else { return false }
+            let info = NSDictionary(contentsOf: LCPath.dataPath.appendingPathComponent(name).appendingPathComponent("LCContainerInfo.plist"))
+            return info?["appIdentifier"] as? String == identifier
+        }
+        let newName = kept ?? NSUUID().uuidString
+        let newContainer = LCContainer(folderName: newName, name: newName, isShared: uiIsShared)
+        if kept != nil { newContainer.loadName() }
+        uiContainers.append(newContainer)
+        if uiSelectedContainer == nil {
+            uiSelectedContainer = newContainer
+        }
+        appInfo.containers = uiContainers
+        if kept == nil {
+            newContainer.makeLCContainerInfoPlist(appIdentifier: identifier, keychainGroupId: Int.random(in: 0..<SharedModel.keychainAccessGroupCount))
+        }
+        appInfo.dataUUID = newName
+        uiDefaultDataFolder = newName
+    }
+
     func forceResign() async throws {
         if isAppRunning {
             return

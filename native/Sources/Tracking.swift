@@ -101,11 +101,11 @@ extension AppStore {
         if !hosted.isEmpty { await finishPlay(hosted) }
     }
 
-    /// Adds what the game host timed, and says which games it was.
+    /// Adds what the engine timed for games stored inside, and says which games it was.
     private func addHosted() -> Set<String> {
-        let found = HostedInbox.read(HostedInbox.folders(Signing.appGroups), now: Date().timeIntervalSince1970)
-        let links = Dictionary(uniqueKeysWithValues: games.map { ($0.id, $0.link) })
-        let made = play.addHosted(found.map(\.stretch), links: links)
+        let found = HostedInbox.read(Paths.hosted, now: Date().timeIntervalSince1970)
+        let inside = Dictionary(games.compactMap { g in g.hosted.map { (g.id, $0) } }, uniquingKeysWith: { a, _ in a })
+        let made = play.addHosted(found.map(\.stretch), inside: inside)
         if !found.isEmpty {
             savePlayNow()
             HostedInbox.clear(found.map(\.file))

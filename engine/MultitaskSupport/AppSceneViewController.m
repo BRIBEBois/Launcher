@@ -175,7 +175,7 @@
     NSBundle *guest = [LCSharedUtils findBundleWithBundleId:self.bundleId isSharedAppOut:&shared];
     NSString *name = [guest objectForInfoDictionaryKey:@"CFBundleDisplayName"] ?: [guest objectForInfoDictionaryKey:@"CFBundleName"];
     NSString *key = [NSString stringWithFormat:@"%@:%@", shared ? @"shared" : @"local", self.bundleId];
-    self.strataPlay = [[StrataPlayJournal alloc] initWithFolder:StrataPlayFolder([LCSharedUtils appGroupPath]) key:key name:name];
+    self.strataPlay = [[StrataPlayJournal alloc] initWithFolder:StrataPlayFolder() key:key name:name];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(strataHostLeft) name:UIApplicationDidEnterBackgroundNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(strataHostReturned) name:UIApplicationDidBecomeActiveNotification object:nil];
 }

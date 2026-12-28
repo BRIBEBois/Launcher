@@ -44,12 +44,16 @@ struct GameEditor: View {
             }
             Section("Game") {
                 TextField("Name", text: $game.title)
-                TextField("URL scheme, like hades2://", text: $game.link)
-                    .keyboardType(.URL)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                Button("Test it") { store.test(game.link) }
-                    .disabled(game.link.trimmingCharacters(in: .whitespaces).isEmpty)
+                if game.hosted != nil {
+                    LabeledContent("Opens", value: "The copy stored inside")
+                } else {
+                    TextField("URL scheme, like hades2://", text: $game.link)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    Button("Test it") { store.test(game.link) }
+                        .disabled(game.link.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
             }
             Section {
                 PhotosPicker(selection: $photo, matching: .images) {
@@ -114,6 +118,8 @@ struct GameEditor: View {
                 store.delete(game.id)
                 dismiss()
             }
+        } message: {
+            if game.hosted != nil { Text("This removes its card. The game and its saves stay under Settings › Games stored inside.") }
         }
     }
 
@@ -416,6 +422,15 @@ struct SettingsView: View {
                         }
                     }
                     Toggle("Pop up when an achievement unlocks", isOn: pops)
+                }
+                if store.host != nil {
+                    Section {
+                        NavigationLink {
+                            HostedPage()
+                        } label: {
+                            Label("Games stored inside", systemImage: "shippingbox")
+                        }
+                    }
                 }
                 Section("Games") {
                     ForEach(store.games) { game in

@@ -1,39 +1,24 @@
 import Foundation
 
-// MARK: - Games that run inside the game host (the Strata fork)
-// The host times each stretch a game is in front and leaves it in the shared app group. That's exact without a Focus
-// and without changing the game. The adding up is plain logic, like PlayLog, so it can be tested anywhere.
+// MARK: - Playtime of games stored inside Launcher 2
+// The engine writes down each stretch a game is in front. That's exact without a Focus and without changing the game.
+// The adding up is plain logic, like PlayLog, so it can be tested anywhere.
 
-/// One stretch in a hosted game, as the host wrote it down.
+/// One stretch in a hosted game, as the engine wrote it down.
 struct HostedStretch: Codable, Equatable {
     var id: String
-    var key: String          // the host's name for the game, like local:com.example.game.app
+    var key: String          // the engine's name for the game, like local:com.example.game.app
     var name: String
     var start: Double
     var end: Double          // while the game is still open: the last time it was seen running
     var done: Bool
 
-    /// The game's folder name in the host, which is also in the link that opens it.
+    /// The game's folder name, which is what Game.hosted holds.
     var bundle: String { key.split(separator: ":", maxSplits: 1).last.map(String.init) ?? key }
 }
 
 enum Hosted {
     static let mark = "host:"
-
-    /// The link that opens a game in the host.
-    static func link(_ bundle: String) -> String {
-        var parts = URLComponents()
-        parts.scheme = "livecontainer"
-        parts.host = "livecontainer-launch"
-        parts.queryItems = [URLQueryItem(name: "bundle-name", value: bundle)]
-        return parts.string ?? ""
-    }
-
-    /// The game a link opens in the host, or nil when it opens a game directly.
-    static func bundle(_ link: String) -> String? {
-        guard let parts = URLComponents(string: link), parts.host == "livecontainer-launch" else { return nil }
-        return parts.queryItems?.first { $0.name == "bundle-name" }?.value
-    }
 
     /// What a stretch leaves over once the hosted ones are taken out of it, without the scraps.
     static func rest(of start: Double, to end: Double, without hosted: [PlaySession]) -> [(Double, Double)] {
@@ -53,14 +38,12 @@ extension PlaySession {
 }
 
 extension PlayLog {
-    /// Adds what the host timed. Its times win over the Focus and over estimates for the same stretch, so a game
-    /// that both of them saw isn't counted twice. links holds each game's link, by the game's id.
+    /// Adds what the engine timed. Its times win over the Focus and over estimates for the same stretch, so a game
+    /// that both of them saw isn't counted twice. inside holds the folder name of each game stored inside, by the game's id.
     @discardableResult
-    mutating func addHosted(_ list: [HostedStretch], links: [String: String]) -> [PlaySession] {
+    mutating func addHosted(_ list: [HostedStretch], inside: [String: String]) -> [PlaySession] {
         var games: [String: String] = [:]
-        for (id, link) in links.sorted(by: { $0.key < $1.key }) {
-            if let bundle = Hosted.bundle(link), games[bundle] == nil { games[bundle] = id }
-        }
+        for (id, bundle) in inside.sorted(by: { $0.key < $1.key }) where games[bundle] == nil { games[bundle] = id }
         // Time from before a game was added to the launcher moves over to it
         for i in sessions.indices where sessions[i].hosted && sessions[i].game.hasPrefix(Hosted.mark) {
             if let id = games[String(sessions[i].game.dropFirst(Hosted.mark.count))] { sessions[i].game = id }
@@ -87,32 +70,21 @@ extension PlayLog {
     }
 }
 
-/// Picks up what the host left in the shared app group.
+/// Picks up what the engine left in Launcher 2's own folder.
 enum HostedInbox {
-    /// A game that's still open is written down every ten seconds. Older than this, the host was closed under it.
+    /// A game that's still open is written down every ten seconds. Older than this, the app was closed under it.
     static let stale: Double = 45
 
-    static func folders(_ groups: [String]) -> [URL] {
-        #if os(iOS)
-        return groups.compactMap { FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: $0)?
-            .appendingPathComponent("Library/StrataPlay", isDirectory: true) }
-        #else
-        return []
-        #endif
-    }
-
     /// Every finished stretch, with its file. The files are removed with clear(_:) once the times are saved.
-    static func read(_ folders: [URL], now: Double) -> [(stretch: HostedStretch, file: URL)] {
-        folders.flatMap { folder in
-            ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
-                .filter { $0.pathExtension == "json" }
-                .compactMap { file -> (stretch: HostedStretch, file: URL)? in
-                    guard let data = try? Data(contentsOf: file),
-                          let s = try? JSONDecoder().decode(HostedStretch.self, from: data),
-                          s.done || now - s.end > stale else { return nil }
-                    return (s, file)
-                }
-        }
+    static func read(_ folder: URL, now: Double) -> [(stretch: HostedStretch, file: URL)] {
+        ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
+            .filter { $0.pathExtension == "json" }
+            .compactMap { file -> (stretch: HostedStretch, file: URL)? in
+                guard let data = try? Data(contentsOf: file),
+                      let s = try? JSONDecoder().decode(HostedStretch.self, from: data),
+                      s.done || now - s.end > stale else { return nil }
+                return (s, file)
+            }
     }
 
     static func clear(_ files: [URL]) {

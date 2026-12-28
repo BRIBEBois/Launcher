@@ -53,7 +53,7 @@ enum SaveReader {
         "szs", "sarc", "arc", "bars", "bfstm", "bwav", "byml", "msbt", "lz4", "br", "zip", "7z", "rar", "ipa", "pdf", "html", "js", "css"
     ]
     /// Folders full of game data rather than saves.
-    private static let notFolders: Set<String> = [
+    static let notFolders: Set<String> = [
         "romfs", "exefs", "rom", "roms", "shader", "shaders", "shadercache", "shader_cache", "pipelinecache", "cache", "caches",
         "texture", "textures", "movie", "movies", "audio", "sound", "sounds", "music", "video", "videos", "model", "models",
         "il2cpp", "streamingassets", "assetbundles", "node_modules"

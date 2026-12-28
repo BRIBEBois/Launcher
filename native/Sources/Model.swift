@@ -116,6 +116,10 @@ struct Game: Identifiable, Codable, Equatable {
     var artSourceName: String? = nil        // its name and year, to show
     var folder: Data? = nil                 // lets the launcher read the game's folder in Files, picked once
     var folderName: String? = nil
+    var hosted: String? = nil               // the game is stored inside Launcher 2, under this folder name
+
+    /// Whether there's something to open: the game inside, or its link.
+    var canPlay: Bool { hosted != nil || url != nil }
 
     /// What a card shows: the picture and how to frame it. Pictures always fill the card.
     struct Shown {
@@ -179,6 +183,9 @@ struct Prefs: Codable, Equatable {
     var cardSizeSideways: String? = nil
     var spreadSideways: Double? = nil
     var pops: Bool? = nil        // achievements pop up while you play and after; off until it's turned on
+    var saveFolder: Data? = nil  // where copies of saves from games stored inside go, picked once in Files
+    var saveFolderName: String? = nil
+    var savesKept: Double? = nil // when the last copy was made, seconds since 1970
 }
 
 struct SavedState: Codable {
@@ -198,6 +205,8 @@ enum Paths {
 
     static var state: URL { folder.appendingPathComponent("state.json") }
     static var play: URL { folder.appendingPathComponent("play.json") }
+    static var hosted: URL { folder.appendingPathComponent("hosted", isDirectory: true) }   // times written down by the engine
+    static var replaced: URL { folder.appendingPathComponent("replaced", isDirectory: true) }   // saves from before a restore
     static var saves: URL { folder.appendingPathComponent("saves", isDirectory: true) }
     static var covers: URL { folder.appendingPathComponent("covers", isDirectory: true) }
     static func cover(_ name: String) -> URL { covers.appendingPathComponent(name) }

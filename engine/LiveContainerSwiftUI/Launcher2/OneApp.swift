@@ -18,9 +18,12 @@ struct OneApp: SwiftUI.App {
                 .onAppear { Pad.shared.start(store) }
                 .task { store.startTracking() }
                 .task { await store.refreshFraming() }
-                .task { await LiveContainerSwiftUIApp.loadLibrary() }
+                .task { await EngineHost.shared.start(store) }
+                .onReceive(NotificationCenter.default.publisher(for: EngineHost.closed)) { _ in store.backFromInside() }
                 .onOpenURL { url in
-                    if url.isFileURL { Task { await open(url) } }
+                    guard url.isFileURL else { return }
+                    if ["ipa", "tipa"].contains(url.pathExtension.lowercased()) { Task { await store.addInside(url) } }
+                    else { Task { await open(url) } }
                 }
         }
     }

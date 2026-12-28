@@ -9,6 +9,8 @@ final class Pad {
     private weak var store: AppStore?
     private var started = false
     private var observer: NSObjectProtocol?
+    private var pauses: [NSObjectProtocol] = []
+    private var paused = false   // a game stored inside is in front, so the buttons are its own
 
     func start(_ store: AppStore) {
         self.store = store
@@ -17,6 +19,11 @@ final class Pad {
         observer = NotificationCenter.default.addObserver(forName: .GCControllerDidConnect, object: nil, queue: .main) { note in
             guard let controller = note.object as? GCController else { return }
             Task { @MainActor in Pad.shared.hook(controller) }
+        }
+        for (name, on) in [("LiveBoardPauseController", true), ("LiveBoardResumeController", false)] {
+            pauses.append(NotificationCenter.default.addObserver(forName: Notification.Name(name), object: nil, queue: .main) { _ in
+                Task { @MainActor in Pad.shared.paused = on }
+            })
         }
         for controller in GCController.controllers() { hook(controller) }
     }
@@ -44,7 +51,7 @@ final class Pad {
         button.pressedChangedHandler = { _, _, pressed in
             guard pressed else { return }
             Task { @MainActor in
-                if let store = Pad.shared.store { action(store) }
+                if let store = Pad.shared.store, !Pad.shared.paused { action(store) }
             }
         }
     }

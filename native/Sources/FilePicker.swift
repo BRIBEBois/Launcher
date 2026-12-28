@@ -18,6 +18,18 @@ final class FilePicker: NSObject, UIDocumentPickerDelegate {
         top.present(picker, animated: true)
     }
 
+    /// Picks a file where it is, without copying it first. For games, which can be many gigabytes.
+    @MainActor
+    func pickInPlace(_ types: [UTType], done: @escaping (URL) -> Void) {
+        guard let top = FilePicker.topController() else { return }
+        self.done = done
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: false)
+        picker.delegate = self
+        picker.allowsMultipleSelection = false
+        picker.shouldShowFileExtensions = true
+        top.present(picker, animated: true)
+    }
+
     /// Picks a folder where it is, like a game's folder under On My iPhone.
     @MainActor
     func pickFolder(done: @escaping (URL) -> Void) {

@@ -30,7 +30,8 @@ jobs:
       - name: Test the playtime, achievement and save-reading logic
         run: |
           swiftc -swift-version 5 -parse-as-library native/Shared/Signal.swift native/Sources/PlayLog.swift \
-            native/Sources/Achievements.swift native/Sources/SaveReader.swift native/Sources/Hosted.swift tests/LogicTests.swift -o logic
+            native/Sources/Achievements.swift native/Sources/SaveReader.swift native/Sources/Hosted.swift \
+            native/Sources/SaveArchive.swift tests/LogicTests.swift tests/SaveTests.swift -o logic
           TZ=America/New_York ./logic
 
       - name: Build the app for a phone (the same as the release build)

@@ -448,7 +448,7 @@ struct InfoPanel: View {
             Button {
                 store.launch(game)
             } label: {
-                Label(game.url == nil ? "Set up" : "Play", systemImage: game.url == nil ? "link" : "play.fill")
+                Label(game.canPlay ? "Play" : "Set up", systemImage: game.canPlay ? "play.fill" : "link")
                     .font(.system(size: 16, weight: .bold, design: look.design))
                     .padding(.horizontal, 26)
                     .padding(.vertical, 12)
@@ -488,7 +488,7 @@ struct InfoPanel: View {
     }
 
     private func subtitle(_ game: Game) -> String {
-        if game.url == nil { return "Add its URL scheme to play" }
+        if !game.canPlay { return "Add its URL scheme to play" }
         if let time = store.timeLine(game.id) { return time }
         if game.played > 0 {
             let date = Date(timeIntervalSince1970: game.played / 1000)
@@ -657,6 +657,13 @@ struct EmptyLibrary: View {
                     .padding(.vertical, 12)
                     .background(Capsule().fill(store.accent))
                     .foregroundStyle(store.accent.isLight ? Color.black.opacity(0.85) : Color.white)
+            }
+            if store.host != nil {
+                Text("To store games inside Launcher 2, open Settings › Games stored inside.")
+                    .font(.system(size: 13))
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(look.ink.opacity(0.55))
+                    .padding(.horizontal, 30)
             }
             Button("Add a game") { store.editing = Game() }
                 .font(.system(size: 15, weight: .semibold))

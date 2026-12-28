@@ -27,6 +27,7 @@ final class AppStore: ObservableObject {
     @Published var unlockedNow: [Achievement] = []       // just unlocked, showing at the top
     @Published var askAbout: PlaySession? = nil          // a long estimate to check with you
     @Published var saveChecks: [String: SaveCheck] = [:]  // what watched save values say, by achievement
+    var host: GameHost? = nil                            // keeps and runs games inside; none in the installed-games version
     var tracking = false
     var settling: Task<Void, Never>? = nil
     var awayAt = Date().timeIntervalSince1970            // when the launcher last wasn't in front
@@ -221,7 +222,14 @@ final class AppStore: ObservableObject {
         if let g = selectedGame { launch(g) }
     }
 
+    /// Shows the launch screen.
+    func noteLaunch(_ game: Game) {
+        launchedAt = Date()
+        withAnimation(.easeOut(duration: 0.25)) { launching = game }
+    }
+
     func launch(_ game: Game) {
+        if let key = game.hosted { return openInside(game, key) }
         guard let url = game.url else {
             editing = game
             show("Add \(game.title)'s URL scheme first, like hades2://")
@@ -292,6 +300,7 @@ final class AppStore: ObservableObject {
             g.art = games[i].art   // art found online is managed separately, so keep the newest
             g.folder = games[i].folder   // and so is the game's folder
             g.folderName = games[i].folderName
+            g.hosted = games[i].hosted
             games[i] = g
         } else {
             games.append(g)
@@ -507,6 +516,7 @@ enum BackupIO {
                 link = run.contains(":") ? run : run + "://"
             }
             entry.game.link = link
+            entry.game.hosted = item["hosted"] as? String
             if let h = item["hue"] as? NSNumber { entry.game.hue = h.doubleValue }
             if let p = item["played"] as? NSNumber { entry.game.played = p.doubleValue }
 
@@ -558,6 +568,7 @@ enum BackupIO {
         var crops: [String: Any] = [:]
         for g in games {
             var item: [String: Any] = ["id": g.id, "title": g.title, "link": g.link, "hue": g.hue, "played": g.played, "cover": ""]
+            if let key = g.hosted { item["hosted"] = key }
             if let name = g.cover, let d = try? Data(contentsOf: Paths.cover(name)) {
                 let key = "n" + String(name.lowercased().filter { $0.isLetter || $0.isNumber }.prefix(24))
                 images[key] = "data:\(ImageKit.mime(d));base64," + d.base64EncodedString()

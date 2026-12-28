@@ -251,7 +251,7 @@ struct PlayLog: Codable, Equatable {
         var start = start
         for s in sessions.suffix(30) + made where s.start <= start && s.end > start { start = s.end }
         guard end - start >= Self.shortest else { return }
-        // The game host's own times win where it saw the same stretch
+        // The engine's own times win where it saw the same stretch
         let hosted = sessions.filter { $0.hosted && $0.start < end && $0.end > start }
         guard hosted.isEmpty else {
             made += Hosted.rest(of: start, to: end, without: hosted).map { PlaySession(game: game, start: $0.0, end: $0.1, exact: exact) }

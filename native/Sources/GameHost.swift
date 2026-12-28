@@ -1,0 +1,262 @@
+import SwiftUI
+import UIKit
+import UniformTypeIdentifiers
+
+// MARK: - Games stored inside Launcher 2
+// The launcher only knows this much about the engine that keeps and runs them, so its screens and tests work without it.
+
+/// A game stored inside.
+struct HostedGame: Identifiable, Equatable {
+    var key: String          // its folder name, which Game.hosted holds
+    var bundle: String       // its app ID
+    var title: String
+    var version: String
+    var needsJIT: Bool
+    var running: Bool = false
+    var id: String { key }
+}
+
+/// Something to set up before games can run inside.
+struct HostNeed: Identifiable, Equatable {
+    var id: String
+    var title: String
+    var detail: String
+}
+
+@MainActor
+protocol GameHost: AnyObject {
+    /// Every game stored inside, by name.
+    var stored: [HostedGame] { get }
+    /// What has to be set up first, for native games and for one that needs JIT.
+    func needs(jit: Bool) -> [HostNeed]
+    /// Reads what's stored. Called once, when the launcher starts.
+    func load() async
+    /// Stores an IPA. A game that's already inside is updated and keeps its saves.
+    func add(_ ipa: URL, progress: @escaping @MainActor (Double) -> Void) async throws -> HostedGame
+    /// Opens a game, turning JIT on first if it needs it.
+    func open(_ key: String, progress: @escaping @MainActor (String) -> Void) async throws
+    /// The folder a game keeps its data in. It's made if the game hasn't run yet.
+    func saves(for key: String) throws -> URL
+    /// Takes a game out, with or without its saves.
+    func remove(_ key: String, saves: Bool) throws
+    /// Whether a game takes over the whole app while it runs, instead of running beside the launcher.
+    func wholeApp(_ key: String) -> Bool
+    func setWholeApp(_ key: String, _ on: Bool)
+    /// The engine's own pages: the certificate, JIT, and memory.
+    func setupPages() -> AnyView
+}
+
+extension AppStore {
+    // MARK: Opening
+
+    func openInside(_ game: Game, _ key: String) {
+        guard let host else {
+            show("\(game.title) is stored inside the one-app version of Launcher 2, so it can't open from here.", seconds: 8)
+            return
+        }
+        guard launching == nil else { return }
+        let id = game.id
+        let title = game.title
+        // Its time comes from the engine, so nothing is noted as opened here
+        settling?.cancel()
+        settling = nil
+        noteLaunch(game)
+        Task { [weak self] in
+            do {
+                try await host.open(key) { self?.busy = $0 }
+                self?.busy = nil
+                if let self, let i = self.games.firstIndex(where: { $0.id == id }) {
+                    self.games[i].played = Date().timeIntervalSince1970 * 1000
+                }
+            } catch {
+                guard let self else { return }
+                self.busy = nil
+                withAnimation(.easeOut(duration: 0.2)) { self.launching = nil }
+                self.show("\(title) didn't open. \(error.localizedDescription)", seconds: 10)
+            }
+        }
+    }
+
+    /// A game inside was closed or put away, and the launcher is showing again.
+    func backFromInside() {
+        withAnimation(.easeOut(duration: 0.3)) { launching = nil }
+        comeBack()
+        Task { await keepSaves() }
+    }
+
+    // MARK: Adding
+
+    /// Stores an IPA inside and gives it a card. An update keeps the card and the saves.
+    func addInside(_ ipa: URL) async {
+        guard let host else { return }
+        guard settings.saveFolder != nil else {
+            show("Choose where copies of your saves go first, under Settings › Games stored inside.", seconds: 8)
+            return
+        }
+        busy = "Copying the game in…"
+        await keepSaves()   // an update shouldn't be able to cost a save
+        let scoped = ipa.startAccessingSecurityScopedResource()
+        defer { if scoped { ipa.stopAccessingSecurityScopedResource() } }
+        do {
+            let new = try await host.add(ipa) { [weak self] in self?.busy = "Copying the game in… \(Int($0 * 100))%" }
+            busy = nil
+            card(for: new)
+            saveNow()
+            show("\(new.title) is stored inside Launcher 2. Keep the installed copy until you've played this one for a while.", seconds: 9)
+        } catch {
+            busy = nil
+            show("Couldn't add that game. \(error.localizedDescription)", seconds: 10)
+        }
+    }
+
+    /// The card for a game inside, made if there isn't one. A card with the same name that opens the installed copy stays
+    /// as it is, so there's always a way back.
+    func card(for new: HostedGame) {
+        if let i = games.firstIndex(where: { $0.hosted == new.key }) {
+            selection = games[i].id
+        } else {
+            var game = Game(title: new.title)
+            game.hosted = new.key
+            if let twin = games.first(where: { $0.hosted == nil && $0.title.lowercased() == new.title.lowercased() }) {
+                game.title = twin.title + " (inside)"
+                game.hue = twin.hue
+            }
+            games.append(game)
+            selection = game.id
+        }
+        watchSaves(new.key)
+    }
+
+    /// Lets save-file achievements read the game's folder without picking it.
+    private func watchSaves(_ key: String) {
+        guard let i = games.firstIndex(where: { $0.hosted == key }), let folder = try? host?.saves(for: key) else { return }
+        games[i].folder = GameFolder.remember(folder)
+        games[i].folderName = "Stored inside"
+    }
+
+    // MARK: Saves
+
+    private var saveSources: [SaveSource] {
+        guard let host else { return [] }
+        return host.stored.compactMap { game in
+            (try? host.saves(for: game.key)).map { SaveSource(bundle: game.bundle, title: game.title, root: $0) }
+        }
+    }
+
+    /// Makes a backup of every save inside, together with the launcher's own backup. nil when it couldn't.
+    func exportSaves() async -> URL? {
+        let sources = saveSources
+        let launcher = await exportBackup()
+        busy = "Copying your saves…"
+        defer { busy = nil }
+        let target = FileManager.default.temporaryDirectory.appendingPathComponent(SaveArchive.fileName())
+        let result = await Task.detached(priority: .userInitiated) { () -> Result<SaveManifest, Error> in
+            Result { try SaveArchive.write(sources, launcher: launcher.flatMap { try? Data(contentsOf: $0) }, to: target) }
+        }.value
+        switch result {
+        case .success: return target
+        case .failure(let error):
+            show("Couldn't back up your saves. \(error.localizedDescription)", seconds: 10)
+            return nil
+        }
+    }
+
+    /// Remembers the folder save copies go to. One inside Launcher 2 would be deleted with the app, so that's refused.
+    func setSaveFolder(_ url: URL) {
+        let mine = URL(fileURLWithPath: NSHomeDirectory()).standardizedFileURL.resolvingSymlinksInPath().path
+        guard !url.standardizedFileURL.resolvingSymlinksInPath().path.hasPrefix(mine) else {
+            show("That folder is inside Launcher 2, so it would go if the app did. Pick one in iCloud Drive or somewhere else.", seconds: 9)
+            return
+        }
+        guard let bookmark = GameFolder.remember(url) else {
+            show("Couldn't open that folder. Try picking it again.")
+            return
+        }
+        settings.saveFolder = bookmark
+        settings.saveFolderName = url.lastPathComponent
+        saveNow()
+        Task { await keepSaves(tell: true) }
+    }
+
+    /// Puts a fresh copy of every save in the chosen folder: one file a day, and the newest seven stay.
+    func keepSaves(tell: Bool = false) async {
+        guard let bookmark = settings.saveFolder, host != nil else { return }
+        let sources = saveSources
+        let launcher = BackupIO.write(games: games, settings: settings, accent: accent.hexString,
+                                      current: games.firstIndex { $0.id == selection } ?? 0, play: play)
+        let done = await Task.detached(priority: .utility) { () -> Bool in
+            let made = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".zip")
+            defer { try? FileManager.default.removeItem(at: made) }
+            guard (try? SaveArchive.write(sources, launcher: launcher.flatMap { try? Data(contentsOf: $0) }, to: made)) != nil else { return false }
+            return GameFolder.open(bookmark) { SaveKeeper.keep(made, in: $0) } ?? false
+        }.value
+        if done {
+            settings.savesKept = Date().timeIntervalSince1970
+            if tell { show("Copies of your saves go to “\(settings.saveFolderName ?? "that folder")” after every game.", seconds: 6) }
+        } else {
+            show("The copy of your saves couldn't be written to “\(settings.saveFolderName ?? "the folder")”. Check it under Settings › Games stored inside.", seconds: 9)
+        }
+    }
+
+    /// Puts one game's saves back from a backup. The ones it replaces are kept first.
+    func restoreSaves(_ item: SaveManifest.Item, from url: URL) async {
+        guard let host, let game = host.stored.first(where: { $0.bundle == item.bundle }) else {
+            show("Add \(item.title) first, then put its saves back.", seconds: 7)
+            return
+        }
+        guard !game.running else {
+            show("Close \(game.title) first, so it doesn't write over the saves.", seconds: 7)
+            return
+        }
+        busy = "Putting the saves back…"
+        let key = game.key
+        do {
+            let root = try host.saves(for: key)
+            try FileManager.default.createDirectory(at: Paths.replaced, withIntermediateDirectories: true)
+            let before = Paths.replaced.appendingPathComponent(item.bundle + ".zip")
+            try await Task.detached(priority: .userInitiated) { try SaveArchive.restore(item, from: url, into: root, before: before) }.value
+            busy = nil
+            show("\(game.title) has its saves from the backup. The ones from before are kept too.", seconds: 7)
+        } catch {
+            busy = nil
+            show(error.localizedDescription, seconds: 10)
+        }
+    }
+}
+
+/// Files the daily copy in the folder that was picked.
+enum SaveKeeper {
+    static let most = 7
+    static let start = "Launcher 2 saves "
+
+    static func name(_ date: Date) -> String {
+        let p = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: date)
+        return start + String(format: "%04d-%02d-%02d.zip", p.year ?? 0, p.month ?? 0, p.day ?? 0)
+    }
+
+    /// The older copies to clear away: only files named exactly like the ones made here.
+    static func old(_ names: [String]) -> [String] {
+        let ours = names.filter { $0.range(of: "^Launcher 2 saves [0-9]{4}-[0-9]{2}-[0-9]{2}\\.zip$", options: .regularExpression) != nil }
+        return Array(ours.sorted(by: >).dropFirst(most))
+    }
+
+    static func keep(_ made: URL, in folder: URL, now: Date = Date()) -> Bool {
+        let target = folder.appendingPathComponent(name(now))
+        var trouble: NSError? = nil
+        var done = false
+        NSFileCoordinator().coordinate(writingItemAt: target, options: .forReplacing, error: &trouble) { place in
+            let draft = place.deletingLastPathComponent().appendingPathComponent("." + UUID().uuidString + ".part")
+            do {
+                try FileManager.default.copyItem(at: made, to: draft)
+                if FileManager.default.fileExists(atPath: place.path) { _ = try FileManager.default.replaceItemAt(place, withItemAt: draft) }
+                else { try FileManager.default.moveItem(at: draft, to: place) }
+                done = (try? SaveArchive.check(place)) != nil
+            } catch { try? FileManager.default.removeItem(at: draft) }
+        }
+        guard done, trouble == nil else { return false }
+        for name in old((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []) {
+            try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
+        }
+        return true
+    }
+}

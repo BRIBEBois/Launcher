@@ -1,0 +1,237 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// Settings › Games stored inside: adding games, what's stored, copies of saves, and the engine's setup.
+struct HostedPage: View {
+    @EnvironmentObject var store: AppStore
+    @State private var games: [HostedGame] = []
+    @State private var exported: URL? = nil
+    @State private var restoring: Backup? = nil
+
+    struct Backup: Identifiable {
+        var url: URL
+        var manifest: SaveManifest
+        var id: String { url.path }
+    }
+
+    var body: some View {
+        Form {
+            let needs = store.host?.needs(jit: games.contains { $0.needsJIT }) ?? []
+            if !needs.isEmpty {
+                Section("Set up first") {
+                    ForEach(needs) { need in
+                        VStack(alignment: .leading, spacing: 3) {
+                            Label(need.title, systemImage: "exclamationmark.triangle").foregroundStyle(Color.orange)
+                            Text(need.detail).font(.footnote).foregroundStyle(Color.secondary)
+                        }
+                    }
+                }
+            }
+            savesSection
+            Section {
+                ForEach(games) { game in
+                    NavigationLink {
+                        HostedGamePage(game: game)
+                    } label: {
+                        LabeledContent(game.title, value: game.needsJIT ? "Needs JIT" : "")
+                    }
+                }
+                Button {
+                    let s = store
+                    FilePicker.shared.pickInPlace([UTType(filenameExtension: "ipa") ?? .data, .data]) { url in
+                        Task { await s.addInside(url) }
+                    }
+                } label: {
+                    Label("Add a game from its IPA", systemImage: "plus")
+                }
+                .disabled(store.settings.saveFolder == nil)
+            } header: {
+                Text("Games")
+            } footer: {
+                Text(store.settings.saveFolder == nil
+                     ? "Choose where copies of your saves go first. Deleting Launcher 2 deletes the games and saves inside it."
+                     : "The installed copy of a game stays on your phone and keeps its own saves. Delete it only once this one has played well for a while.")
+            }
+            if let host = store.host {
+                Section("How games run") { host.setupPages() }
+            }
+        }
+        .navigationTitle("Games stored inside")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { reload() }
+        .onChange(of: store.busy) { _, _ in reload() }
+        .overlay {
+            if let text = store.busy { BusyView(text: text) } else if let text = store.toast { ToastView(text: text) }
+        }
+        .sheet(item: $restoring) { backup in
+            RestorePage(backup: backup).environmentObject(store)
+        }
+    }
+
+    private var savesSection: some View {
+        Section {
+            Button {
+                let s = store
+                FilePicker.shared.pickFolder { s.setSaveFolder($0) }
+            } label: {
+                LabeledContent {
+                    Text(store.settings.saveFolderName ?? "Choose")
+                        .foregroundStyle(store.settings.saveFolder == nil ? Color.orange : Color.secondary)
+                } label: {
+                    Label("Copies of saves go to", systemImage: "folder")
+                }
+            }
+            if let at = store.settings.savesKept {
+                LabeledContent("Last copy", value: Date(timeIntervalSince1970: at).formatted(date: .abbreviated, time: .shortened))
+            }
+            Button {
+                Task { exported = await store.exportSaves() }
+            } label: {
+                Label("Back up every save now", systemImage: "square.and.arrow.up.on.square")
+            }
+            .disabled(games.isEmpty)
+            if let exported {
+                ShareLink(item: exported) { Label("Share or keep the backup", systemImage: "square.and.arrow.up") }
+            }
+            Button {
+                FilePicker.shared.pick([.zip, .data]) { url in open(url) }
+            } label: {
+                Label("Put saves back from a backup", systemImage: "arrow.uturn.backward")
+            }
+        } header: {
+            Text("Saves")
+        } footer: {
+            Text("After every game a copy of all saves goes to that folder, so they're safe if Launcher 2 is ever deleted. A folder in iCloud Drive is best. It's an ordinary zip that you can open in Files.")
+        }
+    }
+
+    private func reload() { games = store.host?.stored ?? [] }
+
+    private func open(_ url: URL) {
+        Task {
+            let result = await Task.detached(priority: .userInitiated) { Result { try SaveArchive.check(url) } }.value
+            switch result {
+            case .success(let manifest): restoring = Backup(url: url, manifest: manifest)
+            case .failure(let error): store.show(error.localizedDescription, seconds: 9)
+            }
+        }
+    }
+}
+
+/// One game inside.
+struct HostedGamePage: View {
+    @EnvironmentObject var store: AppStore
+    @Environment(\.dismiss) private var dismiss
+    let game: HostedGame
+    @State private var whole = false
+    @State private var plan: SaveArchive.Plan? = nil
+    @State private var asking = false
+
+    var body: some View {
+        Form {
+            Section {
+                LabeledContent("Version", value: game.version)
+                LabeledContent("Kind", value: game.needsJIT ? "Makes code while it runs, so it needs JIT" : "Native")
+                if !store.games.contains(where: { $0.hosted == game.key }) {
+                    Button("Add its card back") { store.card(for: game) }
+                }
+            }
+            if !game.needsJIT {
+                Section {
+                    Toggle("Give it the whole app", isOn: $whole)
+                        .onChange(of: whole) { _, on in store.host?.setWholeApp(game.key, on) }
+                } footer: {
+                    Text("Launcher 2 closes itself and becomes the game, and opens again when you next tap it. Try this if a big game runs out of memory.")
+                }
+            }
+            if let plan {
+                Section {
+                    LabeledContent("Saves and settings", value: "\(plan.files.count) files, " + size(plan.bytes))
+                    ForEach(plan.leftOut, id: \.path) { item in
+                        LabeledContent(item.path, value: size(item.bytes)).font(.footnote)
+                    }
+                } header: {
+                    Text("What a backup takes")
+                } footer: {
+                    if !plan.leftOut.isEmpty { Text("The items listed are big game files, so backups leave them out.") }
+                }
+            }
+            Section {
+                Button("Remove this game", role: .destructive) { asking = true }.disabled(game.running)
+            } footer: {
+                if game.running { Text("Close the game first.") }
+            }
+        }
+        .navigationTitle(game.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { whole = store.host?.wholeApp(game.key) ?? false }
+        .task {
+            guard let root = try? store.host?.saves(for: game.key) else { return }
+            plan = await Task.detached { try? SaveArchive.plan(root) }.value
+        }
+        .confirmationDialog("Remove \(game.title)?", isPresented: $asking, titleVisibility: .visible) {
+            Button("Remove the game, keep its saves") { remove(saves: false) }
+            Button("Remove the game and its saves", role: .destructive) { remove(saves: true) }
+        } message: {
+            Text("With its saves kept, adding the game again picks up where you left off.")
+        }
+    }
+
+    private func size(_ bytes: Int) -> String { ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file) }
+
+    private func remove(saves: Bool) {
+        let s = store
+        Task {
+            await s.keepSaves()
+            do {
+                try s.host?.remove(game.key, saves: saves)
+                s.games.removeAll { $0.hosted == game.key }
+                dismiss()
+            } catch { s.show("Couldn't remove \(game.title). \(error.localizedDescription)", seconds: 8) }
+        }
+    }
+}
+
+/// Picks which game's saves to put back.
+struct RestorePage: View {
+    @EnvironmentObject var store: AppStore
+    @Environment(\.dismiss) private var dismiss
+    let backup: HostedPage.Backup
+    @State private var picked: SaveManifest.Item? = nil
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    ForEach(backup.manifest.games) { item in
+                        let inside = store.host?.stored.contains { $0.bundle == item.bundle } ?? false
+                        Button {
+                            picked = item
+                        } label: {
+                            LabeledContent(item.title, value: inside ? "\(item.files) files" : "Add the game first")
+                        }
+                        .disabled(!inside || item.files == 0)
+                    }
+                } header: {
+                    Text("From " + Date(timeIntervalSince1970: backup.manifest.made).formatted(date: .abbreviated, time: .shortened))
+                } footer: {
+                    Text("Every file in this backup was checked. Saves are put back one game at a time.")
+                }
+            }
+            .navigationTitle("Put saves back")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .confirmationDialog("Replace \(picked?.title ?? "the game")'s saves?", isPresented: Binding(get: { picked != nil }, set: { if !$0 { picked = nil } }),
+                                titleVisibility: .visible, presenting: picked) { item in
+                Button("Replace them", role: .destructive) {
+                    let s = store
+                    let url = backup.url
+                    dismiss()
+                    Task { await s.restoreSaves(item, from: url) }
+                }
+            } message: { _ in
+                Text("The saves that are there now are kept as a copy first.")
+            }
+        }
+    }
+}
