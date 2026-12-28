@@ -1,0 +1,14 @@
+[tests]    4.3s device iPhone-17-Pro-Max, iOS 26.2
+[tests]    4.3s adding 7 test games
+[tests]    9.1s library ready: 7 games, 7 with pictures
+[tests]   27.5s 6. playtime and achievements
+[tests]   56.6s the phone passes signals by: Notifications
+[tests]  138.7s screenshot play-asking was not taken
+[tests]  176.5s rotated upright: 440x956
+IOSurfaceClientSetSurfaceNotify failed e00002c7
+[tests]  291.0s LAYOUT iPhone-17-Pro-Max upright flat cinema with playtime: card runs off the side (x 111–445, screen 0–440); the middle card is off centre (278 vs 220); picked game 3, carousel at 3.00
+[tests]  306.1s rotated sideways: 956x440
+[tests]  379.2s LAYOUT iPhone-17-Pro-Max sideways flat cinema with playtime: the middle card is off centre (490 vs 478); picked game 3, carousel at 3.00
+[tests]  394.5s rotated upright: 440x956
+[tests]  394.5s playtime and achievements done
+[tests]  394.5s done: 26 checks passed, 0 failed; 48 layouts checked, 2 with problems

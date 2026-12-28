@@ -1,0 +1,16 @@
+{
+  "layoutProblems" : [
+    "iPhone-17-Pro-Max upright flat cinema with playtime: card runs off the side (x 111–445, screen 0–440); the middle card is off centre (278 vs 220); picked game 3, carousel at 3.00",
+    "iPhone-17-Pro-Max sideways flat cinema with playtime: the middle card is off centre (490 vs 478); picked game 3, carousel at 3.00"
+  ],
+  "measures" : [
+
+  ],
+  "failed" : 0,
+  "device" : "iPhone-17-Pro-Max",
+  "passed" : 26,
+  "layoutChecked" : 48,
+  "failures" : [
+
+  ]
+}

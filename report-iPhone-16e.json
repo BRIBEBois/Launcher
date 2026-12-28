@@ -1,0 +1,15 @@
+{
+  "passed" : 26,
+  "layoutChecked" : 48,
+  "device" : "iPhone-16e",
+  "measures" : [
+
+  ],
+  "layoutProblems" : [
+    "iPhone-16e upright flat cinema with playtime: the middle card is off centre (232 vs 195); picked game 3, carousel at 3.00"
+  ],
+  "failed" : 0,
+  "failures" : [
+
+  ]
+}

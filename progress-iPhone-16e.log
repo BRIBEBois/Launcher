@@ -1,0 +1,11 @@
+   3.9s device iPhone-16e, iOS 26.2
+   3.9s adding 7 test games
+   7.3s library ready: 7 games, 7 with pictures
+  22.7s 6. playtime and achievements
+  24.3s the phone passes signals by: Notifications
+ 115.5s rotated upright: 390x844
+ 225.3s LAYOUT iPhone-16e upright flat cinema with playtime: the middle card is off centre (232 vs 195); picked game 3, carousel at 3.00
+ 239.2s rotated sideways: 844x390
+ 319.2s rotated upright: 390x844
+ 319.2s playtime and achievements done
+ 319.2s done: 26 checks passed, 0 failed; 48 layouts checked, 1 with problems
