@@ -26,7 +26,11 @@ jobs:
           TZ=America/New_York ./logic
 
   build:
-    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel]   # whichever machine comes free first
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
@@ -39,7 +43,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: one-app
+          name: one-app-${{ matrix.os }}
           path: |
             build/Launcher2-one.ipa
             build/xcodebuild.log
