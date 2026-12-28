@@ -17,6 +17,8 @@ if ! xcodebuild archive -project engine/LiveContainer.xcodeproj -scheme LiveCont
      -sdk iphoneos -arch arm64 -derivedDataPath "$OUT/derived" -archivePath "$OUT/one" > "$OUT/xcodebuild.log" 2>&1; then
   echo "The build failed:"
   grep -E "error:|fatal|Undefined symbol|ld: " "$OUT/xcodebuild.log" | sort -u | cut -c1-600 | head -120 || true
+  echo "--- what the scripts said"
+  grep -A60 "^PhaseScriptExecution" "$OUT/xcodebuild.log" | grep -v -E "^    (cd|export|setenv) " | cut -c1-300 | tail -60 || true
   echo "--- end of the log"
   tail -40 "$OUT/xcodebuild.log" | cut -c1-400
   exit 1
@@ -26,7 +28,10 @@ rm -rf "$OUT/Payload" "$OUT/Launcher2-one.ipa"
 mkdir "$OUT/Payload"
 APP="$OUT/Payload/LiveContainer.app"
 cp -R "$OUT/one.xcarchive/Products/Applications/LiveContainer.app" "$APP"
+# iPhone looks for this kind of extension in Extensions. Xcode puts it with the older kind in PlugIns.
 EXT="$APP/Extensions/FocusSignal.appex"
+mkdir -p "$APP/Extensions"
+if [ -d "$APP/PlugIns/FocusSignal.appex" ]; then mv "$APP/PlugIns/FocusSignal.appex" "$EXT"; fi
 cp native/AppIcon60x60@2x.png native/AppIcon60x60@3x.png "$APP/"
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist")"
 for plist in "$APP/Info.plist" "$APP"/PlugIns/*.appex/Info.plist "$EXT/Info.plist"; do

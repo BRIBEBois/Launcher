@@ -9,11 +9,13 @@ struct StrataMemorySettings: View {
             Section {
                 row("Extra memory permission", on: status["hostMemory"] as? Bool == true)
                 row("The same for games in their own process", on: status["guestMemory"] as? Bool == true)
-                row("Debugging permission (JIT needs it)", on: LCUtils.strataCanDebug())
+                row("The larger development limit", on: status["hostDebugMemory"] as? Bool == true)
+                row("The same for games in their own process", on: status["guestDebugMemory"] as? Bool == true)
+                row("Debugging permission (games inside need it)", on: LCUtils.strataCanDebug())
             } header: {
                 Text("What the signature allows")
             } footer: {
-                Text("The certificate Launcher 2 was signed with decides these.")
+                Text("The certificate Launcher 2 was signed with decides these. A development certificate has them all.")
             }
             Section("Memory limit") {
                 LabeledContent("Launcher 2 itself", value: limit(used: number("usedMB"), left: number("availableMB")))
