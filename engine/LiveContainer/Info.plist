@@ -151,7 +151,7 @@
 	<key>NSIdentityUsageDescription</key>
 	<string>A game you opened in Launcher 2 is asking for this.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Turns on JIT for games that need it, and lets games you open find each other nearby.</string>
+	<string>Lets games you open find each other nearby.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>A game you opened in Launcher 2 is asking for this.</string>
 	<key>NSLocationDefaultAccuracyReduced</key>

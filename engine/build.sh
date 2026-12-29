@@ -32,6 +32,8 @@ cp -R "$OUT/one.xcarchive/Products/Applications/LiveContainer.app" "$APP"
 EXT="$APP/Extensions/FocusSignal.appex"
 mkdir -p "$APP/Extensions"
 if [ -d "$APP/PlugIns/FocusSignal.appex" ]; then mv "$APP/PlugIns/FocusSignal.appex" "$EXT"; fi
+# The engine's JIT helper stays out of Launcher 2, along with the share extension it's made from, which is never shown
+rm -rf "$APP/PlugIns/JITHelper.appex" "$APP/PlugIns/ShareExtension.appex"
 cp native/AppIcon60x60@2x.png native/AppIcon60x60@3x.png "$APP/"
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist")"
 for plist in "$APP/Info.plist" "$APP"/PlugIns/*.appex/Info.plist "$EXT/Info.plist"; do
@@ -49,10 +51,7 @@ python3 engine/Scripts/check-app.py "$APP"
 sign() { codesign --force --sign - --timestamp=none "$@"; }
 find "$APP/Frameworks" -maxdepth 1 \( -name '*.framework' -o -name '*.dylib' \) -print0 | while IFS= read -r -d '' f; do sign "$f"; done
 permit() { python3 engine/Scripts/entitlements.py "$1" "$OUT/$(basename "$1").plist"; echo "$OUT/$(basename "$1").plist"; }
-for x in "$APP"/PlugIns/*.appex; do
-  if [ "$(basename "$x")" = LiveProcess.appex ]; then sign --entitlements "$(permit engine/LiveProcess/LiveProcess.entitlements)" "$x"
-  else sign --entitlements "$(permit engine/ShareExtension/ShareExtension.entitlements)" "$x"; fi
-done
+sign --entitlements "$(permit engine/LiveProcess/LiveProcess.entitlements)" "$APP/PlugIns/LiveProcess.appex"
 sign --entitlements "$(permit engine/FocusSignal.entitlements)" "$EXT"
 sign --entitlements "$(permit engine/entitlements.xml)" "$APP"
 codesign --verify --deep --strict "$APP" && echo "The signature holds together"

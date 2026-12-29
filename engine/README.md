@@ -10,6 +10,8 @@ screens, playtime and achievements: the project here compiles them in.
 - `build.sh`: builds `Launcher2-one.ipa`. Test builds use their own app ID, `io.github.bribebois.launcher2.one`.
 
 Left out of the copy: SideStore, the 32-bit runtime, frame generation, StosSign, and Strata's own icon and artwork.
+Strata's JIT code is still in this folder, but Launcher 2 doesn't use it: every game opens without JIT, there's no setup page,
+and `build.sh` leaves the JIT helper out of the app.
 
 ## Licence
 

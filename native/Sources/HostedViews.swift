@@ -16,7 +16,7 @@ struct HostedPage: View {
 
     var body: some View {
         Form {
-            let needs = store.host?.needs(jit: games.contains { $0.needsJIT }) ?? []
+            let needs = store.host?.needs() ?? []
             if !needs.isEmpty {
                 Section("Set up first") {
                     ForEach(needs) { need in
@@ -33,7 +33,7 @@ struct HostedPage: View {
                     NavigationLink {
                         HostedGamePage(game: game)
                     } label: {
-                        LabeledContent(game.title, value: game.needsJIT ? "Needs JIT" : "")
+                        Text(game.title)
                     }
                 }
                 Button {
@@ -131,18 +131,15 @@ struct HostedGamePage: View {
         Form {
             Section {
                 LabeledContent("Version", value: game.version)
-                LabeledContent("Kind", value: game.needsJIT ? "Makes code while it runs, so it needs JIT" : "Native")
                 if !store.games.contains(where: { $0.hosted == game.key }) {
                     Button("Add its card back") { store.card(for: game) }
                 }
             }
-            if !game.needsJIT {
-                Section {
-                    Toggle("Give it the whole app", isOn: $whole)
-                        .onChange(of: whole) { _, on in store.host?.setWholeApp(game.key, on) }
-                } footer: {
-                    Text("Launcher 2 closes itself and becomes the game, and opens again when you next tap it. Try this if a big game runs out of memory.")
-                }
+            Section {
+                Toggle("Give it the whole app", isOn: $whole)
+                    .onChange(of: whole) { _, on in store.host?.setWholeApp(game.key, on) }
+            } footer: {
+                Text("Launcher 2 closes itself and becomes the game, and opens again when you next tap it. Try this if a big game runs out of memory.")
             }
             if let plan {
                 Section {

@@ -11,8 +11,6 @@ final class EngineHost: GameHost {
 
     private let model = DataManager.shared.model
     private var adding = false
-    private var jitFailure: String? = nil
-    private var tell: (@MainActor (String) -> Void)? = nil
 
     /// Connects the launcher once its window is up.
     func start(_ store: AppStore) async {
@@ -40,7 +38,7 @@ final class EngineHost: GameHost {
 
     private func describe(_ app: LCAppModel) -> HostedGame {
         HostedGame(key: app.appInfo.relativeBundlePath ?? app.bundleIdentifier, bundle: app.bundleIdentifier, title: app.displayName,
-                   version: app.version, needsJIT: app.appInfo.isJITNeeded,
+                   version: app.version,
                    running: app.uiSelectedContainer.map { MultitaskManager.isUsing(container: $0.folderName) } ?? false)
     }
 
@@ -54,12 +52,12 @@ final class EngineHost: GameHost {
 
     private var hasCertificate: Bool { LCUtils.certificateData() != nil && LCSharedUtils.certificatePassword() != nil }
 
-    func needs(jit: Bool) -> [HostNeed] {
+    func needs() -> [HostNeed] {
         var list: [HostNeed] = []
         // iOS only lets an app signed for development run code from its own storage, so this goes for every game
         if !LCUtils.strataCanDebug() {
             list.append(HostNeed(id: "debug", title: "Launcher 2 needs a development certificate",
-                                 detail: "Games can't run inside an app signed with a distribution certificate, with or without JIT. FlareStore's Standard and Premium plans have the development kind. A new certificate can mean deleting Launcher 2 first, so back up your saves before you switch."))
+                                 detail: "Games can't run inside an app signed with a distribution certificate. FlareStore's Standard and Premium plans have the development kind. A new certificate can mean deleting Launcher 2 first, so back up your saves before you switch."))
         }
         if LCUtils.liveProcessBundleIdentifier() == nil {
             list.append(HostNeed(id: "extensions", title: "Launcher 2 was signed without its extensions",
@@ -67,14 +65,11 @@ final class EngineHost: GameHost {
         }
         if LCSharedUtils.appGroupPath() == nil {
             list.append(HostNeed(id: "group", title: "No shared folder",
-                                 detail: "The certificate didn't allow an app group, so the game switcher and JIT won't work."))
+                                 detail: "The certificate didn't allow an app group, so the game switcher won't work."))
         }
         if !hasCertificate {
             list.append(HostNeed(id: "certificate", title: "Add your signing certificate",
                                  detail: "Games stored inside have to be signed with the same certificate as Launcher 2. Import the .p12 file you use in FlareStore under Certificate below. It stays in this phone's keychain."))
-        }
-        if jit && !FileManager.default.fileExists(atPath: LiveBoardBuiltInJIT.pairingURL.path) {
-            list.append(HostNeed(id: "pairing", title: "Set up JIT", detail: "Import the pairing file once under JIT below."))
         }
         return list
     }
@@ -128,19 +123,16 @@ final class EngineHost: GameHost {
             guard let info = LCAppInfo(bundlePath: place.path) else { throw SaveTrouble("The app inside that file can't be read.") }
             info.relativeBundlePath = key
             info.isShared = false
-            let program = Bundle(url: place)?.object(forInfoDictionaryKey: "CFBundleExecutable") as? String
-            let jit = await Task.detached(priority: .userInitiated) { StrataJITDetection.scan(place, executable: program) }.value
             progress(0.9)
             let (signed, trouble): (Bool, String?) = await withCheckedContinuation { done in
                 info.patchExecAndSignIfNeed(completionHandler: { done.resume(returning: ($0, $1)) }, progressHandler: { _ in }, forceSign: false)
             }
             guard signed else { throw SaveTrouble((trouble ?? "It couldn't be signed.").loc) }
             if let old { LCAppModel.copy(fromApp: old, toAppInfo: info) } else { info.spoofSDKVersion = true }
-            info.isJITNeeded = jit.needsJIT
+            info.isJITNeeded = false
             info.installationDate = Date()
 
             let app = LCAppModel(appInfo: info, delegate: self)
-            if jit.universal { app.strataJITScriptMode = .universal }
             if let old { model.apps.removeAll { $0 == old }; model.hiddenApps.removeAll { $0 == old } }
             model.apps.append(app)
             app.ensureContainer()
@@ -187,16 +179,11 @@ final class EngineHost: GameHost {
 
     func open(_ key: String, progress: @escaping @MainActor (String) -> Void) async throws {
         let app = try app(key)
-        let jit = app.appInfo.isJITNeeded
         // Already open beside the launcher: this brings it back to the front
         if let folder = app.uiSelectedContainer?.folderName, MultitaskManager.isUsing(container: folder),
            MultitaskDockManager.shared.bringMultitaskViewToFront(uuid: folder) { return }
-        if let first = needs(jit: jit).first(where: { $0.id != "group" || jit }) { throw SaveTrouble(first.title + ". Open Settings › Games stored inside.") }
-        jitFailure = nil
-        tell = progress
-        defer { tell = nil }
-        try await app.runApp(multitask: wholeApp(key) && !jit ? false : nil)
-        if let jitFailure { throw SaveTrouble(jitFailure) }
+        if let first = needs().first(where: { $0.id != "group" }) { throw SaveTrouble(first.title + ". Open Settings › Games stored inside.") }
+        try await app.runApp(multitask: wholeApp(key) ? false : nil, forceJIT: false)
     }
 }
 
@@ -208,43 +195,16 @@ extension EngineHost: LCAppModelDelegate {
     nonisolated func changeAppVisibility(app: LCAppModel) {}
     func showRunWhenMultitaskAlert() async -> Bool? { true }
 
-    // JIT only goes through the built-in helper, which needs the game in its own process
-    func jitLaunch(appName: String, classicMode: UInt) async { jitFailure = "JIT has to be set to the built-in helper. Open Settings › Games stored inside › JIT." }
-    func jitLaunch(withScript script: String, appName: String, classicMode: UInt) async { await jitLaunch(appName: appName, classicMode: classicMode) }
-
-    func jitLaunch(withPID pid: Int, withScript script: String?, appName: String) async {
-        let session = LiveBoardJITSession.shared
-        tell?("Turning on JIT…")
-        let failure: String? = await withCheckedContinuation { done in
-            var answered = false
-            func answer(_ text: String?) {
-                guard !answered else { return }
-                answered = true
-                done.resume(returning: text)
-            }
-            let started = session.startLaunch(pid: Int32(pid), script: script, onGuestAttached: { answer(nil) }, progress: { [weak self] line in
-                if !answered { self?.tell?("Turning on JIT…\n" + line) }
-            }, completion: { worked in
-                if !answered { answer(worked ? nil : session.message) }
-                else if !worked, kill(Int32(pid), 0) == 0 { LCUtils.strataShowJITFailure(session.message, forPID: Int32(pid)) }
-            })
-            if !started { answer("JIT is still busy with another game.") }
-        }
-        if let failure {
-            kill(Int32(pid), SIGKILL)
-            jitFailure = failure
-        } else {
-            LCUtils.strataPresentFullscreenGuest(withPID: Int32(pid))
-        }
-    }
+    // Every game opens without JIT, so the engine never gets to these
+    func jitLaunch(appName: String, classicMode: UInt) async {}
+    func jitLaunch(withScript script: String, appName: String, classicMode: UInt) async {}
+    func jitLaunch(withPID pid: Int, withScript script: String?, appName: String) async {}
 }
 
 // MARK: - The engine's own pages
 
 /// Links for Settings › Games stored inside › How games run.
 struct EnginePages: View {
-    @State private var jit = false
-
     var body: some View {
         NavigationLink {
             StrataIdentitySettings()
@@ -256,8 +216,6 @@ struct EnginePages: View {
         } label: {
             Label("Memory and permissions", systemImage: "memorychip")
         }
-        Button { jit = true } label: { Label("JIT, only for games that need it", systemImage: "bolt") }
-            .sheet(isPresented: $jit) { LiveBoardJITSetup() }
         NavigationLink {
             LCJITLessDiagnoseView()
         } label: {

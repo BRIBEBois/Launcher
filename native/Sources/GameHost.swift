@@ -11,7 +11,6 @@ struct HostedGame: Identifiable, Equatable {
     var bundle: String       // its app ID
     var title: String
     var version: String
-    var needsJIT: Bool
     var running: Bool = false
     var id: String { key }
 }
@@ -27,13 +26,13 @@ struct HostNeed: Identifiable, Equatable {
 protocol GameHost: AnyObject {
     /// Every game stored inside, by name.
     var stored: [HostedGame] { get }
-    /// What has to be set up first, for native games and for one that needs JIT.
-    func needs(jit: Bool) -> [HostNeed]
+    /// What has to be set up first.
+    func needs() -> [HostNeed]
     /// Reads what's stored. Called once, when the launcher starts.
     func load() async
     /// Stores an IPA. A game that's already inside is updated and keeps its saves.
     func add(_ ipa: URL, progress: @escaping @MainActor (Double) -> Void) async throws -> HostedGame
-    /// Opens a game, turning JIT on first if it needs it.
+    /// Opens a game.
     func open(_ key: String, progress: @escaping @MainActor (String) -> Void) async throws
     /// Whether a game is in front of the launcher now.
     var showing: Bool { get }
@@ -44,7 +43,7 @@ protocol GameHost: AnyObject {
     /// Whether a game takes over the whole app while it runs, instead of running beside the launcher.
     func wholeApp(_ key: String) -> Bool
     func setWholeApp(_ key: String, _ on: Bool)
-    /// The engine's own pages: the certificate, JIT, and memory.
+    /// The engine's own pages: the certificate and memory.
     func setupPages() -> AnyView
 }
 
