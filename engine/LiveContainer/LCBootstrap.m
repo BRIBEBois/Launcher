@@ -617,6 +617,7 @@ static NSString* invokeAppMain(NSString *selectedApp, NSString *selectedContaine
     
     BOOL hookDlopen = !isSideStore && !isSharedBundle && isLiveProcess && (signedByLauncher() || LCSharedUtils.certificatePassword);
     DyldHooksInit([guestAppInfo[@"hideLiveContainer"] boolValue], hookDlopen, [guestAppInfo[@"spoofSDKVersion"] unsignedIntValue]);
+    if (hookDlopen) L2BundleLoadingInit();
     
     if([guestContainerInfo[@"spoofIdentifierForVendor"] boolValue]) {
         NSString* idForVendorStr = guestContainerInfo[@"spoofedIdentifierForVendor"];
@@ -735,7 +736,7 @@ static NSString* invokeAppMain(NSString *selectedApp, NSString *selectedContaine
         }
     }
 
-    L2TrailAdd(@"The program is loaded");
+    L2TrailAdd([NSString stringWithFormat:@"The program is loaded (%d moves, trouble %d)", l2Moves, l2MoveTrouble]);
     // Attempt to load the bundle. 32-bit bundle will always fail because of 32-bit main executable, so ignore it
     if (!is32bit && ![appBundle loadAndReturnError:&error]) {
         appError = error.localizedDescription;
@@ -765,6 +766,7 @@ static NSString* invokeAppMain(NSString *selectedApp, NSString *selectedContaine
         char *argv32[] = {(char*)appExecPath, (char*)*path, NULL};
         ret = appMain(sizeof(argv32)/sizeof(*argv32) - 1, argv32, environ);
     }
+    if (isLiveProcess) return L2BundleTrouble() ?: [NSString stringWithFormat:@"It closed itself as soon as it started (%d).", ret];
     return [NSString stringWithFormat:@"App returned from its main function with code %d.", ret];
 }
 

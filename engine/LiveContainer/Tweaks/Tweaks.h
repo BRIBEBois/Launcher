@@ -35,4 +35,11 @@ void saveCachedSymbol(NSString* symbolName, struct mach_header_64* header, uint6
 void* dlopen_nolock(const char *path, int mode);
 void bypass_seg_count_check(void (^block)(void));
 
+/// Files moved aside to map them, and what went wrong with the last one that couldn't be.
+extern int l2Moves, l2MoveTrouble;
+/// Lets games load their own parts as bundles in their own process (L2BundleLoading.m).
+void L2BundleLoadingInit(void);
+/// Why a part of the game didn't load, if one didn't.
+NSString *L2BundleTrouble(void);
+
 static void hook_do_nothing(void) {}

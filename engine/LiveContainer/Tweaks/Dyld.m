@@ -614,6 +614,7 @@ void *jitless_hook_dlopen(const char *path, int mode) {
     return result;
 }
 
+int l2Moves, l2MoveTrouble;
 void* jitless_hook_mmap(void *addr, size_t len, int prot, int flags, int fd, off_t offset) {
     void *map = __mmap(addr, len, prot, flags, fd, offset);
     // only handle mapping __TEXT segment from fd outside of permitted path
@@ -621,12 +622,14 @@ void* jitless_hook_mmap(void *addr, size_t len, int prot, int flags, int fd, off
     
     // to get around `file system sandbox blocked mmap()` we temporarily move it to permitted path
     char filePath[PATH_MAX];
-    if (fcntl(fd, F_GETPATH, filePath) != 0) return map;
+    if (fcntl(fd, F_GETPATH, filePath) != 0) { l2MoveTrouble = errno; return map; }
     char newTmpPath[PATH_MAX];
     sprintf(newTmpPath, "%s/Documents/.fd%d.dylib", getenv("LP_HOME_PATH"), fd);
-    rename(filePath, newTmpPath);
+    if (rename(filePath, newTmpPath) != 0) { l2MoveTrouble = errno; return map; }   // so nothing older takes its place below
     map = __mmap(addr, len, prot, flags, fd, offset);
-    rename(newTmpPath, filePath);
+    if (map == MAP_FAILED) l2MoveTrouble = errno;
+    l2Moves++;
+    if (rename(newTmpPath, filePath) != 0) l2MoveTrouble = errno;
     
     return map;
 }
