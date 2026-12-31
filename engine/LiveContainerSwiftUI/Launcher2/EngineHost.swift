@@ -81,7 +81,7 @@ final class EngineHost: GameHost {
     // MARK: Storing a game
 
     func add(_ ipa: URL, over wanted: String?, same: @escaping @MainActor (HostedGame) async -> Bool,
-             before: @escaping @MainActor (HostedGame) async throws -> Void,
+             before: @escaping @MainActor (HostedGame, String) async throws -> Void,
              progress: @escaping @MainActor (Double) -> Void) async throws -> HostedGame {
         guard !adding else { throw SaveTrouble("Another game is still being copied in.") }
         adding = true
@@ -128,7 +128,7 @@ final class EngineHost: GameHost {
         let oldBundle = old?.bundleIdentifier
         if let old {
             if describe(old).running { throw SaveTrouble("Close \(old.displayName) first.") }
-            try await before(describe(old))
+            try await before(describe(old), found.version() ?? old.version)
             if describe(old).running { throw SaveTrouble("Close \(old.displayName) first.") }
         }
         let key = old?.appInfo.relativeBundlePath ?? freeKey(bundle)

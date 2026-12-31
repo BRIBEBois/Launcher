@@ -31,10 +31,10 @@ protocol GameHost: AnyObject {
     /// Reads what's stored. Called once, when the launcher starts.
     func load() async
     /// Stores an IPA. A game that's already inside is updated and keeps its saves. With `key` the IPA takes that game's
-    /// place, and `same` is asked first when it has another app ID. `before` hears which game is about to be replaced,
-    /// and nothing changes if it throws.
+    /// place, and `same` is asked first when it has another app ID. `before` hears which game is about to be replaced and
+    /// by which version, and nothing changes if it throws.
     func add(_ ipa: URL, over key: String?, same: @escaping @MainActor (HostedGame) async -> Bool,
-             before: @escaping @MainActor (HostedGame) async throws -> Void,
+             before: @escaping @MainActor (HostedGame, String) async throws -> Void,
              progress: @escaping @MainActor (Double) -> Void) async throws -> HostedGame
     /// Opens a game.
     func open(_ key: String, progress: @escaping @MainActor (String) -> Void) async throws
@@ -116,7 +116,12 @@ extension AppStore {
             var replaced: HostedGame? = nil
             let new = try await host.add(ipa, over: old?.key) { found in
                 await Ask.yes("Is this the same game?", "The file is “\(found.title)” \(found.version), and it has a different app ID than \(old?.title ?? "this game"). If it's another game, add it from the Games stored inside page.", yes: "It's the same game")
-            } before: { [weak self] game in
+            } before: { [weak self] game, version in
+                if version.first?.isNumber == true, game.version.first?.isNumber == true,
+                   version.compare(game.version, options: .numeric) == .orderedAscending {
+                    guard await Ask.yes("That's an older version", "You have \(game.title) \(game.version), and the file is \(version). An older version may not open newer saves.", yes: "Use the older one")
+                    else { throw CancellationError() }
+                }
                 try await self?.keepBeforeUpdate(game)
                 replaced = game
             } progress: { [weak self] in
