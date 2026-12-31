@@ -21,18 +21,7 @@ NSString *L2TVName(L2TVStyle style) {
     }
 }
 
-typedef struct {
-    float colour;                   // 0 is grey, 1 is as it was, more is richer
-    float strong[3], lift[3];       // red, green, blue: how strong, and what black turns into
-    float soft;                     // blur, in points
-    float lines, mask;              // dark lines across, coloured stripes down
-    float grid;                     // the gaps between the dots of a small screen
-    float edge, bend;               // dark edges, and how far the corners curve in
-    float grain, band;              // static, and the bright bar that rolls down
-    BOOL tape, glass;
-} L2TVLook;
-
-static L2TVLook look(L2TVStyle style) {
+L2TVLook L2TVLookFor(L2TVStyle style) {
     switch (style) {
         case L2TVArcade: return (L2TVLook){ .colour = 1.3, .strong = {1.38, 1.38, 1.42}, .lift = {-0.02, -0.02, -0.015}, .soft = 0.35, .lines = 0.62, .mask = 0.13,
             .edge = 0.62, .bend = 0.026, .band = 0.045, .glass = YES };
@@ -153,7 +142,7 @@ static UIColor *noise(float grain, int wide, int high, CGFloat scale) {
     picture = view;
     self.hidden = style == L2TVNormal;
     if (!same) {
-        L2TVLook l = look(style);
+        L2TVLook l = L2TVLookFor(style);
         NSMutableArray *filters = [NSMutableArray new];
         if (style != L2TVNormal) {
             id soft = l.soft > 0 ? softFilter(l.soft) : nil, colour = colourFilter(l);
@@ -174,7 +163,7 @@ static UIColor *noise(float grain, int wide, int high, CGFloat scale) {
     if (style == L2TVNormal || built.width < 4 || built.height < 4) return;
     inside = [[UIView alloc] initWithFrame:self.bounds];
     [self addSubview:inside];
-    [self build:look(style)];
+    [self build:L2TVLookFor(style)];
 }
 
 - (UIView *)sheet:(UIColor *)colour frame:(CGRect)frame {

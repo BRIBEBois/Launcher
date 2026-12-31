@@ -12,24 +12,30 @@ struct GameRecording: Identifiable, Hashable {
     var title: String         // what the game was called then
     var began: Date
     var size: Int64
+    var changed: Date         // when the file was last written, so a turned one gets a new picture
     var id: String { url.lastPathComponent }
 
     private struct Note: Codable {
         var game: String?
         var title: String?
         var began: Double?
+        var up: String?       // iPhone's own recorder films a phone held sideways upright: the side that was really up
     }
 
     /// Every recording in a folder, the newest first.
     static func all(in folder: URL?) -> [GameRecording] {
         guard let folder else { return [] }
-        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.fileSizeKey, .creationDateKey])) ?? []
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.fileSizeKey, .creationDateKey, .contentModificationDateKey])) ?? []
         return files.filter { $0.pathExtension.lowercased() == "mp4" }.map { file in
-            let about = (try? Data(contentsOf: note(for: file))).flatMap { try? JSONDecoder().decode(Note.self, from: $0) }
-            let facts = try? file.resourceValues(forKeys: [.fileSizeKey, .creationDateKey])
+            var about = (try? Data(contentsOf: note(for: file))).flatMap { try? JSONDecoder().decode(Note.self, from: $0) }
+            if let up = about?.up, (try? FilmTurn.set(file, quarter: up == "left" ? 1 : 3)) != nil {
+                about?.up = nil
+                if let done = try? JSONEncoder().encode(about) { try? done.write(to: note(for: file), options: .atomic) }
+            }
+            let facts = try? file.resourceValues(forKeys: [.fileSizeKey, .creationDateKey, .contentModificationDateKey])
             return GameRecording(url: file, game: about?.game ?? "", title: about?.title ?? "",
                                  began: about?.began.map(Date.init(timeIntervalSince1970:)) ?? facts?.creationDate ?? .distantPast,
-                                 size: Int64(facts?.fileSize ?? 0))
+                                 size: Int64(facts?.fileSize ?? 0), changed: facts?.contentModificationDate ?? .distantPast)
         }
         .sorted { $0.began > $1.began }
     }
@@ -169,7 +175,7 @@ struct RecordingRow: View {
                     .foregroundStyle(Color.secondary)
             }
         }
-        .task(id: film.id) { await look() }
+        .task(id: film.changed) { await look() }
     }
 
     static func clock(_ seconds: Double) -> String {
@@ -220,6 +226,7 @@ struct RecordingPage: View {
                 Button { save() } label: { Label(saving ? "Saving…" : "Save to Photos", systemImage: "photo.badge.arrow.down") }
                     .disabled(saving)
                 ShareLink(item: film.url) { Label("Share", systemImage: "square.and.arrow.up") }
+                Button { turn() } label: { Label("Turn the video", systemImage: "rotate.right") }
                 Button(role: .destructive) { removing = true } label: { Label("Delete", systemImage: "trash") }
             } footer: {
                 if let said { Text(said) }
@@ -247,6 +254,16 @@ struct RecordingPage: View {
         } message: {
             Text("A copy you saved to Photos stays there.")
         }
+    }
+
+    private func turn() {
+        player.pause()
+        do {
+            try FilmTurn.set(film.url, quarter: FilmTurn.quarter(of: film.url) + 1)
+            player.replaceCurrentItem(with: AVPlayerItem(url: film.url))
+            said = nil
+            changed()
+        } catch { said = "It couldn't be turned. " + error.localizedDescription }
     }
 
     private func save() {

@@ -20,6 +20,7 @@ struct OneApp: SwiftUI.App {
                 .task { await store.refreshFraming() }
                 .task { await EngineHost.shared.start(store) }
                 .onReceive(NotificationCenter.default.publisher(for: EngineHost.closed)) { _ in store.backFromInside() }
+                .onReceive(NotificationCenter.default.publisher(for: EngineHost.shown)) { _ in store.wentInside() }
                 .onReceive(NotificationCenter.default.publisher(for: EngineHost.stopped)) { note in
                     if let game = EngineHost.shared.lastWords(note) { store.stoppedInside(game) }
                 }

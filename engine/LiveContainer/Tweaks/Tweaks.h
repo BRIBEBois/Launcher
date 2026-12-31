@@ -41,6 +41,8 @@ extern int l2Moves, l2MoveTrouble;
 void L2BundleLoadingInit(void);
 /// Has a game pause when it's put away behind the launcher (L2Rest.m).
 void L2RestInit(void);
+/// Lets a recording of the game hear it (L2Rest.m, for L2Film.m).
+void L2FilmInit(void);
 /// Why a part of the game didn't load, if one didn't.
 NSString *L2BundleTrouble(void);
 

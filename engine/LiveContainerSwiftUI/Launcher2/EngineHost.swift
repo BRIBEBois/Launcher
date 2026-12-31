@@ -8,6 +8,8 @@ final class EngineHost: GameHost {
     static let shared = EngineHost()
     /// The engine posts this when a game's window closes or is put away.
     static let closed = Notification.Name("LiveBoardResumeController")
+    /// The engine posts this when a game takes the screen.
+    static let shown = Notification.Name("LiveBoardPauseController")
     /// The engine posts this when a game ends without being closed.
     static let stopped = Notification.Name("Launcher2GameStopped")
 

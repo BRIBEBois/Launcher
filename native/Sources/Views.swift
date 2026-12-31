@@ -8,30 +8,45 @@ struct HomeView: View {
     @Environment(\.scenePhase) private var phase
     @State private var showSettings = false
     @State private var showAgent = false
+    @State private var spot = TileSpot()
 
     var body: some View {
         GeometryReader { geo in
             let size = geo.size
+            let opening = store.launching != nil
+            // The middle of the whole screen, which isn't the middle of the part clear of the camera and the Home bar
+            let shift = (geo.safeAreaInsets.bottom - geo.safeAreaInsets.top) / 2
+            let rise = opening ? spot.tile.map { geo.frame(in: .global).midY + shift - $0.midY } ?? 0 : 0
             let w = size.width > size.height   // sideways
             let layout = HomeLayout.make(size: size, shape: store.shape(wide: w), scale: store.cardScale(wide: w),
                                          style: store.carousel, spread: store.spread(wide: w))
             ZStack {
                 BackdropView()
+                Color.black.opacity(opening ? 0.6 : 0).ignoresSafeArea()
                 VStack(spacing: 0) {
                     TopBar(showSettings: $showSettings, showAgent: $showAgent)
+                        .opacity(opening ? 0 : 1)
                     Spacer(minLength: 4)
                     if store.games.isEmpty {
                         EmptyLibrary()
                     } else {
                         CarouselView(size: size, layout: layout)
+                            .scaleEffect(opening ? 1.04 : 1)
+                            .offset(y: rise)
+                            .zIndex(1)
                         InfoPanel(wide: layout.wide)
+                            .opacity(opening ? 0 : 1)
                             .frame(height: layout.infoHeight, alignment: .top)
                             .padding(.top, layout.wide ? 2 : 14)
                     }
                     Spacer(minLength: 4)
                 }
+                .allowsHitTesting(!opening)
+                .onPreferenceChange(ProbeKey.self) { found in
+                    if store.launching == nil { spot.tile = found["card"] }
+                }
                 if let game = store.launching {
-                    LaunchOverlay(game: game, screen: size)
+                    OpeningWheel(game: game, under: min(layout.card.height * 0.52 + 46, size.height / 2 - 34) + shift)
                         .transition(.opacity)
                         .zIndex(2)
                 }
@@ -600,35 +615,30 @@ struct BlurredCover: View {
 
 // MARK: - Overlays
 
-struct LaunchOverlay: View {
+/// While a game opens, its own tile glides to the middle of the screen and everything else fades away. This is the
+/// wheel under it. iPhone draws the wheel by itself, so it keeps turning while the launcher is busy starting the game.
+struct OpeningWheel: View {
     @EnvironmentObject var store: AppStore
     let game: Game
-    var screen: CGSize = CGSize(width: 390, height: 844)
-    @State var pulse = false
+    let under: CGFloat          // from the middle of the screen
+    @State private var shown = false
 
     var body: some View {
-        let look = store.look
-        let ratio = store.shownShape.ratio
-        let h: CGFloat = min(170, (screen.width - 48) / ratio, screen.height * 0.42)
-        ZStack {
-            look.bg.opacity(0.94).ignoresSafeArea()
-            VStack(spacing: 16) {
-                CoverCard(game: game, size: CGSize(width: h * ratio, height: h), focused: true)
-                    .scaleEffect(pulse ? 1.03 : 0.97)
-                Text(game.title)
-                    .font(.system(size: 22, weight: .bold, design: look.design))
-                    .foregroundStyle(look.ink)
-                Text("Starting…")
-                    .font(.system(size: 14, weight: .medium, design: look.design))
-                    .foregroundStyle(look.ink.opacity(0.6))
-                ProgressView()
-                    .tint(store.accent)
+        ProgressView()
+            .controlSize(.large)
+            .tint(Color.white)
+            .opacity(shown ? 0.9 : 0)
+            .offset(y: under)
+            .accessibilityLabel("Opening \(game.title)")
+            .onAppear {
+                withAnimation(.easeOut(duration: 0.2).delay(0.12)) { shown = true }
             }
-        }
-        .onAppear {
-            withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) { pulse = true }
-        }
     }
+}
+
+/// Where the picked game's tile is on the screen. It changes with every swipe, so nothing is redrawn for it.
+final class TileSpot {
+    var tile: CGRect? = nil
 }
 
 struct ToastView: View {

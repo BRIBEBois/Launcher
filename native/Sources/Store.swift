@@ -227,7 +227,7 @@ final class AppStore: ObservableObject {
     /// Shows the launch screen.
     func noteLaunch(_ game: Game) {
         launchedAt = Date()
-        withAnimation(.easeOut(duration: 0.25)) { launching = game }
+        withAnimation(.spring(duration: 0.38, bounce: 0.1)) { launching = game }
     }
 
     func launch(_ game: Game) {
@@ -241,7 +241,7 @@ final class AppStore: ObservableObject {
         let title = game.title
         launchedAt = Date()
         noteOpened(game)
-        withAnimation(.easeOut(duration: 0.25)) { launching = game }
+        withAnimation(.spring(duration: 0.38, bounce: 0.1)) { launching = game }
         Task { [weak self] in
             let opened = await UIApplication.shared.open(url, options: [:])
             guard let self else { return }

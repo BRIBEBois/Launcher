@@ -3,7 +3,7 @@ name: One app, inside a game
 on:
   push:
     branches: [claude/one-app]
-    paths: ['engine/LiveContainer/Tweaks/L2Screen.*', 'native/Sources/Recordings.swift', 'native/Sources/Views.swift', 'tests/tv/**', '.github/workflows/one-app-inside.yml']
+    paths: ['engine/LiveContainer/Tweaks/L2Screen.*', 'engine/LiveContainer/Tweaks/L2Film.*', 'native/Sources/Recordings.swift', 'native/Sources/FilmTurn.swift', 'native/Sources/Views.swift', 'tests/tv/**', '.github/workflows/one-app-inside.yml']
 
 permissions:
   contents: read
@@ -39,7 +39,8 @@ jobs:
           mkdir -p build/Test.app
           if [ "${{ matrix.app }}" = tv ]; then
             xcrun --sdk iphonesimulator clang -fobjc-arc -fmodules -Wall -target "$ARCH-apple-ios26.0-simulator" -isysroot "$SDK" \
-              -Iengine/LiveContainer/Tweaks tests/tv/main.m engine/LiveContainer/Tweaks/L2Screen.m -framework UIKit -framework QuartzCore -framework Metal -o build/Test.app/Test
+              -Iengine/LiveContainer/Tweaks tests/tv/main.m engine/LiveContainer/Tweaks/L2Screen.m engine/LiveContainer/Tweaks/L2Film.m -framework UIKit -framework QuartzCore -framework Metal \
+              -framework AVFoundation -framework AudioToolbox -framework CoreMedia -framework CoreVideo -framework CoreAudio -o build/Test.app/Test
           else
             SRC=$(ls native/Sources/*.swift native/Shared/*.swift | grep -v '/App.swift$')
             xcrun --sdk iphonesimulator swiftc -Onone -swift-version 5 -parse-as-library -module-name Launcher2 \

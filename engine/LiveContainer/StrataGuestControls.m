@@ -4,6 +4,7 @@
 #import "utils.h"
 #import "L2Trail.h"
 #import "Tweaks/L2Screen.h"
+#import "Tweaks/L2Film.h"
 #import "Tweaks/L2Recorder.h"
 #import <UIKit/UIKit.h>
 #import <unistd.h>
@@ -132,8 +133,25 @@ static NSString *const L2HomeOff = @"Launcher2HomeButtonOff", *const L2HomeSpot 
     [self.menu open];
 }
 #pragma mark - Recording
-/// The launcher does the recording when the game runs beside it, because iPhone only lets a whole app ask.
+/// The game films itself, so there's nothing for iPhone to ask. A game that draws in some other way needs iPhone's own
+/// recorder, which does ask.
 - (void)record {
+    __weak typeof(self) weakSelf = self;
+    if (L2Film.shared.running) {
+        [L2Film.shared stop:^(NSString *note) { [weakSelf recorder:@"idle" note:note]; }];
+        return;
+    }
+    NSURL *folder = self.menu.recording ? nil : L2RecordingsFolder();
+    if (!folder) { [self recordScreen]; return; }
+    NSString *key = [self.currentKey componentsSeparatedByString:@":"].lastObject;
+    [L2Film.shared startIn:folder game:key ?: @"" title:self.appName style:^{ return weakSelf.menu.style; } started:^(BOOL works) {
+        L2TrailAdd(works ? @"Recording: filming the game itself" : @"Recording: the game can't film itself, so iPhone's recorder is next");
+        if (works) [weakSelf recorder:@"recording" note:nil];
+        else [weakSelf recordScreen];
+    }];
+}
+/// The launcher asks when the game runs beside it, because iPhone only lets a whole app ask.
+- (void)recordScreen {
     if (self.separateProcess) { [self request:@"record"]; return; }
     __weak typeof(self) weakSelf = self;
     NSString *key = [self.currentKey componentsSeparatedByString:@":"].lastObject;
@@ -176,6 +194,11 @@ static void L2Heard(CFNotificationCenterRef center, void *observer, CFNotificati
 }
 #pragma mark - Leaving
 - (void)goHome {
+    if (L2Film.shared.running) {   // the film is finished first
+        __weak typeof(self) weakSelf = self;
+        [L2Film.shared stop:^(NSString *note) { [weakSelf recorder:@"idle" note:nil]; [weakSelf goHome]; }];
+        return;
+    }
     if (self.separateProcess) { [self request:@"minimize"]; return; }   // the game stays open behind the launcher
     UIViewController *top = self.home.window.rootViewController;
     while (top.presentedViewController) top = top.presentedViewController;

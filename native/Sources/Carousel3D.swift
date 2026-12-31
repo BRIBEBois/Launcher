@@ -61,6 +61,7 @@ struct Carousel3D: View {
             ForEach(Array(games.enumerated()), id: \.element.id) { index, game in
                 if n <= 16 || abs(Carousel3D.offset(index: index, position: position, count: n, tuning: t)) < 8 {
                     CoverCard(game: game, size: t.card, focused: game.id == store.selection, cardShape: shape)
+                        .opacity(store.launching == nil || store.launching?.id == game.id ? 1 : 0)   // only the game that's opening stays
                         .contextMenu { CardMenu(game: game, shape: shape) }
                         .onTapGesture { tapped(game) }
                         .modifier(CarouselPlacement(position: position, index: index, count: n, tuning: t))

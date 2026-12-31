@@ -89,6 +89,8 @@ extension AppStore {
         settling = nil
         noteLaunch(game)
         Task { [weak self] in
+            // Starting a game keeps the launcher busy for a moment, so its tile gets to the middle first
+            try? await Task.sleep(nanoseconds: 430_000_000)
             do {
                 try await host.open(key) { self?.busy = $0 }
                 self?.busy = nil
@@ -115,6 +117,14 @@ extension AppStore {
         withAnimation(.easeOut(duration: 0.3)) { launching = nil }
         lookWhatsOpen()
         comeBack()   // adds the time up, then copies the saves
+    }
+
+    /// The game has the screen. The launcher goes back to its usual self behind it, ready for when it's back.
+    func wentInside() {
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 700_000_000)
+            if let self, self.host?.showing == true { self.launching = nil }
+        }
     }
 
     /// Games put away behind the launcher get a Close button beside Play.

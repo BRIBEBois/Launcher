@@ -699,6 +699,8 @@ final class TestRunner: ObservableObject {
         store.games[i].hosted = "test.app"
         host.isOpen = true
         store.lookWhatsOpen()
+        store.selection = long.id
+        await wait(0.8)   // the row slides to it first
         for look in Look.all {
             store.apply(look)
             pick(store, carousel: .flat)
@@ -733,6 +735,16 @@ final class TestRunner: ObservableObject {
         let shelves = RecordingShelf.sort(films, names: ["test.app": long.title])
         expect(shelves.map(\.title) == [long.title, "Schedule I"] && shelves.first?.films.count == 2, "the recordings aren't sorted by game: \(shelves.map(\.title))")
         expect(RecordingRow.clock(65) == "1:05" && RecordingRow.clock(3725) == "1:02:05", "a recording's length reads \(RecordingRow.clock(65)) and \(RecordingRow.clock(3725))")
+        // One from iPhone's own recorder, which films a phone held sideways as if it was upright
+        await host.film(game: "test.app", title: "Sideways", began: Date(timeIntervalSinceNow: -99_000), hue: 0.8, up: "right")
+        if let turned = GameRecording.all(in: host.recordings).last {
+            let shape = try? await AVURLAsset(url: turned.url).loadTracks(withMediaType: .video).first?.load(.preferredTransform)
+            expect(turned.title == "Sideways" && (try? FilmTurn.quarter(of: turned.url)) == 3 && shape.map { $0.b == -1 && $0.c == 1 } == true,
+                   "a sideways recording wasn't turned: \(String(describing: shape))")
+            try? FilmTurn.set(turned.url, quarter: 4)
+            expect((try? FilmTurn.quarter(of: turned.url)) == 0, "a recording can't be turned back")
+            try? turned.remove()
+        }
         store.page = .recordings
         await wait(1.6)
         await snap("inside-\(way)-recordings")
@@ -928,8 +940,14 @@ final class TestRunner: ObservableObject {
         store.selection = ids[2]
         await wait(0.4)
         store.launching = store.selectedGame
+        await wait(0.6)
+        if let tile = probes["card"], let window {
+            expect(abs(tile.midY - window.bounds.midY) < 4 && abs(tile.midX - window.bounds.midX) < 4,
+                   "\(device) \(way): the tile of a game that's opening isn't in the middle: \(tile)")
+        }
         await snap("\(way)-opening-a-game")
         store.launching = nil
+        await wait(0.6)
         for spread in [0.0, 1.0] {
             store.settings.spread = spread
             screen = .preview
@@ -1355,7 +1373,7 @@ final class TestHost: GameHost {
     func setupPages() -> AnyView { AnyView(EmptyView()) }
 
     /// Two seconds of one colour, with its note beside it, like the engine leaves them.
-    func film(game: String, title: String, began: Date, hue: CGFloat) async {
+    func film(game: String, title: String, began: Date, hue: CGFloat, up: String? = nil) async {
         let url = folder.appendingPathComponent(UUID().uuidString + ".mp4")
         guard let writer = try? AVAssetWriter(outputURL: url, fileType: .mp4) else { return }
         let size = CGSize(width: 640, height: 296)
@@ -1380,7 +1398,8 @@ final class TestHost: GameHost {
         }
         input.markAsFinished()
         await writer.finishWriting()
-        let about: [String: Any] = ["game": game, "title": title, "began": began.timeIntervalSince1970]
+        var about: [String: Any] = ["game": game, "title": title, "began": began.timeIntervalSince1970]
+        about["up"] = up
         try? JSONSerialization.data(withJSONObject: about).write(to: GameRecording.note(for: url))
     }
 }

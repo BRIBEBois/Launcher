@@ -1,13 +1,17 @@
 // Tries the menu and the TV filters from inside a game (engine/LiveContainer/Tweaks/L2Screen.m) on a picture drawn with
 // Metal, the way real games draw. Checks where everything sits and what a tap reaches, and asks for pictures.
+#import <AVFoundation/AVFoundation.h>
 #import <Metal/Metal.h>
 #import <QuartzCore/CAMetalLayer.h>
 #import <UIKit/UIKit.h>
+#import "L2Film.h"
 #import "L2Screen.h"
 
 @interface GameView : UIView
+@property(nonatomic) BOOL plain;   // draws one colour straight into the picture, which most games' screens are set up for
 @end
 @implementation GameView {
+    BOOL plain;
     id<MTLDevice> gpu;
     id<MTLCommandQueue> queue;
     CADisplayLink *link;
@@ -15,6 +19,8 @@
     CGSize drawn;
 }
 + (Class)layerClass { return CAMetalLayer.class; }
+- (BOOL)plain { return plain; }
+- (void)setPlain:(BOOL)on { plain = on; ((CAMetalLayer *)self.layer).framebufferOnly = on; }
 
 - (instancetype)initWithFrame:(CGRect)rect {
     if ((self = [super initWithFrame:rect])) {
@@ -23,7 +29,7 @@
         CAMetalLayer *layer = (CAMetalLayer *)self.layer;
         layer.device = gpu;
         layer.pixelFormat = MTLPixelFormatRGBA8Unorm;
-        layer.framebufferOnly = NO;
+        layer.framebufferOnly = NO;   // it copies into the picture. Most games draw into it instead, which leaves this on
         layer.opaque = YES;
         layer.contentsScale = UIScreen.mainScreen.scale;
         link = [CADisplayLink displayLinkWithTarget:self selector:@selector(draw)];
@@ -81,6 +87,17 @@
     id<CAMetalDrawable> next = [layer nextDrawable];
     if (!next) return;
     id<MTLCommandBuffer> work = [queue commandBuffer];
+    if (self.plain) {
+        MTLRenderPassDescriptor *pass = [MTLRenderPassDescriptor renderPassDescriptor];
+        pass.colorAttachments[0].texture = next.texture;
+        pass.colorAttachments[0].loadAction = MTLLoadActionClear;
+        pass.colorAttachments[0].storeAction = MTLStoreActionStore;
+        pass.colorAttachments[0].clearColor = MTLClearColorMake(1, 0.5, 0, 1);
+        [[work renderCommandEncoderWithDescriptor:pass] endEncoding];
+        [work presentDrawable:next afterMinimumDuration:1.0 / 60];
+        [work commit];
+        return;
+    }
     id<MTLBlitCommandEncoder> copy = [work blitCommandEncoder];
     [copy copyFromBuffer:frame sourceOffset:0 sourceBytesPerRow:((NSUInteger)size.width * 4 + 255) / 256 * 256 sourceBytesPerImage:0
               sourceSize:MTLSizeMake(size.width, size.height, 1) toTexture:next.texture destinationSlice:0 destinationLevel:0 destinationOrigin:MTLOriginMake(0, 0, 0)];
@@ -223,12 +240,109 @@ static int passed, checked;
     [self wait:1.5];
 }
 
+static double tone;
+static OSStatus hum(void *ref, AudioUnitRenderActionFlags *flags, const AudioTimeStamp *time, UInt32 bus, UInt32 frames, AudioBufferList *data) {
+    for (UInt32 i = 0; i < frames; i++, tone += 2 * M_PI * 440 / 44100) {
+        for (UInt32 n = 0; n < data->mNumberBuffers; n++) ((float *)data->mBuffers[n].mData)[i] = 0.05f * sin(tone);
+    }
+    return noErr;
+}
+
+/// A tone through the same kind of output games use.
+- (BOOL)startSound {
+    AudioComponentDescription want = { kAudioUnitType_Output, kAudioUnitSubType_RemoteIO, kAudioUnitManufacturer_Apple, 0, 0 };
+    AudioUnit unit = NULL;
+    AudioComponent kind = AudioComponentFindNext(NULL, &want);
+    if (!kind || AudioComponentInstanceNew(kind, &unit) != noErr) return NO;
+    AudioStreamBasicDescription form = { 44100, kAudioFormatLinearPCM, kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked | kAudioFormatFlagIsNonInterleaved, 4, 1, 4, 2, 32, 0 };
+    AURenderCallbackStruct call = { hum, NULL };
+    AudioUnitSetProperty(unit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Input, 0, &form, sizeof(form));
+    AudioUnitSetProperty(unit, kAudioUnitProperty_SetRenderCallback, kAudioUnitScope_Input, 0, &call, sizeof(call));
+    if (AudioUnitInitialize(unit) != noErr) return NO;
+    L2FilmHear(unit);
+    return AudioOutputUnitStart(unit) == noErr;
+}
+
+/// Records a few seconds with and without a filter, then opens the films and looks at them.
+- (void)films {
+    __block BOOL loud = NO;
+    [self on:^{ loud = [self startSound]; }];
+    [self log:loud ? @"sound is on" : @"this machine has no sound"];
+    [self wait:1];
+    double heard = tone;
+    [self wait:0.5];
+    if (tone == heard) { loud = NO; [self log:@"the sound output never asks for anything"]; }
+    NSURL *folder = [[NSURL fileURLWithPath:NSTemporaryDirectory()] URLByAppendingPathComponent:@"films"];
+    [NSFileManager.defaultManager createDirectoryAtURL:folder withIntermediateDirectories:YES attributes:nil error:nil];
+    for (NSNumber *style in @[@(L2TVNormal), @(L2TVArcade), @(L2TVTape), @(L2TVPocket), @-1]) {
+        BOOL plain = style.integerValue < 0;
+        NSString *name = plain ? @"One colour" : L2TVName(style.integerValue);
+        [self on:^{ ((GameView *)self->screen.view).plain = plain; }];
+        [self wait:0.3];
+        dispatch_semaphore_t done = dispatch_semaphore_create(0);
+        __block BOOL works = NO;
+        __block NSString *said = nil;
+        [self on:^{
+            [L2Film.shared startIn:folder game:@"test.app" title:@"Test" style:^{ return plain ? L2TVNormal : (L2TVStyle)style.integerValue; } started:^(BOOL ok) { works = ok; dispatch_semaphore_signal(done); }];
+        }];
+        dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 4 * NSEC_PER_SEC));
+        [self expect:works or:[name stringByAppendingString:@": the recording didn't start"]];
+        [self wait:3];
+        [self on:^{ [L2Film.shared stop:^(NSString *note) { said = note; dispatch_semaphore_signal(done); }]; }];
+        dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 10 * NSEC_PER_SEC));
+        [self expect:[said hasPrefix:@"Saved to Recordings"] or:[NSString stringWithFormat:@"%@: the recording ended with: %@", name, said]];
+        NSMutableArray<NSURL *> *found = [NSMutableArray new];
+        for (NSURL *file in [NSFileManager.defaultManager contentsOfDirectoryAtURL:folder includingPropertiesForKeys:nil options:0 error:nil]) if ([file.pathExtension isEqualToString:@"mp4"]) [found addObject:file];
+        [self expect:found.count == 1 or:[NSString stringWithFormat:@"%@: %lu films in the folder", name, (unsigned long)found.count]];
+        if (!found.count) continue;
+        NSURL *note = [found[0].URLByDeletingPathExtension URLByAppendingPathExtension:@"json"];
+        [self expect:[NSData dataWithContentsOfURL:note].length > 10 or:[name stringByAppendingString:@": the film has no note"]];
+        AVURLAsset *film = [AVURLAsset assetWithURL:found[0]];
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+        AVAssetTrack *picture = [film tracksWithMediaType:AVMediaTypeVideo].firstObject;
+        NSUInteger sounds = [film tracksWithMediaType:AVMediaTypeAudio].count;
+        double seconds = CMTimeGetSeconds(film.duration);
+        CGSize size = CGSizeApplyAffineTransform(picture.naturalSize, picture.preferredTransform);
+        AVAssetImageGenerator *look = [AVAssetImageGenerator assetImageGeneratorWithAsset:film];
+        CGImageRef frame = [look copyCGImageAtTime:CMTimeMakeWithSeconds(1, 600) actualTime:NULL error:nil];
+#pragma clang diagnostic pop
+        [self log:[NSString stringWithFormat:@"%@: %.1f s, %@, %.0f pictures a second, %lu sound", name, seconds, NSStringFromCGSize(size), picture.nominalFrameRate, (unsigned long)sounds]];
+        [self expect:seconds > 2 && seconds < 6 or:[NSString stringWithFormat:@"%@: the film is %.1f seconds long", name, seconds]];
+        [self expect:size.width > size.height or:[name stringByAppendingString:@": the film of a sideways game is upright"]];
+        if (loud) [self expect:sounds == 1 or:[name stringByAppendingString:@": the film has no sound"]];
+        [self expect:frame != NULL or:[name stringByAppendingString:@": the film can't be played"]];
+        if (frame) {
+            UIImage *image = [UIImage imageWithCGImage:frame];
+            __block UIImageView *shown = nil;
+            [self on:^{
+                shown = [[UIImageView alloc] initWithFrame:self.window.bounds];
+                shown.image = image;
+                shown.contentMode = UIViewContentModeScaleAspectFit;
+                shown.backgroundColor = UIColor.blueColor;
+                shown.layer.zPosition = 5000;
+                [self.window addSubview:shown];
+            }];
+            [self wait:0.4];
+            [self snap:[@"film-" stringByAppendingString:[name stringByReplacingOccurrencesOfString:@" " withString:@"-"]]];
+            [self on:^{ [shown removeFromSuperview]; }];
+            CGImageRelease(frame);
+        }
+        [NSFileManager.defaultManager removeItemAtURL:found[0] error:nil];
+        [NSFileManager.defaultManager removeItemAtURL:note error:nil];
+    }
+    [self on:^{ ((GameView *)self->screen.view).plain = NO; }];
+    [self wait:0.5];
+    [self expect:[NSFileManager.defaultManager contentsOfDirectoryAtURL:folder includingPropertiesForKeys:nil options:0 error:nil].count == 0 or:@"recording left files behind"];
+}
+
 - (void)run {
     [self wait:2];
     [self log:[NSString stringWithFormat:@"device %@, iOS %@", UIDevice.currentDevice.name, UIDevice.currentDevice.systemVersion]];
     for (NSString *turned in @[@"sideways", @"upright"]) {
         BOOL upright = [turned isEqualToString:@"upright"];
         [self turn:upright ? UIInterfaceOrientationMaskPortrait : UIInterfaceOrientationMaskLandscapeRight name:turned];
+        if (!upright) [self films];
         // The house can be dragged anywhere, so the menu has to fit from anywhere
         for (NSValue *spot in @[@(CGPointMake(0, 0)), @(CGPointMake(1, 0)), @(CGPointMake(0.5, 0.5)), @(CGPointMake(0, 1)), @(CGPointMake(1, 1)), @(CGPointMake(0, 0.3))]) {
             [self on:^{ [self place:spot.CGPointValue]; [self->menu open]; }];
@@ -246,7 +360,7 @@ static int passed, checked;
         [self on:^{ [self->menu openFilters]; }];
         [self wait:0.5];
         [self on:^{ [self checkCard:@"the filters" buttons:L2TVCount + 2]; }];
-        [self on:^{ [self expect:self->menu.style == L2TVNormal && !self->menu.glass or:@"a filter was on before one was picked"]; }];
+        [self on:^{ [self expect:self->menu.style == L2TVNormal && (!self->menu.glass || self->menu.glass.hidden) && !self->screen.view.layer.filters.count or:@"a filter was on before one was picked"]; }];
         [self snap:@"filters"];
         [self on:^{ [[self button:@"Arcade"] sendActionsForControlEvents:UIControlEventTouchUpInside]; }];
         [self wait:0.5];

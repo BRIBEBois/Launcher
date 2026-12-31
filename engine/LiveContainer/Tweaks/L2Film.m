@@ -1,0 +1,433 @@
+#import <AVFoundation/AVFoundation.h>
+#import <CoreVideo/CVMetalTextureCache.h>
+#import <Metal/Metal.h>
+#import <QuartzCore/CAMetalLayer.h>
+#import <UIKit/UIKit.h>
+#import <objc/runtime.h>
+#import <simd/simd.h>
+#import <stdatomic.h>
+#import "L2Film.h"
+
+static _Atomic(bool) filming;
+
+#pragma mark - Sound
+// Games send their sound to one output unit. iPhone hands each piece to `heard` after the game has filled it in, on a
+// thread that mustn't wait for anything, so the pieces go into a ring that the film empties a few times a second.
+
+enum { Slots = 256, SlotFrames = 4096, Outputs = 8 };
+typedef struct { AudioUnit unit; AudioStreamBasicDescription form; _Atomic(uint64_t) last; } Output;
+typedef struct { uint64_t host; UInt32 frames; float sound[SlotFrames * 2]; } Slot;
+static Output outputs[Outputs];
+static _Atomic(int) outputCount;
+static Slot *slots;
+static _Atomic(uint32_t) slotHead, slotTail;
+static Output * _Atomic speaker;
+
+static float sample(const AudioStreamBasicDescription *form, const void *data, UInt32 bytes, UInt32 at) {
+    if (bytes == 4 && form->mFormatFlags & kAudioFormatFlagIsFloat) return ((const float *)data)[at];
+    if (bytes == 4) {
+        UInt32 part = (form->mFormatFlags & kLinearPCMFormatFlagsSampleFractionMask) >> kLinearPCMFormatFlagsSampleFractionShift;   // 8.24 numbers
+        return ((const SInt32 *)data)[at] / (float)(1u << (part ? part : 31));
+    }
+    if (bytes == 2) return ((const SInt16 *)data)[at] / 32768.0f;
+    return 0;
+}
+
+static OSStatus heard(void *from, AudioUnitRenderActionFlags *flags, const AudioTimeStamp *time, UInt32 bus, UInt32 frames, AudioBufferList *data) {
+    Output *output = from;
+    if (!(*flags & kAudioUnitRenderAction_PostRender) || bus != 0) return noErr;
+    atomic_store_explicit(&output->last, time->mHostTime, memory_order_relaxed);
+    if (!atomic_load_explicit(&filming, memory_order_relaxed) || atomic_load(&speaker) != output || !slots || !data || !data->mNumberBuffers || !frames) return noErr;
+    uint32_t head = atomic_load_explicit(&slotHead, memory_order_relaxed);
+    if (head - atomic_load_explicit(&slotTail, memory_order_acquire) >= Slots) return noErr;   // the film fell behind
+    Slot *slot = &slots[head % Slots];
+    frames = MIN(frames, SlotFrames);
+    slot->host = time->mHostTime;
+    slot->frames = frames;
+    AudioBuffer left = data->mBuffers[0], right = data->mBuffers[data->mNumberBuffers > 1 ? 1 : 0];
+    UInt32 channels = MAX(left.mNumberChannels, 1), bytes = left.mDataByteSize / channels / frames;
+    BOOL silent = (*flags & kAudioUnitRenderAction_OutputIsSilence) || !left.mData || !right.mData || (bytes != 2 && bytes != 4);
+    for (UInt32 i = 0; i < frames; i++) {
+        slot->sound[i * 2] = silent ? 0 : sample(&output->form, left.mData, bytes, i * channels);
+        slot->sound[i * 2 + 1] = silent ? 0 : sample(&output->form, right.mData, bytes, i * channels + (data->mNumberBuffers == 1 && channels > 1 ? 1 : 0));
+    }
+    atomic_store_explicit(&slotHead, head + 1, memory_order_release);
+    return noErr;
+}
+
+void L2FilmHear(AudioUnit unit) {
+    int count = atomic_load(&outputCount);
+    Output *output = NULL;
+    for (int i = 0; i < count; i++) if (outputs[i].unit == unit) output = &outputs[i];
+    if (!output) {
+        output = &outputs[count % Outputs];
+        output->unit = unit;
+        if (count < Outputs) atomic_store(&outputCount, count + 1);
+    } else AudioUnitRemoveRenderNotify(unit, heard, output);
+    UInt32 size = sizeof(output->form);
+    AudioUnitGetProperty(unit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Input, 0, &output->form, &size);
+    AudioUnitAddRenderNotify(unit, heard, output);
+}
+
+#pragma mark - Pictures
+// A game asks Metal to show each finished picture. Just before that, a copy is made for the film on the game's own
+// queue, with the TV filter drawn into it.
+
+typedef struct {
+    vector_float4 red, green, blue;   // how much of each colour, then what's added
+    vector_float4 one;                // lines, mask, grid, edge
+    vector_float4 two;                // bend, grain, band, soft
+    vector_float4 three;              // time, tape, glass, whether the picture is linear light
+    vector_float4 screen;             // its size in points
+} FilmLook;
+
+static NSString *const program = @"\
+#include <metal_stdlib>\n\
+using namespace metal;\n\
+struct Look { float4 red, green, blue, one, two, three, screen; };\n\
+static float noise(float2 p, float t) { return fract(sin(dot(floor(p), float2(12.9898, 78.233)) + t * 7.13) * 43758.5453); }\n\
+kernel void film(texture2d<float, access::sample> from [[texture(0)]], texture2d<float, access::write> to [[texture(1)]],\n\
+                 constant Look &l [[buffer(0)]], uint2 at [[thread_position_in_grid]]) {\n\
+    constexpr sampler smooth(coord::normalized, address::clamp_to_edge, filter::linear);\n\
+    float2 size = float2(to.get_width(), to.get_height()), own = float2(from.get_width(), from.get_height());\n\
+    if (at.x >= to.get_width() || at.y >= to.get_height()) return;\n\
+    float2 uv = (float2(at) + 0.5) / size;\n\
+    float have = own.x / own.y, want = size.x / size.y;\n\
+    if (have > want) uv.y = (uv.y - 0.5) * have / want + 0.5; else uv.x = (uv.x - 0.5) * want / have + 0.5;\n\
+    if (any(uv < 0) || any(uv > 1)) { to.write(float4(0, 0, 0, 1), at); return; }\n\
+    float2 all = l.screen.xy, p = uv * all;\n\
+    float t = l.three.x;\n\
+    float3 c = from.sample(smooth, uv).rgb;\n\
+    if (l.two.w > 0) {\n\
+        float2 d = l.two.w * 1.2 / all;\n\
+        c = (c * 2 + from.sample(smooth, uv + float2(d.x, 0)).rgb + from.sample(smooth, uv - float2(d.x, 0)).rgb\n\
+             + from.sample(smooth, uv + float2(0, d.y)).rgb + from.sample(smooth, uv - float2(0, d.y)).rgb) / 6;\n\
+    }\n\
+    if (l.three.w > 0) c = select(1.055 * pow(max(c, 0.0), 1 / 2.4) - 0.055, 12.92 * c, c <= 0.0031308);\n\
+    c = clamp(float3(dot(c, l.red.rgb) + l.red.w, dot(c, l.green.rgb) + l.green.w, dot(c, l.blue.rgb) + l.blue.w), 0.0, 1.0);\n\
+    if (l.two.y > 0) c = mix(c, float3(noise(p * 1.5, t)), min(1.0, l.two.y * noise(p * 1.5 + 91, t) * 2));\n\
+    if (l.two.z > 0) c += l.two.z * max(0.0, 1 - abs(uv.y - (fract(t / 7) * 1.3 - 0.15)) / 0.15) * (1 - c);\n\
+    if (l.three.y > 0) {\n\
+        float torn = uv.y > 0.964 && uv.y < 0.992 ? 0.42 : (abs(uv.y - (1.03 - fract(t / 11) * 1.06)) < 0.0085 ? 0.22 : 0);\n\
+        if (torn > 0) c = mix(c, float3(noise(p * float2(1, 1.5), t)), min(1.0, torn * noise(p + 37, t) * 2));\n\
+    }\n\
+    if (l.one.x > 0) {\n\
+        float line = abs(fract(p.y / 2) - 0.5) * 2;\n\
+        c *= 1 - l.one.x * pow(1 - line, 1.6);\n\
+        float stripe = floor(fract(p.x / 2 + (fract(p.y / 4) < 0.5 ? 0 : 0.5)) * 3);\n\
+        c = mix(c, float3(stripe == 0, stripe == 1, stripe == 2), l.one.y);\n\
+    }\n\
+    if (l.one.z > 0) {\n\
+        float2 cell = fract(p / 2);\n\
+        c = mix(c, float3(0.55, 0.62, 0.42), l.one.z * (min(cell.x, cell.y) < 0.17 ? 1 : 0.1));\n\
+    }\n\
+    if (l.three.z > 0 && uv.x / 0.55 + uv.y / 0.8 < 0.9) c += 0.05 * (1 - (uv.x / 0.55 + uv.y / 0.8) / 0.9) * (1 - c) + 0.01;\n\
+    if (l.one.w > 0) {\n\
+        float r = length((uv - 0.5) / 0.7);\n\
+        c *= 1 - l.one.w * (r < 0.78 ? smoothstep(0.5, 0.78, r) * 0.25 : mix(0.25, 1.0, saturate((r - 0.78) / 0.22)));\n\
+    }\n\
+    if (l.two.x > 0) {\n\
+        float in = l.two.x * min(all.x, all.y), round = in * 2.6;\n\
+        float2 side = 2 * uv - 1, bow = in * side.yx * side.yx;\n\
+        float2 away = min(p, all - p) - bow;\n\
+        float edge = away.x < round && away.y < round ? round - length(round - away) : min(away.x, away.y);\n\
+        c *= smoothstep(0.0, 1.0, edge);\n\
+    }\n\
+    to.write(float4(saturate(c), 1), at);\n\
+}\n";
+
+@interface L2Film ()
+- (void)take:(id<CAMetalDrawable>)picture from:(id<MTLCommandBuffer>)work;
+@end
+
+static void take(id work, id picture) { if (atomic_load(&filming)) [L2Film.shared take:picture from:work]; }
+static void (*showBefore)(id, SEL, id), (*showAtBefore)(id, SEL, id, CFTimeInterval), (*showAfterBefore)(id, SEL, id, CFTimeInterval);
+static void showNow(id work, SEL call, id picture) { take(work, picture); showBefore(work, call, picture); }
+static void showAt(id work, SEL call, id picture, CFTimeInterval time) { take(work, picture); showAtBefore(work, call, picture, time); }
+static void showAfter(id work, SEL call, id picture, CFTimeInterval time) { take(work, picture); showAfterBefore(work, call, picture, time); }
+
+static void replace(Class owner, SEL call, IMP with, IMP *before) {
+    Method method = class_getInstanceMethod(owner, call);
+    if (!method) return;
+    *before = method_getImplementation(method);
+    if (!class_addMethod(owner, call, with, method_getTypeEncoding(method))) method_setImplementation(method, with);
+}
+
+@implementation L2Film {
+    NSLock *lock;
+    dispatch_queue_t writing;
+    dispatch_source_t emptying;
+    id<MTLDevice> gpu;
+    id<MTLComputePipelineState> pipe;
+    CVMetalTextureCacheRef cache;
+    AVAssetWriter *writer;
+    AVAssetWriterInput *pictures, *sound;
+    AVAssetWriterInputPixelBufferAdaptor *adaptor;
+    CMAudioFormatDescriptionRef soundForm;
+    double rate;
+    CFTypeRef screen;                 // the layer being filmed, only ever compared
+    CMTime first, last;
+    int taken, waiting, turn;
+    NSURL *file;
+    NSString *key, *title;
+    NSDate *began;
+    L2TVStyle (^style)(void);
+    void (^started)(BOOL);
+}
+
++ (L2Film *)shared {
+    static L2Film *shared;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ shared = [L2Film new]; });
+    return shared;
+}
+
+- (instancetype)init {
+    if ((self = [super init])) {
+        lock = [NSLock new];
+        writing = dispatch_queue_create("launcher2.film", dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INITIATED, 0));
+        [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidEnterBackgroundNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
+            if (!self.running) return;
+            UIApplication *app = UIApplication.sharedApplication;
+            __block UIBackgroundTaskIdentifier time = [app beginBackgroundTaskWithName:@"Finishing a recording" expirationHandler:nil];
+            [self stop:^(NSString *words) { [app endBackgroundTask:time]; }];
+        }];
+    }
+    return self;
+}
+
+- (BOOL)running { return atomic_load(&filming); }
+
+- (BOOL)prepare {
+    if (pipe) return YES;
+    gpu = MTLCreateSystemDefaultDevice();
+    id<MTLLibrary> library = [gpu newLibraryWithSource:program options:nil error:nil];
+    id<MTLFunction> film = [library newFunctionWithName:@"film"];
+    pipe = film ? [gpu newComputePipelineStateWithFunction:film error:nil] : nil;
+    if (!pipe || CVMetalTextureCacheCreate(NULL, NULL, gpu, NULL, &cache) != kCVReturnSuccess) { pipe = nil; return NO; }
+    // Every game's work is an object of the same private class
+    Class work = object_getClass([[gpu newCommandQueue] commandBuffer]);
+    replace(work, @selector(presentDrawable:), (IMP)showNow, (IMP *)&showBefore);
+    replace(work, @selector(presentDrawable:atTime:), (IMP)showAt, (IMP *)&showAtBefore);
+    replace(work, @selector(presentDrawable:afterMinimumDuration:), (IMP)showAfter, (IMP *)&showAfterBefore);
+    return showBefore != NULL;
+}
+
+- (void)startIn:(NSURL *)folder game:(NSString *)newKey title:(NSString *)newTitle style:(L2TVStyle (^)(void))newStyle started:(void (^)(BOOL))newStarted {
+    if (self.running) return;
+    if (![self prepare]) { newStarted(NO); return; }
+    // Whatever a game that ended in the middle of a recording left behind can't be played
+    for (NSURL *old in [NSFileManager.defaultManager contentsOfDirectoryAtURL:folder includingPropertiesForKeys:nil options:0 error:nil]) {
+        if ([old.pathExtension isEqualToString:@"unfinished"]) [NSFileManager.defaultManager removeItemAtURL:old error:nil];
+    }
+    [lock lock];
+    file = [folder URLByAppendingPathComponent:[NSUUID.UUID.UUIDString stringByAppendingPathExtension:@"unfinished"]];
+    key = newKey;
+    title = newTitle;
+    style = newStyle;
+    started = newStarted;
+    began = NSDate.date;
+    screen = NULL;
+    writer = nil;
+    sound = nil;
+    taken = waiting = 0;
+    first = last = kCMTimeInvalid;
+    int now = ++turn;
+    // The output that made a sound last is the one the game is using
+    if (!slots) slots = calloc(Slots, sizeof(Slot));
+    atomic_store(&slotTail, atomic_load(&slotHead));
+    Output *loudest = NULL;
+    for (int i = 0; i < atomic_load(&outputCount); i++) if (!loudest || outputs[i].last > loudest->last) loudest = &outputs[i];
+    if (loudest && loudest->last && CMTimeGetSeconds(CMTimeSubtract(CMClockGetTime(CMClockGetHostTimeClock()), CMClockMakeHostTimeFromSystemUnits(loudest->last))) > 2) loudest = NULL;
+    atomic_store(&speaker, loudest && loudest->last ? loudest : NULL);
+    [lock unlock];
+    atomic_store(&filming, true);
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 1800 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+        if (now != self->turn || !self->started) return;
+        atomic_store(&filming, false);
+        void (^tell)(BOOL) = self->started;
+        self->started = nil;
+        dispatch_async(self->writing, ^{
+            [self->writer cancelWriting];
+            self->writer = nil;
+            [NSFileManager.defaultManager removeItemAtURL:self->file error:nil];
+        });
+        tell(NO);
+    });
+}
+
+/// Sets the film up for the size of the first picture, no more than 1920 across.
+- (BOOL)openFor:(id<MTLTexture>)picture {
+    double most = MAX(picture.width, picture.height), scale = MIN(1, 1920 / most);
+    int w = (int)round(picture.width * scale / 2) * 2, h = (int)round(picture.height * scale / 2) * 2;
+    NSError *error = nil;
+    writer = [[AVAssetWriter alloc] initWithURL:file fileType:AVFileTypeMPEG4 error:&error];
+    if (!writer) return NO;
+    NSMutableDictionary *settings = @{AVVideoCodecKey: AVVideoCodecTypeHEVC, AVVideoWidthKey: @(w), AVVideoHeightKey: @(h),
+        AVVideoColorPropertiesKey: @{AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2, AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2, AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2},
+        AVVideoCompressionPropertiesKey: @{AVVideoAverageBitRateKey: @(w * h * 6.0), AVVideoExpectedSourceFrameRateKey: @60, AVVideoMaxKeyFrameIntervalDurationKey: @2}}.mutableCopy;
+    if (![writer canApplyOutputSettings:settings forMediaType:AVMediaTypeVideo]) settings[AVVideoCodecKey] = AVVideoCodecTypeH264;
+    pictures = [AVAssetWriterInput assetWriterInputWithMediaType:AVMediaTypeVideo outputSettings:settings];
+    pictures.expectsMediaDataInRealTime = YES;
+    adaptor = [AVAssetWriterInputPixelBufferAdaptor assetWriterInputPixelBufferAdaptorWithAssetWriterInput:pictures sourcePixelBufferAttributes:@{
+        (id)kCVPixelBufferPixelFormatTypeKey: @(kCVPixelFormatType_32BGRA), (id)kCVPixelBufferWidthKey: @(w), (id)kCVPixelBufferHeightKey: @(h),
+        (id)kCVPixelBufferMetalCompatibilityKey: @YES, (id)kCVPixelBufferIOSurfacePropertiesKey: @{}}];
+    [writer addInput:pictures];
+    Output *from = atomic_load(&speaker);
+    if (from) {
+        rate = from->form.mSampleRate > 0 ? from->form.mSampleRate : 48000;
+        AudioStreamBasicDescription plain = { .mSampleRate = rate, .mFormatID = kAudioFormatLinearPCM, .mFormatFlags = kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked,
+            .mBytesPerPacket = 8, .mFramesPerPacket = 1, .mBytesPerFrame = 8, .mChannelsPerFrame = 2, .mBitsPerChannel = 32 };
+        if (soundForm) { CFRelease(soundForm); soundForm = NULL; }
+        CMAudioFormatDescriptionCreate(NULL, &plain, 0, NULL, 0, NULL, NULL, &soundForm);
+        sound = [AVAssetWriterInput assetWriterInputWithMediaType:AVMediaTypeAudio outputSettings:@{AVFormatIDKey: @(kAudioFormatMPEG4AAC),
+            AVSampleRateKey: @(rate >= 44100 && rate <= 48000 ? rate : 48000), AVNumberOfChannelsKey: @2, AVEncoderBitRateKey: @160000} sourceFormatHint:soundForm];
+        sound.expectsMediaDataInRealTime = YES;
+        if ([writer canAddInput:sound]) [writer addInput:sound];
+        else sound = nil;
+    }
+    return [writer startWriting];
+}
+
+/// On the game's own drawing thread, so it does as little as it can.
+- (void)take:(id<CAMetalDrawable>)picture from:(id<MTLCommandBuffer>)work {
+    if (![picture respondsToSelector:@selector(texture)] || ![picture respondsToSelector:@selector(layer)]) return;
+    CAMetalLayer *layer = picture.layer;
+    id<MTLTexture> from = picture.texture;
+    if (!from || from.textureType != MTLTextureType2D || from.width < 200 || from.height < 200) return;
+    if (from.framebufferOnly) { layer.framebufferOnly = NO; return; }   // the next one can be read
+    CMTime now = CMClockGetTime(CMClockGetHostTimeClock());
+    [lock lock];
+    BOOL wanted = atomic_load(&filming) && (!screen || screen == (__bridge CFTypeRef)layer) && waiting < 5
+        && (CMTIME_IS_INVALID(last) || CMTimeGetSeconds(CMTimeSubtract(now, last)) > 0.012);
+    if (wanted && !writer) {
+        wanted = [self openFor:from];
+        if (wanted) {
+            screen = (__bridge CFTypeRef)layer;
+            first = now;
+            [writer startSessionAtSourceTime:now];
+        } else writer = nil;
+    }
+    CVPixelBufferRef page = NULL;
+    if (wanted) CVPixelBufferPoolCreatePixelBuffer(NULL, adaptor.pixelBufferPool, &page);
+    if (page) { last = now; waiting++; }
+    CMTime start = first;
+    [lock unlock];
+    if (!page) return;
+
+    CVMetalTextureRef held = NULL;
+    NSDictionary *use = @{(id)kCVMetalTextureUsage: @(MTLTextureUsageShaderWrite | MTLTextureUsageShaderRead)};
+    CVMetalTextureCacheCreateTextureFromImage(NULL, cache, page, (__bridge CFDictionaryRef)use, MTLPixelFormatBGRA8Unorm, CVPixelBufferGetWidth(page), CVPixelBufferGetHeight(page), 0, &held);
+    id<MTLTexture> to = held ? CVMetalTextureGetTexture(held) : nil;
+    id<MTLComputeCommandEncoder> copy = to ? [work computeCommandEncoder] : nil;
+    if (!copy) {
+        if (held) CFRelease(held);
+        CVPixelBufferRelease(page);
+        [lock lock]; waiting--; [lock unlock];
+        return;
+    }
+    L2TVLook l = L2TVLookFor(style ? style() : L2TVNormal);
+    float grey[3] = {0.2126f, 0.7152f, 0.0722f}, c = l.colour;
+    vector_float4 rows[3];
+    for (int i = 0; i < 3; i++) {
+        for (int n = 0; n < 3; n++) rows[i][n] = l.strong[i] * ((1 - c) * grey[n] + (i == n ? c : 0));
+        rows[i][3] = l.lift[i];
+    }
+    MTLPixelFormat format = from.pixelFormat;
+    BOOL linear = format == MTLPixelFormatBGRA8Unorm_sRGB || format == MTLPixelFormatRGBA8Unorm_sRGB || format == MTLPixelFormatRGBA16Float
+        || format == MTLPixelFormatBGR10_XR_sRGB || format == MTLPixelFormatBGRA10_XR_sRGB;
+    CGSize points = layer.bounds.size;
+    if (points.width < 10 || points.height < 10) points = CGSizeMake(from.width / 3.0, from.height / 3.0);
+    FilmLook look = { .red = rows[0], .green = rows[1], .blue = rows[2], .one = {l.lines, l.mask, l.grid, l.edge}, .two = {l.bend, l.grain, l.band, l.soft},
+        .three = {(float)fmod(CMTimeGetSeconds(CMTimeSubtract(now, start)), 600), l.tape, l.glass, linear}, .screen = {(float)points.width, (float)points.height, 0, 0} };
+    [copy setComputePipelineState:pipe];
+    [copy setTexture:from atIndex:0];
+    [copy setTexture:to atIndex:1];
+    [copy setBytes:&look length:sizeof(look) atIndex:0];
+    MTLSize group = MTLSizeMake(pipe.threadExecutionWidth, pipe.maxTotalThreadsPerThreadgroup / pipe.threadExecutionWidth, 1);
+    [copy dispatchThreadgroups:MTLSizeMake((to.width + group.width - 1) / group.width, (to.height + group.height - 1) / group.height, 1) threadsPerThreadgroup:group];
+    [copy endEncoding];
+    int mine = turn;
+    [work addCompletedHandler:^(id<MTLCommandBuffer> finished) {
+        CFRelease(held);
+        dispatch_async(self->writing, ^{
+            [self->lock lock]; self->waiting--; [self->lock unlock];
+            if (mine == self->turn && self->writer.status == AVAssetWriterStatusWriting && self->pictures.readyForMoreMediaData && [self->adaptor appendPixelBuffer:page withPresentationTime:now]) {
+                if (self->taken++ == 0) [self running:mine];
+            }
+            CVPixelBufferRelease(page);
+        });
+    }];
+}
+
+/// The first picture is in, so it works.
+- (void)running:(int)which {
+    emptying = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, writing);
+    dispatch_source_set_timer(emptying, DISPATCH_TIME_NOW, 60 * NSEC_PER_MSEC, 20 * NSEC_PER_MSEC);
+    dispatch_source_set_event_handler(emptying, ^{ [self empty]; });
+    dispatch_resume(emptying);
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (which != self->turn || !self->started) return;
+        void (^tell)(BOOL) = self->started;
+        self->started = nil;
+        tell(YES);
+    });
+}
+
+/// Moves the sound that's waiting into the film.
+- (void)empty {
+    uint32_t head = atomic_load_explicit(&slotHead, memory_order_acquire), tail = atomic_load_explicit(&slotTail, memory_order_relaxed);
+    for (; tail != head; tail++) {
+        Slot *slot = &slots[tail % Slots];
+        CMTime time = CMClockMakeHostTimeFromSystemUnits(slot->host);
+        if (!sound || writer.status != AVAssetWriterStatusWriting || CMTimeCompare(time, first) < 0) continue;
+        if (!sound.readyForMoreMediaData) break;
+        size_t size = slot->frames * 2 * sizeof(float);
+        CMBlockBufferRef block = NULL;
+        CMSampleBufferRef piece = NULL;
+        if (CMBlockBufferCreateWithMemoryBlock(NULL, NULL, size, NULL, NULL, 0, size, kCMBlockBufferAssureMemoryNowFlag, &block) == noErr
+            && CMBlockBufferReplaceDataBytes(slot->sound, block, 0, size) == noErr
+            && CMAudioSampleBufferCreateReadyWithPacketDescriptions(NULL, block, soundForm, slot->frames, time, NULL, &piece) == noErr) [sound appendSampleBuffer:piece];
+        if (piece) CFRelease(piece);
+        if (block) CFRelease(block);
+    }
+    atomic_store_explicit(&slotTail, tail, memory_order_release);
+}
+
+- (void)stop:(void (^)(NSString *))done {
+    void (^say)(NSString *) = ^(NSString *note) { dispatch_async(dispatch_get_main_queue(), ^{ done(note); }); };
+    if (!atomic_exchange(&filming, false)) { say(nil); return; }
+    started = nil;
+    // The pictures that are still being drawn get in first
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 60 * NSEC_PER_MSEC), writing, ^{
+        if (self->emptying) { dispatch_source_cancel(self->emptying); self->emptying = nil; }
+        [self empty];
+        self->turn++;
+        AVAssetWriter *closing = self->writer;
+        NSURL *file = self->file;
+        BOOL silent = self->sound == nil;
+        NSDictionary *about = @{@"game": self->key ?: @"", @"title": self->title ?: @"", @"began": @(self->began.timeIntervalSince1970)};
+        self->writer = nil;
+        if (!closing || closing.status != AVAssetWriterStatusWriting || self->taken < 2) {
+            [closing cancelWriting];
+            [NSFileManager.defaultManager removeItemAtURL:file error:nil];
+            say([@"The recording wasn't saved" stringByAppendingString:closing.error ? [@": " stringByAppendingString:closing.error.localizedDescription] : @"."]);
+            return;
+        }
+        [self->pictures markAsFinished];
+        [self->sound markAsFinished];
+        [closing finishWritingWithCompletionHandler:^{
+            NSURL *base = file.URLByDeletingPathExtension;
+            NSError *error = closing.error;
+            BOOL fine = closing.status == AVAssetWriterStatusCompleted;
+            if (fine) {
+                [[NSJSONSerialization dataWithJSONObject:about options:0 error:nil] writeToURL:[base URLByAppendingPathExtension:@"json"] atomically:YES];
+                fine = [NSFileManager.defaultManager moveItemAtURL:file toURL:[base URLByAppendingPathExtension:@"mp4"] error:&error];
+            }
+            if (!fine) [NSFileManager.defaultManager removeItemAtURL:file error:nil];
+            say(fine ? (silent ? @"Saved to Recordings, but without sound" : @"Saved to Recordings in the launcher")
+                     : [@"The recording wasn't saved: " stringByAppendingString:error.localizedDescription ?: @"no reason given"]);
+        }];
+    });
+}
+@end

@@ -7,6 +7,19 @@ typedef NS_ENUM(NSInteger, L2TVStyle) {
 };
 NSString *L2TVName(L2TVStyle style);
 
+/// What makes up a style. The film of a game draws the same things (L2Film.m).
+typedef struct {
+    float colour;                   // 0 is grey, 1 is as it was, more is richer
+    float strong[3], lift[3];       // red, green, blue: how strong, and what black turns into
+    float soft;                     // blur, in points
+    float lines, mask;              // dark lines across, coloured stripes down
+    float grid;                     // the gaps between the dots of a small screen
+    float edge, bend;               // dark edges, and how far the corners curve in
+    float grain, band;              // static, and the bright bar that rolls down
+    BOOL tape, glass;
+} L2TVLook;
+L2TVLook L2TVLookFor(L2TVStyle style);
+
 /// The glass over a picture: lines, static, dark edges. Touches go straight through it.
 @interface L2TVView : UIView
 @property(nonatomic) BOOL still;   // nothing moves, as in the small previews

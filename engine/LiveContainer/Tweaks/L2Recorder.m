@@ -76,7 +76,7 @@ typedef NS_ENUM(NSInteger, Stage) { Idle, Asking, Starting, Recording, Stopping 
     SCRecordingOutput *output;
     NSURL *film;
     NSDate *began;
-    NSString *key, *title;
+    NSString *key, *title, *up;
     NSError *trouble;
     void (^tell)(NSString *, NSString *);
     NSMutableArray<void (^)(void)> *waiting;
@@ -187,6 +187,13 @@ typedef NS_ENUM(NSInteger, Stage) { Idle, Asking, Starting, Recording, Stopping 
             }
             self->stage = Recording;
             self->began = NSDate.date;
+            // iPhone films the screen as if the phone was upright, so the launcher has to know which side was up
+            self->up = nil;
+            for (UIWindowScene *scene in UIApplication.sharedApplication.connectedScenes) {
+                if (![scene isKindOfClass:UIWindowScene.class] || scene.activationState == UISceneActivationStateBackground) continue;
+                if (scene.interfaceOrientation == UIInterfaceOrientationLandscapeRight) self->up = @"right";
+                if (scene.interfaceOrientation == UIInterfaceOrientationLandscapeLeft) self->up = @"left";
+            }
             L2TrailAdd(@"Recording: started");
             if (self->tell) self->tell(@"recording", nil);
             if (self->waiting.count) [self stopThen:nil];   // it was asked to stop while it was starting
@@ -257,7 +264,8 @@ typedef NS_ENUM(NSInteger, Stage) { Idle, Asking, Starting, Recording, Stopping 
     NSError *error = nil;
     NSString *note;
     if (folder && size > 0) {
-        NSDictionary *about = @{@"game": key ?: @"", @"title": title ?: @"", @"began": @((began ?: NSDate.date).timeIntervalSince1970)};
+        NSMutableDictionary *about = @{@"game": key ?: @"", @"title": title ?: @"", @"began": @((began ?: NSDate.date).timeIntervalSince1970)}.mutableCopy;
+        about[@"up"] = up;
         NSURL *final = [folder URLByAppendingPathComponent:film.lastPathComponent];
         [[NSJSONSerialization dataWithJSONObject:about options:0 error:nil] writeToURL:[final.URLByDeletingPathExtension URLByAppendingPathExtension:@"json"] atomically:YES];
         if ([files moveItemAtURL:film toURL:final error:&error]) note = @"Saved to Recordings in the launcher";
