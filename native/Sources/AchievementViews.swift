@@ -398,7 +398,7 @@ struct AchievementEditor: View {
             if let game, game.folder == nil {
                 Button {
                     let s = store
-                    FilePicker.shared.pickFolder { s.linkFolder($0, to: game.id) }
+                    s.pickFolder { s.linkFolder($0, to: game.id) }
                 } label: {
                     Label("Choose \(game.title)'s folder", systemImage: "folder")
                 }

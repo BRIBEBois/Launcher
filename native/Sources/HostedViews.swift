@@ -5,7 +5,6 @@ import UniformTypeIdentifiers
 struct HostedPage: View {
     @EnvironmentObject var store: AppStore
     @State private var games: [HostedGame] = []
-    @State private var exported: URL? = nil
     @State private var restoring: Backup? = nil
     @State private var askFolder = false
 
@@ -46,7 +45,7 @@ struct HostedPage: View {
                 Text("Games")
             } footer: {
                 Text(store.settings.saveFolder == nil
-                     ? "Choose where copies of your saves go before you play for real. Deleting Launcher 2 deletes the games and saves inside it."
+                     ? "Back up your saves outside Launcher 2 once you play for real. Deleting Launcher 2 deletes the games and saves inside it."
                      : "The installed copy of a game stays on your phone and keeps its own saves. Delete it only once this one has played well for a while.")
             }
             if let host = store.host {
@@ -77,47 +76,46 @@ struct HostedPage: View {
         let s = store
         FilePicker.shared.pickInPlace([UTType(filenameExtension: "ipa") ?? .data, .data]) { url in
             Task {
-                await s.addInside(url, uncopied: true)
-                if s.settings.saveFolder == nil, s.host?.stored.isEmpty == false { askFolder = true }
+                await s.addInside(url)
+                if FilePicker.inPlace, s.settings.saveFolder == nil, s.host?.stored.isEmpty == false { askFolder = true }
             }
         }
     }
 
     private func pickSaveFolder() {
         let s = store
-        FilePicker.shared.pickFolder { s.setSaveFolder($0) }
+        s.pickFolder { s.setSaveFolder($0) }
     }
 
     private var savesSection: some View {
         Section {
-            Button {
-                askFolder = true
-            } label: {
-                LabeledContent {
-                    Text(store.settings.saveFolderName ?? "Choose")
-                        .foregroundStyle(store.settings.saveFolder == nil ? Color.orange : Color.secondary)
+            if FilePicker.inPlace {
+                Button {
+                    askFolder = true
                 } label: {
-                    Label("Copies of saves go to", systemImage: "folder")
+                    LabeledContent {
+                        Text(store.settings.saveFolderName ?? "Choose")
+                            .foregroundStyle(store.settings.saveFolder == nil ? Color.orange : Color.secondary)
+                    } label: {
+                        Label("Copies of saves go to", systemImage: "folder")
+                    }
                 }
-            }
-            .alert("Where should copies of your saves go?", isPresented: $askFolder) {
-                Button("Choose a folder") { afterDialog { pickSaveFolder() } }
-                Button("Not now", role: .cancel) {}
-            } message: {
-                Text("Open a folder in iCloud Drive, or make a new one there, then tap Open at the top. Files look grey because this step only takes a folder.")
+                .alert("Where should copies of your saves go?", isPresented: $askFolder) {
+                    Button("Choose a folder") { afterDialog { pickSaveFolder() } }
+                    Button("Not now", role: .cancel) {}
+                } message: {
+                    Text("Open a folder in iCloud Drive, or make a new one there, then tap Open at the top. Files look grey because this step only takes a folder.")
+                }
             }
             if let at = store.settings.savesKept {
                 LabeledContent("Last copy", value: Date(timeIntervalSince1970: at).formatted(date: .abbreviated, time: .shortened))
             }
             Button {
-                Task { exported = await store.exportSaves() }
+                Task { await store.shareSaves() }
             } label: {
                 Label("Back up every save now", systemImage: "square.and.arrow.up.on.square")
             }
             .disabled(games.isEmpty)
-            if let exported {
-                ShareLink(item: exported) { Label("Share or keep the backup", systemImage: "square.and.arrow.up") }
-            }
             Button {
                 FilePicker.shared.pick([.zip, .data]) { url in open(url) }
             } label: {
@@ -126,7 +124,9 @@ struct HostedPage: View {
         } header: {
             Text("Saves")
         } footer: {
-            Text("After every game a copy of all saves goes to that folder, so they're safe if Launcher 2 is ever deleted. A folder in iCloud Drive is best. It's an ordinary zip that you can open in Files.")
+            Text(FilePicker.inPlace
+                 ? "After every game a copy of all saves goes to that folder, so they're safe if Launcher 2 is ever deleted. A folder in iCloud Drive is best. It's an ordinary zip that you can open in Files."
+                 : "Pick Save to Files when the share sheet opens, so your saves are safe if Launcher 2 is ever deleted. Copies can't go out by themselves, because iPhone doesn't let this copy of Launcher 2 open folders.")
         }
     }
 

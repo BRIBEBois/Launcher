@@ -92,13 +92,8 @@ extension AppStore {
     // MARK: Adding
 
     /// Stores an IPA inside and gives it a card. An update keeps the card and the saves.
-    /// Save copies come first, unless `uncopied` says to go without for now.
-    func addInside(_ ipa: URL, uncopied: Bool = false) async {
+    func addInside(_ ipa: URL) async {
         guard let host else { return }
-        guard uncopied || settings.saveFolder != nil else {
-            show("Choose where copies of your saves go first, under Settings › Games stored inside.", seconds: 8)
-            return
-        }
         busy = "Copying the game in…"
         await keepSaves()   // an update shouldn't be able to cost a save
         let scoped = ipa.startAccessingSecurityScopedResource()
@@ -172,6 +167,27 @@ extension AppStore {
         }
     }
 
+    /// Asks for a folder. Without the right signature iPhone's picker would only sit there, so this says so instead.
+    func pickFolder(done: @escaping (URL) -> Void) {
+        guard FilePicker.inPlace else {
+            show("iPhone doesn't let this copy of Launcher 2 open folders, because of how it was signed.", seconds: 8)
+            return
+        }
+        FilePicker.shared.pickFolder(done: done)
+    }
+
+    /// A backup of every save, straight to the share sheet, where Save to Files keeps it outside the app.
+    func shareSaves() async {
+        guard let made = await exportSaves() else { return }
+        FilePicker.shared.share(made) { [weak self] kept in
+            try? FileManager.default.removeItem(at: made)
+            guard kept, let self else { return }
+            self.savesDue = false
+            self.settings.savesKept = Date().timeIntervalSince1970
+            self.saveNow()
+        }
+    }
+
     /// Remembers the folder save copies go to. One inside Launcher 2 would be deleted with the app, so that's refused.
     func setSaveFolder(_ url: URL) {
         let mine = URL(fileURLWithPath: NSHomeDirectory()).standardizedFileURL.resolvingSymlinksInPath().path
@@ -191,7 +207,15 @@ extension AppStore {
 
     /// Puts a fresh copy of every save in the chosen folder: one file a day, and the newest seven stay.
     func keepSaves(tell: Bool = false) async {
-        guard let bookmark = settings.saveFolder, host != nil else { return }
+        guard host != nil else { return }
+        guard let bookmark = settings.saveFolder else {
+            // Nowhere to put them, so a word after playing, at most once a day
+            let last = max(settings.savesKept ?? 0, UserDefaults.standard.double(forKey: "SavesReminded"))
+            guard savesDue, Date().timeIntervalSince1970 - last > 86_400 else { return }
+            UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "SavesReminded")
+            show("Your saves are only inside Launcher 2. Back them up under Settings › Games stored inside.", seconds: 8)
+            return
+        }
         let sources = saveSources
         let launcher = BackupIO.write(games: games, settings: settings, accent: accent.hexString,
                                       current: games.firstIndex { $0.id == selection } ?? 0, play: play)

@@ -40,7 +40,6 @@ BOOL L2FixFilePicker(void) {
         if (!method) return;
         setHostOriginally = (void (*)(id, SEL, NSString *))method_getImplementation(method);
         method_setImplementation(method, (IMP)setHost);
-        inPlace = YES;
     });
     return inPlace;
 }

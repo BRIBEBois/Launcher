@@ -148,7 +148,7 @@ struct GameEditor: View {
                     Button {
                         let s = store
                         let id = game.id
-                        FilePicker.shared.pickFolder { s.linkFolder($0, to: id) }
+                        s.pickFolder { s.linkFolder($0, to: id) }
                     } label: {
                         Label("Choose its folder in Files", systemImage: "folder.badge.plus")
                     }

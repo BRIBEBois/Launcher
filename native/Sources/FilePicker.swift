@@ -43,6 +43,17 @@ final class FilePicker: NSObject, UIDocumentPickerDelegate {
         top.present(picker, animated: true)
     }
 
+    /// The share sheet for a file. `done` hears whether it went anywhere, like Save to Files.
+    @MainActor
+    func share(_ url: URL, done: @escaping (Bool) -> Void) {
+        guard let top = FilePicker.topController() else { return }
+        let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        sheet.completionWithItemsHandler = { _, finished, _, _ in done(finished) }
+        sheet.popoverPresentationController?.sourceView = top.view
+        sheet.popoverPresentationController?.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.midY, width: 1, height: 1)
+        top.present(sheet, animated: true)
+    }
+
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
         let finish = done
         done = nil
