@@ -70,8 +70,8 @@ void L2FilmHear(AudioUnit unit) {
 }
 
 #pragma mark - Pictures
-// A game asks Metal to show each finished picture. Just before that, a copy is made for the film on the game's own
-// queue, with the TV filter drawn into it.
+// A game asks Metal to show each finished picture. A copy for the film goes onto the game's own queue right after the
+// game's work, with the TV filter drawn into it. The game's work itself is left alone: it may still be busy drawing.
 
 typedef struct {
     vector_float4 red, green, blue;   // how much of each colour, then what's added
@@ -319,7 +319,8 @@ static void replace(Class owner, SEL call, IMP with, IMP *before) {
     NSDictionary *use = @{(id)kCVMetalTextureUsage: @(MTLTextureUsageShaderWrite | MTLTextureUsageShaderRead)};
     CVMetalTextureCacheCreateTextureFromImage(NULL, cache, page, (__bridge CFDictionaryRef)use, MTLPixelFormatBGRA8Unorm, CVPixelBufferGetWidth(page), CVPixelBufferGetHeight(page), 0, &held);
     id<MTLTexture> to = held ? CVMetalTextureGetTexture(held) : nil;
-    id<MTLComputeCommandEncoder> copy = to ? [work computeCommandEncoder] : nil;
+    id<MTLCommandBuffer> after = to ? [work.commandQueue commandBuffer] : nil;
+    id<MTLComputeCommandEncoder> copy = [after computeCommandEncoder];
     if (!copy) {
         if (held) CFRelease(held);
         CVPixelBufferRelease(page);
@@ -348,7 +349,7 @@ static void replace(Class owner, SEL call, IMP with, IMP *before) {
     [copy dispatchThreadgroups:MTLSizeMake((to.width + group.width - 1) / group.width, (to.height + group.height - 1) / group.height, 1) threadsPerThreadgroup:group];
     [copy endEncoding];
     int mine = turn;
-    [work addCompletedHandler:^(id<MTLCommandBuffer> finished) {
+    [after addCompletedHandler:^(id<MTLCommandBuffer> finished) {
         CFRelease(held);
         dispatch_async(self->writing, ^{
             [self->lock lock]; self->waiting--; [self->lock unlock];
@@ -358,6 +359,7 @@ static void replace(Class owner, SEL call, IMP with, IMP *before) {
             CVPixelBufferRelease(page);
         });
     }];
+    [work addScheduledHandler:^(id<MTLCommandBuffer> scheduled) { [after commit]; }];
 }
 
 /// The first picture is in, so it works.
