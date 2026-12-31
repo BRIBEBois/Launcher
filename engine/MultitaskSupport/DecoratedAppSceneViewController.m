@@ -18,6 +18,7 @@
 @property(nonatomic) UIBarButtonItem *maximizeButton;
 @property(nonatomic) bool isAppTerminationRequested;
 @property(nonatomic) UIInterfaceOrientationMask guestOrientationMask;
+@property(nonatomic) UIView *curtain;         // black over the launcher while a game takes the screen
 @property(nonatomic) UIStackView *starting;   // what's going on, until the game has something to show
 @end
 
@@ -132,8 +133,12 @@
 }
 - (BOOL)prefersStatusBarHidden { return self.immersivePresented; }
 - (BOOL)prefersHomeIndicatorAutoHidden { return self.immersivePresented; }
+- (void)dropCurtain {
+    [self.curtain removeFromSuperview];
+    self.curtain = nil;
+}
 - (void)presentImmersiveFrom:(UIViewController *)presenter {
-    if (!self.immersiveRequested || self.immersivePresented || !self.appSceneVC.isAppRunning) return;
+    if (!self.immersiveRequested || self.immersivePresented || !self.appSceneVC.isAppRunning) { [self dropCurtain]; return; }
     // Switching from another full-screen app: iOS won't present over it, so keep its last frame on screen,
     // step it aside, then grow this app in over that frame (no flash, no failed switch).
     UIViewController *current = presenter.presentedViewController;
@@ -146,6 +151,18 @@
             [weakSelf presentImmersiveFrom:presenter];
             [UIView animateWithDuration:0.25 delay:0.12 options:0 animations:^{ cover.alpha = 0; } completion:^(BOOL f) { [cover removeFromSuperview]; }];
         }];
+        return;
+    }
+    // The launcher fades to black first, and the game comes up out of it
+    UIWindow *stage = presenter.view.window;
+    if (!self.curtain && stage) {
+        UIView *curtain = [[UIView alloc] initWithFrame:stage.bounds];
+        curtain.backgroundColor = UIColor.blackColor;
+        curtain.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        curtain.alpha = 0;
+        [stage addSubview:curtain];
+        self.curtain = curtain;
+        [UIView animateWithDuration:0.24 delay:0 options:UIViewAnimationOptionCurveEaseIn animations:^{ curtain.alpha = 1; } completion:^(BOOL done) { [self presentImmersiveFrom:presenter]; }];
         return;
     }
     self.immersivePresented = YES;
@@ -165,15 +182,10 @@
     MultitaskDockManager.shared.immersiveGuestActive = YES;
     [NSNotificationCenter.defaultCenter postNotificationName:@"LiveBoardPauseController" object:nil];
     [self updateVerticalConstraints];
-    // iOS-style open: the app grows into place instead of popping on screen.
-    BOOL animate = !UIAccessibilityIsReduceMotionEnabled();
-    if (animate) { self.view.transform = CGAffineTransformMakeScale(0.84, 0.84); self.view.alpha = 0; self.view.layer.cornerRadius = 44; self.view.clipsToBounds = YES; }
+    // Up out of black, like a console. The phone's turn from upright to sideways happens in the dark too.
+    self.view.alpha = 0;
     [presenter presentViewController:self animated:NO completion:^{
-        if (animate) {
-            [UIView animateWithDuration:0.38 delay:0 usingSpringWithDamping:0.88 initialSpringVelocity:0 options:UIViewAnimationOptionAllowUserInteraction animations:^{
-                self.view.transform = CGAffineTransformIdentity; self.view.alpha = 1; self.view.layer.cornerRadius = 0;
-            } completion:^(BOOL f) { self.view.clipsToBounds = NO; }];
-        }
+        [UIView animateWithDuration:0.35 delay:0.08 options:UIViewAnimationOptionAllowUserInteraction animations:^{ self.view.alpha = 1; } completion:^(BOOL f) { [self dropCurtain]; }];
         [self setNeedsStatusBarAppearanceUpdate];
         [self setNeedsUpdateOfHomeIndicatorAutoHidden];
         [self setNeedsUpdateOfSupportedInterfaceOrientations];
@@ -514,6 +526,7 @@
 
 - (void)appSceneVCAppDidExit:(AppSceneViewController*)vc {
     self.starting = nil;
+    [self dropCurtain];
     [L2Recorder.shared stopThen:nil];
     if (self.immersivePresented) {
         self.immersivePresented = NO;
