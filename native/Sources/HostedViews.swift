@@ -7,7 +7,7 @@ struct HostedPage: View {
     @State private var games: [HostedGame] = []
     @State private var exported: URL? = nil
     @State private var restoring: Backup? = nil
-    @State private var uncopied = false
+    @State private var askFolder = false
 
     struct Backup: Identifiable {
         var url: URL
@@ -38,20 +38,15 @@ struct HostedPage: View {
                     }
                 }
                 Button {
-                    if store.settings.saveFolder == nil { uncopied = true } else { pickGame() }
+                    pickGame()
                 } label: {
                     Label("Add a game from its IPA", systemImage: "plus")
-                }
-                .confirmationDialog("Your saves aren't being copied anywhere yet. If Launcher 2 is deleted, the games and saves inside it go too.",
-                                    isPresented: $uncopied, titleVisibility: .visible) {
-                    Button("Choose a folder for copies") { afterDialog { pickSaveFolder() } }
-                    Button("Add a game without copies") { afterDialog { pickGame() } }
                 }
             } header: {
                 Text("Games")
             } footer: {
                 Text(store.settings.saveFolder == nil
-                     ? "It's best to choose where copies of your saves go first. Deleting Launcher 2 deletes the games and saves inside it."
+                     ? "Choose where copies of your saves go before you play for real. Deleting Launcher 2 deletes the games and saves inside it."
                      : "The installed copy of a game stays on your phone and keeps its own saves. Delete it only once this one has played well for a while.")
             }
             if let host = store.host {
@@ -81,7 +76,10 @@ struct HostedPage: View {
     private func pickGame() {
         let s = store
         FilePicker.shared.pickInPlace([UTType(filenameExtension: "ipa") ?? .data, .data]) { url in
-            Task { await s.addInside(url, uncopied: true) }
+            Task {
+                await s.addInside(url, uncopied: true)
+                if s.settings.saveFolder == nil, s.host?.stored.isEmpty == false { askFolder = true }
+            }
         }
     }
 
@@ -93,7 +91,7 @@ struct HostedPage: View {
     private var savesSection: some View {
         Section {
             Button {
-                pickSaveFolder()
+                askFolder = true
             } label: {
                 LabeledContent {
                     Text(store.settings.saveFolderName ?? "Choose")
@@ -101,6 +99,12 @@ struct HostedPage: View {
                 } label: {
                     Label("Copies of saves go to", systemImage: "folder")
                 }
+            }
+            .alert("Where should copies of your saves go?", isPresented: $askFolder) {
+                Button("Choose a folder") { afterDialog { pickSaveFolder() } }
+                Button("Not now", role: .cancel) {}
+            } message: {
+                Text("Open a folder in iCloud Drive, or make a new one there, then tap Open at the top. Files look grey because this step only takes a folder.")
             }
             if let at = store.settings.savesKept {
                 LabeledContent("Last copy", value: Date(timeIntervalSince1970: at).formatted(date: .abbreviated, time: .shortened))

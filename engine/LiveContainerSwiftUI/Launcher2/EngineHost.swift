@@ -82,7 +82,13 @@ final class EngineHost: GameHost {
     func add(_ ipa: URL, progress: @escaping @MainActor (Double) -> Void) async throws -> HostedGame {
         guard !adding else { throw SaveTrouble("Another game is still being copied in.") }
         adding = true
-        defer { adding = false }
+        // A big game takes a while, and iPhone would pause the copying if the screen locked
+        let awake = UIApplication.shared.isIdleTimerDisabled
+        UIApplication.shared.isIdleTimerDisabled = true
+        defer {
+            adding = false
+            UIApplication.shared.isIdleTimerDisabled = awake
+        }
         let files = FileManager.default
         guard files.isReadableFile(atPath: ipa.path) else { throw SaveTrouble("That file can't be read. Download it in Files first.") }
 

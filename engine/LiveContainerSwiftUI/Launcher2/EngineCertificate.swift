@@ -152,8 +152,10 @@ struct CertificatePage: View {
         LCUtils.validateJITLessSetup { worked, error in
             Task { @MainActor in
                 testing = false
+                let why = error?.localizedDescription ?? ""
                 note = worked ? .good("It works. You can add games now.")
-                    : .bad("It was added, but iPhone turned down a test file signed with it. " + (error?.localizedDescription ?? "").loc)
+                    : .bad("It was added, but iPhone turned down a test file signed with it. "
+                           + (why.isEmpty || why.hasPrefix("lc.signer") ? "Check that it's the certificate you chose in FlareStore." : why.loc))
             }
         }
     }
