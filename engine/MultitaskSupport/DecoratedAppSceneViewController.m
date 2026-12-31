@@ -138,7 +138,11 @@
     self.curtain = nil;
 }
 - (void)presentImmersiveFrom:(UIViewController *)presenter {
-    if (!self.immersiveRequested || self.immersivePresented || !self.appSceneVC.isAppRunning) { [self dropCurtain]; return; }
+    if (!self.immersiveRequested || self.immersivePresented || !self.appSceneVC.isAppRunning) {
+        if (!self.immersivePresented) [self dropCurtain];
+        return;
+    }
+    if (self.curtain && !self.curtain.opaque) return;   // asked twice: it's still fading to black
     // Switching from another full-screen app: iOS won't present over it, so keep its last frame on screen,
     // step it aside, then grow this app in over that frame (no flash, no failed switch).
     UIViewController *current = presenter.presentedViewController;
@@ -160,9 +164,13 @@
         curtain.backgroundColor = UIColor.blackColor;
         curtain.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         curtain.alpha = 0;
+        curtain.opaque = NO;
         [stage addSubview:curtain];
         self.curtain = curtain;
-        [UIView animateWithDuration:0.24 delay:0 options:UIViewAnimationOptionCurveEaseIn animations:^{ curtain.alpha = 1; } completion:^(BOOL done) { [self presentImmersiveFrom:presenter]; }];
+        [UIView animateWithDuration:0.24 delay:0 options:UIViewAnimationOptionCurveEaseIn animations:^{ curtain.alpha = 1; } completion:^(BOOL done) {
+            curtain.opaque = YES;
+            [self presentImmersiveFrom:presenter];
+        }];
         return;
     }
     self.immersivePresented = YES;

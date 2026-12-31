@@ -718,6 +718,7 @@ final class TestRunner: ObservableObject {
             expect(false, "\(device) \(way): the recordings button is missing")
         }
         await snap("inside-\(way)-open")
+        await openingStrip(store, long, way: way)
         store.closeInside(store.games[i])
         await wait(0.8)
         expect(probes["close"] == nil && store.busy == nil, "\(device) \(way): the close button stayed after the game closed")
@@ -755,6 +756,40 @@ final class TestRunner: ObservableObject {
         store.games[i].hosted = before
         store.host = nil
         await wait(0.3)
+    }
+
+    /// The moment Play is pressed, as a strip of frames, so a tile that jumps or shows up twice can be seen.
+    private func openingStrip(_ store: AppStore, _ game: Game, way: String) async {
+        guard let window else { return }
+        let size = CGSize(width: window.bounds.width / 3, height: window.bounds.height / 3)
+        var frames: [UIImage] = []
+        func take() {
+            frames.append(UIGraphicsImageRenderer(size: size).image { _ in
+                _ = window.drawHierarchy(in: CGRect(origin: .zero, size: size), afterScreenUpdates: false)
+            })
+        }
+        take()
+        withAnimation(.spring(duration: 0.38, bounce: 0.1)) { store.launching = game }
+        for _ in 0..<7 { await wait(0.05); take() }
+        await wait(0.5)
+        take()
+        if let tile = probes["card"] {
+            expect(abs(tile.midY - window.bounds.midY) < 4 && abs(tile.midX - window.bounds.midX) < 4,
+                   "\(device) \(way): the tile of a game that's opening isn't in the middle: \(tile)")
+        }
+        let strip = UIImageView(frame: window.bounds)
+        strip.backgroundColor = .darkGray
+        strip.contentMode = .scaleAspectFit
+        strip.image = UIGraphicsImageRenderer(size: CGSize(width: size.width * 3 + 8, height: size.height * 3 + 8)).image { _ in
+            for (n, frame) in frames.enumerated() {
+                frame.draw(at: CGPoint(x: CGFloat(n % 3) * (size.width + 4), y: CGFloat(n / 3) * (size.height + 4)))
+            }
+        }
+        window.addSubview(strip)
+        await snap("inside-\(way)-opening")
+        strip.removeFromSuperview()
+        store.launching = nil
+        await wait(0.6)
     }
 
     // MARK: 3. Pictures
