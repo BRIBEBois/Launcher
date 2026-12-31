@@ -16,6 +16,7 @@ final class EngineHost: GameHost {
     func start(_ store: AppStore) async {
         guard store.host == nil else { return }
         FilePicker.inPlace = L2FixFilePicker()   // before anything can be picked
+        sweep()
         await load()
         store.objectWillChange.send()
         store.host = self
@@ -79,7 +80,9 @@ final class EngineHost: GameHost {
 
     // MARK: Storing a game
 
-    func add(_ ipa: URL, progress: @escaping @MainActor (Double) -> Void) async throws -> HostedGame {
+    func add(_ ipa: URL, over wanted: String?, same: @escaping @MainActor (HostedGame) async -> Bool,
+             before: @escaping @MainActor (HostedGame) async throws -> Void,
+             progress: @escaping @MainActor (Double) -> Void) async throws -> HostedGame {
         guard !adding else { throw SaveTrouble("Another game is still being copied in.") }
         adding = true
         // A big game takes a while, and iPhone would pause the copying if the screen locked
@@ -114,9 +117,21 @@ final class EngineHost: GameHost {
         }
 
         // The same game again is an update: its data folder and settings carry over
-        let old = apps.first { $0.bundleIdentifier == bundle }
-        if let old, describe(old).running { throw SaveTrouble("Close \(old.displayName) first.") }
-        let key = old?.appInfo.relativeBundlePath ?? bundle.sanitizeNonACSII() + ".app"
+        let twin = apps.first { $0.bundleIdentifier == bundle }
+        let target = try wanted.map { try app($0) }
+        if let target, target.bundleIdentifier != bundle {
+            if let twin { throw SaveTrouble("That file is \(twin.displayName), which has its own page to update it from.") }
+            let new = HostedGame(key: "", bundle: bundle, title: found.displayName() ?? name, version: found.version() ?? "?")
+            guard await same(new) else { throw CancellationError() }
+        }
+        let old = target ?? twin
+        let oldBundle = old?.bundleIdentifier
+        if let old {
+            if describe(old).running { throw SaveTrouble("Close \(old.displayName) first.") }
+            try await before(describe(old))
+            if describe(old).running { throw SaveTrouble("Close \(old.displayName) first.") }
+        }
+        let key = old?.appInfo.relativeBundlePath ?? freeKey(bundle)
         let place = LCPath.bundlePath.appendingPathComponent(key)
         let aside = work.appendingPathComponent("before.app")
         if files.fileExists(atPath: place.path) { try files.moveItem(at: place, to: aside) }
@@ -143,12 +158,41 @@ final class EngineHost: GameHost {
             if let old { model.apps.removeAll { $0 == old }; model.hiddenApps.removeAll { $0 == old } }
             model.apps.append(app)
             app.ensureContainer()
+            if let oldBundle, oldBundle != bundle { carryOver(app, from: oldBundle, to: bundle) }
             progress(1)
             return describe(app)
         } catch {
             try? files.removeItem(at: place)
             if files.fileExists(atPath: aside.path) { try? files.moveItem(at: aside, to: place) }
             throw error
+        }
+    }
+
+    /// A folder name nothing uses. A game that changed its app ID in an update still has the old one in its folder's name.
+    private func freeKey(_ bundle: String) -> String {
+        let plain = bundle.sanitizeNonACSII()
+        let taken = Set(apps.compactMap { $0.appInfo.relativeBundlePath })
+        return taken.contains(plain + ".app") ? plain + "-" + UUID().uuidString.prefix(6) + ".app" : plain + ".app"
+    }
+
+    /// Room taken by a game that was still being copied in when the app closed.
+    private func sweep() {
+        let docs = LCPath.docPath
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: docs.path)) ?? [] where name.hasPrefix(".adding-") {
+            let half = docs.appendingPathComponent(name)
+            Task.detached(priority: .utility) { try? FileManager.default.removeItem(at: half) }
+        }
+    }
+
+    /// A version with another app ID looks for its settings under that name, so they're copied there.
+    private func carryOver(_ app: LCAppModel, from old: String, to new: String) {
+        for folder in app.uiContainers {
+            let settings = folder.containerURL.appendingPathComponent("Library/Preferences")
+            let mine = settings.appendingPathComponent(new + ".plist")
+            if !FileManager.default.fileExists(atPath: mine.path) {
+                try? FileManager.default.copyItem(at: settings.appendingPathComponent(old + ".plist"), to: mine)
+            }
+            folder.makeLCContainerInfoPlist(appIdentifier: new, keychainGroupId: max(0, folder.keychainGroupId))
         }
     }
 

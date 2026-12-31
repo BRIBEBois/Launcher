@@ -30,8 +30,12 @@ protocol GameHost: AnyObject {
     func needs() -> [HostNeed]
     /// Reads what's stored. Called once, when the launcher starts.
     func load() async
-    /// Stores an IPA. A game that's already inside is updated and keeps its saves.
-    func add(_ ipa: URL, progress: @escaping @MainActor (Double) -> Void) async throws -> HostedGame
+    /// Stores an IPA. A game that's already inside is updated and keeps its saves. With `key` the IPA takes that game's
+    /// place, and `same` is asked first when it has another app ID. `before` hears which game is about to be replaced,
+    /// and nothing changes if it throws.
+    func add(_ ipa: URL, over key: String?, same: @escaping @MainActor (HostedGame) async -> Bool,
+             before: @escaping @MainActor (HostedGame) async throws -> Void,
+             progress: @escaping @MainActor (Double) -> Void) async throws -> HostedGame
     /// Opens a game.
     func open(_ key: String, progress: @escaping @MainActor (String) -> Void) async throws
     /// Whether a game is in front of the launcher now.
@@ -92,7 +96,12 @@ extension AppStore {
     // MARK: Adding
 
     /// Stores an IPA inside and gives it a card. An update keeps the card and the saves.
-    func addInside(_ ipa: URL) async {
+    func addInside(_ ipa: URL) async { await takeIn(ipa, over: nil) }
+
+    /// Puts another version of a game in its place. Its saves, card and playtime stay.
+    func updateInside(_ game: HostedGame, with ipa: URL) async { await takeIn(ipa, over: game) }
+
+    private func takeIn(_ ipa: URL, over old: HostedGame?) async {
         guard let host else { return }
         busy = "Copying the game in…"
         await keepSaves()   // an update shouldn't be able to cost a save
@@ -104,14 +113,30 @@ extension AppStore {
             if ipa.resolvingSymlinksInPath().path.hasPrefix(spare + "/") { try? FileManager.default.removeItem(at: ipa) }
         }
         do {
-            let new = try await host.add(ipa) { [weak self] in self?.busy = "Copying the game in… \(Int($0 * 100))%" }
+            var replaced: HostedGame? = nil
+            let new = try await host.add(ipa, over: old?.key) { found in
+                await Ask.yes("Is this the same game?", "The file is “\(found.title)” \(found.version), and it has a different app ID than \(old?.title ?? "this game"). If it's another game, add it from the Games stored inside page.", yes: "It's the same game")
+            } before: { [weak self] game in
+                try await self?.keepBeforeUpdate(game)
+                replaced = game
+            } progress: { [weak self] in
+                self?.busy = "Copying the game in… \(Int($0 * 100))%"
+            }
             busy = nil
             card(for: new)
             saveNow()
-            show("\(new.title) is stored inside Launcher 2. Keep the installed copy until you've played this one for a while.", seconds: 9)
+            if let replaced {
+                show(replaced.version == new.version ? "\(new.title) was put in again. Its saves are still there."
+                                                     : "\(new.title) went from \(replaced.version) to \(new.version). Its saves are still there.", seconds: 8)
+            } else {
+                show("\(new.title) is stored inside Launcher 2. Keep the installed copy until you've played this one for a while.", seconds: 9)
+            }
+        } catch is CancellationError {
+            busy = nil
         } catch {
             busy = nil
-            show("Couldn't add that game. \(error.localizedDescription)", seconds: 10)
+            show(old == nil ? "Couldn't add that game. \(error.localizedDescription)"
+                            : "\(old?.title ?? "The game") wasn't updated. \(error.localizedDescription)", seconds: 10)
         }
     }
 
@@ -141,6 +166,32 @@ extension AppStore {
     }
 
     // MARK: Saves
+
+    /// Where the saves a game had before its last update are kept.
+    func beforeUpdate(_ key: String) -> URL { Paths.replaced.appendingPathComponent("before update " + key + ".zip") }
+
+    private func keepBeforeUpdate(_ game: HostedGame) async throws {
+        guard let host else { return }
+        busy = "Backing up its saves…"
+        let source = SaveSource(bundle: game.bundle, title: game.title, root: try host.saves(for: game.key))
+        let target = beforeUpdate(game.key)
+        try FileManager.default.createDirectory(at: Paths.replaced, withIntermediateDirectories: true)
+        do {
+            _ = try await Task.detached(priority: .userInitiated) { try SaveArchive.write([source], to: target) }.value
+        } catch {
+            throw SaveTrouble("Its saves couldn't be backed up first, so nothing was changed. \(error.localizedDescription)")
+        }
+    }
+
+    /// Puts back the saves a game had before its last update.
+    func undoSaves(_ game: HostedGame) async {
+        let url = beforeUpdate(game.key)
+        guard let item = await Task.detached(operation: { try? SaveArchive.check(url).games.first }).value else {
+            show("The saves from before the update can't be read.", seconds: 8)
+            return
+        }
+        await restoreSaves(item, from: url, into: game.key)
+    }
 
     private var saveSources: [SaveSource] {
         guard let host else { return [] }
@@ -235,8 +286,8 @@ extension AppStore {
     }
 
     /// Puts one game's saves back from a backup. The ones it replaces are kept first.
-    func restoreSaves(_ item: SaveManifest.Item, from url: URL) async {
-        guard let host, let game = host.stored.first(where: { $0.bundle == item.bundle }) else {
+    func restoreSaves(_ item: SaveManifest.Item, from url: URL, into key: String? = nil) async {
+        guard let host, let game = host.stored.first(where: { key == nil ? $0.bundle == item.bundle : $0.key == key }) else {
             show("Add \(item.title) first, then put its saves back.", seconds: 7)
             return
         }

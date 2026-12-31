@@ -1,6 +1,20 @@
 import UIKit
 import UniformTypeIdentifiers
 
+/// A yes-or-no question on top of whatever's showing.
+enum Ask {
+    @MainActor
+    static func yes(_ title: String, _ message: String, yes: String) async -> Bool {
+        guard let top = FilePicker.topController() else { return false }
+        return await withCheckedContinuation { done in
+            let question = UIAlertController(title: title, message: message, preferredStyle: .alert)
+            question.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in done.resume(returning: false) })
+            question.addAction(UIAlertAction(title: yes, style: .default) { _ in done.resume(returning: true) })
+            top.present(question, animated: true)
+        }
+    }
+}
+
 /// Apple's Files picker, shown straight from UIKit. It hands the app its own copy of the chosen
 /// file (downloaded from iCloud first if needed), so there's no permission to keep track of.
 final class FilePicker: NSObject, UIDocumentPickerDelegate {

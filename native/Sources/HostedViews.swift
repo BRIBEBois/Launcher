@@ -31,7 +31,7 @@ struct HostedPage: View {
             Section {
                 ForEach(games) { game in
                     NavigationLink {
-                        HostedGamePage(game: game)
+                        HostedGamePage(picked: game)
                     } label: {
                         Text(game.title)
                     }
@@ -147,18 +147,39 @@ struct HostedPage: View {
 struct HostedGamePage: View {
     @EnvironmentObject var store: AppStore
     @Environment(\.dismiss) private var dismiss
-    let game: HostedGame
+    let picked: HostedGame
     @State private var whole = false
+    @State private var undo = false
     @State private var plan: SaveArchive.Plan? = nil
     @State private var asking = false
+    @State private var undoing = false
+
+    /// The game as it is now, since an update changes its version.
+    private var game: HostedGame { store.host?.stored.first { $0.key == picked.key } ?? picked }
 
     var body: some View {
         Form {
             Section {
                 LabeledContent("Version", value: game.version)
+                Button {
+                    let s = store
+                    let old = game
+                    FilePicker.shared.pickInPlace([UTType(filenameExtension: "ipa") ?? .data, .data]) { url in
+                        Task { await s.updateInside(old, with: url) }
+                    }
+                } label: {
+                    Label("Update", systemImage: "arrow.down.circle")
+                }
+                .disabled(game.running || store.busy != nil)
+                if undo {
+                    Button("Put back the saves from before the update") { undoing = true }.disabled(game.running)
+                }
                 if !store.games.contains(where: { $0.hosted == game.key }) {
                     Button("Add its card back") { store.card(for: game) }
                 }
+            } footer: {
+                Text(game.running ? "Close the game before you update it."
+                     : "Pick the new version's IPA. It doesn't have to be signed first. The saves are backed up before anything changes, and your playtime and card stay.")
             }
             Section {
                 Toggle("Give it the whole app", isOn: $whole)
@@ -186,7 +207,20 @@ struct HostedGamePage: View {
         }
         .navigationTitle(game.title)
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear { whole = store.host?.wholeApp(game.key) ?? false }
+        .onAppear { whole = store.host?.wholeApp(game.key) ?? false; lookForUndo() }
+        .onChange(of: store.busy) { _, _ in lookForUndo() }
+        .overlay {
+            if let text = store.busy { BusyView(text: text) } else if let text = store.toast { ToastView(text: text) }
+        }
+        .confirmationDialog("Put back the saves from before the update?", isPresented: $undoing, titleVisibility: .visible) {
+            Button("Put them back", role: .destructive) {
+                let s = store
+                let now = game
+                Task { await s.undoSaves(now) }
+            }
+        } message: {
+            Text("The saves that are there now are kept as a copy first.")
+        }
         .task {
             guard let root = try? store.host?.saves(for: game.key) else { return }
             plan = await Task.detached { try? SaveArchive.plan(root) }.value
@@ -198,6 +232,8 @@ struct HostedGamePage: View {
             Text("With its saves kept, adding the game again picks up where you left off.")
         }
     }
+
+    private func lookForUndo() { undo = FileManager.default.fileExists(atPath: store.beforeUpdate(picked.key).path) }
 
     private func size(_ bytes: Int) -> String { ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file) }
 
