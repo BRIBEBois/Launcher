@@ -20,6 +20,9 @@ struct OneApp: SwiftUI.App {
                 .task { await store.refreshFraming() }
                 .task { await EngineHost.shared.start(store) }
                 .onReceive(NotificationCenter.default.publisher(for: EngineHost.closed)) { _ in store.backFromInside() }
+                .onReceive(NotificationCenter.default.publisher(for: EngineHost.stopped)) { note in
+                    if let game = EngineHost.shared.lastWords(note) { store.stoppedInside(game) }
+                }
                 .onOpenURL { url in
                     guard url.isFileURL else { return }
                     if ["ipa", "tipa"].contains(url.pathExtension.lowercased()) { Task { await store.addInside(url) } }

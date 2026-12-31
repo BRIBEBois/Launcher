@@ -36,6 +36,7 @@
     _immersiveRequested = fullScreen;
     _guestOrientationMask = UIInterfaceOrientationMaskAllButUpsideDown;
     if (fullScreen) {
+        self.view.alpha = 0;   // nothing to see until the game fills the screen
         BOOL shared = NO;
         NSBundle *guestBundle = [LCSharedUtils findBundleWithBundleId:bundleId isSharedAppOut:&shared];
         NSArray *orientations = [guestBundle objectForInfoDictionaryKey:UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad ? @"UISupportedInterfaceOrientations~ipad" : @"UISupportedInterfaceOrientations"];
@@ -145,6 +146,7 @@
         return;
     }
     self.immersivePresented = YES;
+    self.wasShown = YES;
     [self willMoveToParentViewController:nil];
     [self.view removeFromSuperview];
     [self removeFromParentViewController];
@@ -453,6 +455,16 @@
             MultitaskDockManager.shared.immersiveGuestActive = NO;
             [NSNotificationCenter.defaultCenter postNotificationName:@"LiveBoardResumeController" object:nil];
         }];
+        [self sayStopped];
+        return;
+    }
+    if (self.immersiveRequested) {
+        // It never came on screen, or it was put away. Its window goes, so there's nothing left over the launcher.
+        [MultitaskDockManager.shared removeRunningApp:self.dataUUID];
+        [self willMoveToParentViewController:nil];
+        [self.view removeFromSuperview];
+        [self removeFromParentViewController];
+        [self sayStopped];
         return;
     }
     BOOL skipTerminationScreen = [NSUserDefaults.lcSharedDefaults boolForKey:@"LCSkipTerminatedScreen"];
@@ -483,15 +495,26 @@
     }
 }
 
+/// Tells the launcher that a game ended without being closed. The reason can land a moment after the end itself.
+- (void)sayStopped {
+    if (_isAppTerminationRequested) return;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 300 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+        [NSNotificationCenter.defaultCenter postNotificationName:@"Launcher2GameStopped" object:nil userInfo:@{
+            @"key": self.appSceneVC.bundleId ?: @"", @"reason": self.failure ?: @"", @"shown": @(self.wasShown), @"pid": @(self.pid)}];
+    });
+}
+
 - (void)appSceneVC:(AppSceneViewController*)vc didInitializeWithError:(NSError *)error {
     dispatch_async(dispatch_get_main_queue(), ^{
         if(error) {
+            self.failure = error.localizedDescription;
             if (self.pidAvailableHandler) {
                 void (^handler)(NSNumber *, NSError *) = self.pidAvailableHandler;
                 self.pidAvailableHandler = nil;
                 handler(nil, error);
             }
             [vc appTerminationCleanUp];
+            if (self.immersiveRequested) return;   // the launcher says why
             UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"lc.common.error".loc message:error.localizedDescription preferredStyle:UIAlertControllerStyleAlert];
             [alert addAction:[UIAlertAction actionWithTitle:@"lc.common.ok".loc style:UIAlertActionStyleCancel handler:nil]];
             [alert addAction:[UIAlertAction actionWithTitle:@"lc.common.copy".loc style:UIAlertActionStyleDefault handler:^(UIAlertAction * _Nonnull action) {

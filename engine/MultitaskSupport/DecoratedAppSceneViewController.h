@@ -13,6 +13,10 @@ API_AVAILABLE(ios(16.0))
 @property(nonatomic) BOOL isMaximized;
 @property(nonatomic) BOOL immersiveRequested;
 @property(nonatomic) BOOL immersivePresented;
+/// Why the game couldn't start, if it said so.
+@property(nonatomic, copy) NSString *failure;
+/// The game was on screen at some point.
+@property(nonatomic) BOOL wasShown;
 - (void)presentImmersiveFrom:(UIViewController *)presenter;
 @property(nonatomic) CGFloat scaleRatio;
 - (instancetype)initWindowName:(NSString*)windowName bundleId:(NSString*)bundleId dataUUID:(NSString*)dataUUID rootVC:(UIViewController*)rootVC;

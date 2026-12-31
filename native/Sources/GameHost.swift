@@ -15,6 +15,24 @@ struct HostedGame: Identifiable, Equatable {
     var id: String { key }
 }
 
+/// A game that ended without being closed.
+struct StoppedGame {
+    var key: String
+    var shown: Bool             // it had been on screen
+    var reason: String          // what iPhone or the engine said, if anything
+    var used: Double? = nil     // memory it had taken, in bytes
+    var left: Double? = nil     // what iPhone would still have given it
+
+    func words(_ title: String) -> String {
+        if !reason.isEmpty { return "\(title) didn't start. \(reason)" }
+        let what = shown ? "\(title) stopped by itself." : "\(title) stopped while it was starting."
+        guard let used, let left else { return what }
+        let gigabytes = String(format: "%.1f GB", used / 1_073_741_824)
+        return left < 400_000_000 ? what + " It had used \(gigabytes) and was almost out of memory. Try “Give it the whole app” on its page under Games stored inside."
+                                  : what + " It had used \(gigabytes) and had more to spare, so memory wasn't the reason."
+    }
+}
+
 /// Something to set up before games can run inside.
 struct HostNeed: Identifiable, Equatable {
     var id: String
@@ -91,6 +109,13 @@ extension AppStore {
     func backFromInside() {
         withAnimation(.easeOut(duration: 0.3)) { launching = nil }
         comeBack()   // adds the time up, then copies the saves
+    }
+
+    /// A game inside ended by itself: the launch screen goes, and this says what's known about why.
+    func stoppedInside(_ stopped: StoppedGame) {
+        withAnimation(.easeOut(duration: 0.2)) { launching = nil }
+        let title = games.first { $0.hosted == stopped.key }?.title ?? host?.stored.first { $0.key == stopped.key }?.title ?? "The game"
+        show(stopped.words(title), seconds: 12)
     }
 
     // MARK: Adding

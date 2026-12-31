@@ -6,6 +6,7 @@
 //
 
 #import <dlfcn.h>
+#import <unistd.h>
 #import "StrataJITGuestGate.h"
 #import "StrataGuestMemory.h"
 #import "../LiveContainer/LCSharedUtils.h"
@@ -74,7 +75,7 @@ int LiveProcessMain(int argc, char *argv[]) {
     [lcUserDefaults setObject:appInfo[@"selected"] forKey:@"selected"];
     [lcUserDefaults setObject:appInfo[@"selectedContainer"] forKey:@"selectedContainer"];
     
-    bool access = false;
+    bool opened = false;
     NSArray* bookmarks = appInfo[@"bookmarks"];
     NSMutableArray<NSURL *>* bookmarkedUrls = [NSMutableArray array];
     for(int i = 0; i < bookmarks.count; i++) {
@@ -86,9 +87,31 @@ int LiveProcessMain(int argc, char *argv[]) {
             return 1;
         }
         [bookmarkedUrls addObject:url];
-        access = [url startAccessingSecurityScopedResource];
+        opened = [url startAccessingSecurityScopedResource];
     }
     
+    // The game's own folders. A folder counts once it can really be read, whichever way it was opened.
+    for (NSDictionary *grant in appInfo[@"launcher2Grants"]) {
+        NSString *path = grant[@"path"], *name = grant[@"name"], *token = grant[@"token"];
+        NSData *bookmark = grant[@"bookmark"];
+        NSError *error = nil;
+        bool stale = false;
+        NSURL *url = bookmark.length ? [NSURL URLByResolvingBookmarkData:bookmark options:0 relativeToURL:nil bookmarkDataIsStale:&stale error:&error] : nil;
+        if (url) {
+            [bookmarkedUrls addObject:url];   // kept, so the access lasts as long as the game does
+            opened = [url startAccessingSecurityScopedResource];
+        }
+        if (access(path.fileSystemRepresentation, R_OK) == 0) continue;
+        int64_t (*consume)(const char *) = dlsym(RTLD_DEFAULT, "sandbox_extension_consume");
+        if (consume && token.length) consume(token.UTF8String);
+        if (access(path.fileSystemRepresentation, R_OK) == 0 || [name isEqualToString:@"tweaks"]) continue;
+        NSString *what = [name isEqualToString:@"saves"] ? @"the game's save folder" : @"the game's own files";
+        NSString *message = [NSString stringWithFormat:@"iPhone didn't let it open %@. “Give it the whole app”, on its page under Games stored inside, gets round that. (%@ %ld%@)", what,
+                             error.domain ?: @"no error", (long)error.code, token.length ? @"" : @", no token"];
+        [LiveProcessHandler.extensionContext cancelRequestWithError:[NSError errorWithDomain:@"Launcher2" code:1 userInfo:@{NSLocalizedDescriptionKey:message}]];
+        return 1;
+    }
+
     NSString *runtimeName = appInfo[@"strataRuntimeName"];
     if (runtimeName.length) {
         bool shared = false;
@@ -99,7 +122,7 @@ int LiveProcessMain(int argc, char *argv[]) {
         }
     }
     if ([appInfo[@"selected"] isEqualToString:@"builtinSideStore"]) {
-        if(access && bookmarkedUrls.count > 0) {
+        if(opened && bookmarkedUrls.count > 0) {
             [lcUserDefaults setObject:bookmarkedUrls.firstObject.path forKey:@"specifiedSideStoreContainerPath"];
         }
         NSXPCListenerEndpoint* endpoint = appInfo[@"endpoint"];

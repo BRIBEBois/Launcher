@@ -16,6 +16,19 @@
 #import "LCSharedUtils.h"
 #import "utils.h"
 #import "UIKitPrivate+MultitaskSupport.h"
+#import <dlfcn.h>
+
+/// A token that lets the game's process into one of the launcher's folders. nil when iOS won't give one.
+static NSString *L2IssueFolder(NSString *path) {
+    static char *(*issue)(const char *, const char *, uint32_t);
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ issue = dlsym(RTLD_DEFAULT, "sandbox_extension_issue_file"); });
+    char *token = issue ? issue("com.apple.app-sandbox.read-write", path.fileSystemRepresentation, 0) : NULL;
+    if (!token) return nil;
+    NSString *text = @(token);
+    free(token);
+    return text;
+}
 
 @interface AppSceneViewController()
 @property int resizeDebounceToken;
@@ -92,14 +105,21 @@
         NSBundle* bundle = [LCSharedUtils findBundleWithBundleId:bundleId isSharedAppOut:&isSharedApp];
         // when mutlitask with private app, we can restrict its sandbox to only its own container
         if (!isSharedApp) {
-            NSURL *dataURL = [docURL URLByAppendingPathComponent:[NSString stringWithFormat:@"Data/Application/%@", dataUUID]];
-            NSURL *tweaksURL = [docURL URLByAppendingPathComponent:@"Tweaks"];
-            [bookmarks addObject:[bundle.bundleURL bookmarkDataWithOptions:(1<<11) includingResourceValuesForKeys:0 relativeToURL:0 error:0]];
-            NSData* containerBookmark = [dataURL bookmarkDataWithOptions:(1<<11) includingResourceValuesForKeys:0 relativeToURL:0 error:0];
-            if(containerBookmark) {
-                [bookmarks addObject:containerBookmark];
-            }
-            [bookmarks addObject:[tweaksURL bookmarkDataWithOptions:(1<<11) includingResourceValuesForKeys:0 relativeToURL:0 error:0]];
+            // Fresh URLs: the ones a bundle keeps remember the folder an update has since replaced. Each folder goes over
+            // twice, as a bookmark and as a sandbox token, because now and then iOS won't open the bookmark.
+            NSMutableArray *grants = [NSMutableArray array];
+            void (^grant)(NSString *, NSString *) = ^(NSString *name, NSString *path) {
+                if (!path) return;
+                NSURL *url = [NSURL fileURLWithPath:path isDirectory:YES];
+                NSData *bookmark = [url bookmarkDataWithOptions:(1<<11) includingResourceValuesForKeys:nil relativeToURL:nil error:nil];
+                NSString *token = L2IssueFolder(path);
+                if (!bookmark && !token) return;
+                [grants addObject:@{@"name": name, @"path": path, @"bookmark": bookmark ?: NSData.data, @"token": token ?: @""}];
+            };
+            grant(@"game", bundle.bundlePath);
+            grant(@"saves", [docURL URLByAppendingPathComponent:[NSString stringWithFormat:@"Data/Application/%@", dataUUID]].path);
+            grant(@"tweaks", [docURL URLByAppendingPathComponent:@"Tweaks"].path);
+            userInfo[@"launcher2Grants"] = grants;
         }
     }
     // The translation runtime is a separate app bundle and needs its own sandbox grant.

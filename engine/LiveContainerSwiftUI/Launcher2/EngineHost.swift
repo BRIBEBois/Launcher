@@ -8,6 +8,8 @@ final class EngineHost: GameHost {
     static let shared = EngineHost()
     /// The engine posts this when a game's window closes or is put away.
     static let closed = Notification.Name("LiveBoardResumeController")
+    /// The engine posts this when a game ends without being closed.
+    static let stopped = Notification.Name("Launcher2GameStopped")
 
     private let model = DataManager.shared.model
     private var adding = false
@@ -77,6 +79,20 @@ final class EngineHost: GameHost {
     }
 
     func setupPages() -> AnyView { AnyView(EnginePages()) }
+
+    /// What to say about a game that ended by itself.
+    func lastWords(_ note: Notification) -> StoppedGame? {
+        guard let info = note.userInfo, let key = info["key"] as? String, !key.isEmpty else { return nil }
+        var game = StoppedGame(key: key, shown: info["shown"] as? Bool ?? false, reason: info["reason"] as? String ?? "")
+        // The game writes down its memory every few seconds, so the last note shows whether it had run out
+        if let sample = (LCUtils.strataMemoryStatus() as? [String: Any])?["guestSample"] as? [String: Any],
+           (sample["pid"] as? NSNumber)?.intValue == (info["pid"] as? NSNumber)?.intValue,
+           let used = (sample["footprintBytes"] as? NSNumber)?.doubleValue, let left = (sample["availableBytes"] as? NSNumber)?.doubleValue {
+            game.used = used
+            game.left = left
+        }
+        return game
+    }
 
     // MARK: Storing a game
 
