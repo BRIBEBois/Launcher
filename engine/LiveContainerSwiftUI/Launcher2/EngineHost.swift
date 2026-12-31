@@ -15,6 +15,7 @@ final class EngineHost: GameHost {
     /// Connects the launcher once its window is up.
     func start(_ store: AppStore) async {
         guard store.host == nil else { return }
+        FilePicker.inPlace = L2FixFilePicker()   // before anything can be picked
         await load()
         store.objectWillChange.send()
         store.host = self
@@ -69,7 +70,7 @@ final class EngineHost: GameHost {
         }
         if !hasCertificate {
             list.append(HostNeed(id: "certificate", title: "Add your signing certificate",
-                                 detail: "Games stored inside have to be signed with the same certificate as Launcher 2. Import the .p12 file you use in FlareStore under Certificate below. It stays in this phone's keychain."))
+                                 detail: "Games stored inside have to be signed with the same certificate as Launcher 2. Add its .p12 file under Certificate below. It stays on this iPhone."))
         }
         return list
     }
@@ -207,7 +208,7 @@ extension EngineHost: LCAppModelDelegate {
 struct EnginePages: View {
     var body: some View {
         NavigationLink {
-            StrataIdentitySettings()
+            CertificatePage()
         } label: {
             Label("Certificate", systemImage: "signature")
         }
@@ -217,7 +218,7 @@ struct EnginePages: View {
             Label("Memory and permissions", systemImage: "memorychip")
         }
         NavigationLink {
-            LCJITLessDiagnoseView()
+            SigningPage()
         } label: {
             Label("Check the signing", systemImage: "checkmark.seal")
         }

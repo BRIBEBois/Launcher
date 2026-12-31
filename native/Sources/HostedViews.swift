@@ -7,6 +7,7 @@ struct HostedPage: View {
     @State private var games: [HostedGame] = []
     @State private var exported: URL? = nil
     @State private var restoring: Backup? = nil
+    @State private var uncopied = false
 
     struct Backup: Identifiable {
         var url: URL
@@ -37,19 +38,20 @@ struct HostedPage: View {
                     }
                 }
                 Button {
-                    let s = store
-                    FilePicker.shared.pickInPlace([UTType(filenameExtension: "ipa") ?? .data, .data]) { url in
-                        Task { await s.addInside(url) }
-                    }
+                    if store.settings.saveFolder == nil { uncopied = true } else { pickGame() }
                 } label: {
                     Label("Add a game from its IPA", systemImage: "plus")
                 }
-                .disabled(store.settings.saveFolder == nil)
+                .confirmationDialog("Your saves aren't being copied anywhere yet. If Launcher 2 is deleted, the games and saves inside it go too.",
+                                    isPresented: $uncopied, titleVisibility: .visible) {
+                    Button("Choose a folder for copies") { afterDialog { pickSaveFolder() } }
+                    Button("Add a game without copies") { afterDialog { pickGame() } }
+                }
             } header: {
                 Text("Games")
             } footer: {
                 Text(store.settings.saveFolder == nil
-                     ? "Choose where copies of your saves go first. Deleting Launcher 2 deletes the games and saves inside it."
+                     ? "It's best to choose where copies of your saves go first. Deleting Launcher 2 deletes the games and saves inside it."
                      : "The installed copy of a game stays on your phone and keeps its own saves. Delete it only once this one has played well for a while.")
             }
             if let host = store.host {
@@ -68,11 +70,30 @@ struct HostedPage: View {
         }
     }
 
+    /// The picker can't open while the question is still sliding away.
+    private func afterDialog(_ work: @escaping @MainActor () -> Void) {
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(450))
+            work()
+        }
+    }
+
+    private func pickGame() {
+        let s = store
+        FilePicker.shared.pickInPlace([UTType(filenameExtension: "ipa") ?? .data, .data]) { url in
+            Task { await s.addInside(url, uncopied: true) }
+        }
+    }
+
+    private func pickSaveFolder() {
+        let s = store
+        FilePicker.shared.pickFolder { s.setSaveFolder($0) }
+    }
+
     private var savesSection: some View {
         Section {
             Button {
-                let s = store
-                FilePicker.shared.pickFolder { s.setSaveFolder($0) }
+                pickSaveFolder()
             } label: {
                 LabeledContent {
                     Text(store.settings.saveFolderName ?? "Choose")

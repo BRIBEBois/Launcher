@@ -5,6 +5,8 @@ import UniformTypeIdentifiers
 /// file (downloaded from iCloud first if needed), so there's no permission to keep track of.
 final class FilePicker: NSObject, UIDocumentPickerDelegate {
     static let shared = FilePicker()
+    /// Whether a file can be opened where it is. Some signatures only let the app have a copy.
+    static var inPlace = true
     private var done: ((URL) -> Void)?
 
     @MainActor
@@ -18,12 +20,12 @@ final class FilePicker: NSObject, UIDocumentPickerDelegate {
         top.present(picker, animated: true)
     }
 
-    /// Picks a file where it is, without copying it first. For games, which can be many gigabytes.
+    /// Picks a file where it is, without copying it first if that can be helped. For games, which can be many gigabytes.
     @MainActor
     func pickInPlace(_ types: [UTType], done: @escaping (URL) -> Void) {
         guard let top = FilePicker.topController() else { return }
         self.done = done
-        let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: false)
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: !FilePicker.inPlace)
         picker.delegate = self
         picker.allowsMultipleSelection = false
         picker.shouldShowFileExtensions = true

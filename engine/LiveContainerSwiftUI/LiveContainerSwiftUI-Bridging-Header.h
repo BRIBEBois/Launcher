@@ -11,6 +11,7 @@
 #include "Utilities/LCUtils.h"
 #include "Utilities/unarchive.h"
 #include "Utilities/StrataJITScan.h"
+#include "Launcher2/PickerFix.h"
 #include "../MultitaskSupport/AppSceneViewController.h"
 #include "../MultitaskSupport/DecoratedAppSceneViewController.h"
 #include "../MultitaskSupport/LCStatusBarManager.h"

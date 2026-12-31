@@ -92,16 +92,22 @@ extension AppStore {
     // MARK: Adding
 
     /// Stores an IPA inside and gives it a card. An update keeps the card and the saves.
-    func addInside(_ ipa: URL) async {
+    /// Save copies come first, unless `uncopied` says to go without for now.
+    func addInside(_ ipa: URL, uncopied: Bool = false) async {
         guard let host else { return }
-        guard settings.saveFolder != nil else {
+        guard uncopied || settings.saveFolder != nil else {
             show("Choose where copies of your saves go first, under Settings › Games stored inside.", seconds: 8)
             return
         }
         busy = "Copying the game in…"
         await keepSaves()   // an update shouldn't be able to cost a save
         let scoped = ipa.startAccessingSecurityScopedResource()
-        defer { if scoped { ipa.stopAccessingSecurityScopedResource() } }
+        defer {
+            if scoped { ipa.stopAccessingSecurityScopedResource() }
+            // The picker's own copy would only take up space. Anything else is the player's file and stays.
+            let spare = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().path
+            if ipa.resolvingSymlinksInPath().path.hasPrefix(spare + "/") { try? FileManager.default.removeItem(at: ipa) }
+        }
         do {
             let new = try await host.add(ipa) { [weak self] in self?.busy = "Copying the game in… \(Int($0 * 100))%" }
             busy = nil
