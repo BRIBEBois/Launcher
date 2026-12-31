@@ -20,7 +20,11 @@
 - (BOOL)prefersStatusBarHidden { return YES; }
 - (UIInterfaceOrientationMask)supportedInterfaceOrientations { return self.orientationMask ?: UIInterfaceOrientationMaskAllButUpsideDown; }
 @end
+static NSString *const L2HomeOff = @"Launcher2HomeButtonOff", *const L2HomeSpot = @"Launcher2HomeButtonSpot";
+
 @interface StrataGuestControls : NSObject<UIGestureRecognizerDelegate, UIScrollViewDelegate>
+@property(nonatomic) UIButton *home;
+@property(nonatomic) CGSize homeSize;   // the screen it was last placed on
 @property(nonatomic) NSString *group;
 @property(nonatomic) NSString *appName;
 @property(nonatomic) NSString *currentKey;
@@ -40,6 +44,90 @@
 @property(nonatomic, weak) UIView *deckRoot;
 @end
 @implementation StrataGuestControls
+#pragma mark - Home button
+// A small button over the game that goes back to the launcher. It sits in the game's own window rather than one of its
+// own, so it has no say in how the game turns or hides the status bar.
+- (void)showHome {
+    NSUserDefaults *settings = [[NSUserDefaults alloc] initWithSuiteName:self.group];
+    if ([settings boolForKey:L2HomeOff]) return;
+    UIButtonConfiguration *look = UIButtonConfiguration.filledButtonConfiguration;
+    look.image = [UIImage systemImageNamed:@"house.fill" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:15 weight:UIImageSymbolWeightSemibold]];
+    look.baseBackgroundColor = [UIColor colorWithWhite:0.08 alpha:0.85];
+    look.baseForegroundColor = UIColor.whiteColor;
+    look.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
+    __weak typeof(self) weakSelf = self;
+    self.home = [UIButton buttonWithConfiguration:look primaryAction:[UIAction actionWithHandler:^(UIAction *action) { [weakSelf homeTapped]; }]];
+    self.home.bounds = CGRectMake(0, 0, 42, 42);
+    self.home.accessibilityLabel = @"Back to Launcher 2";
+    self.home.layer.zPosition = 1000;
+    [self.home addGestureRecognizer:[[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(homeDragged:)]];
+    [self keepHome];
+    // Games build their screens at their own pace and can cover it, so it's put back on top now and then
+    [NSTimer scheduledTimerWithTimeInterval:1.5 repeats:YES block:^(NSTimer *timer) { [weakSelf keepHome]; }];
+}
+- (UIWindow *)gameWindow {
+    UIWindow *best = nil;
+    for (UIWindowScene *scene in UIApplication.sharedApplication.connectedScenes) {
+        if (![scene isKindOfClass:UIWindowScene.class]) continue;
+        for (UIWindow *window in scene.windows) {
+            if (window.hidden || window == self.panel || !window.rootViewController || window.windowLevel >= UIWindowLevelAlert) continue;
+            if (window.isKeyWindow) return window;
+            if (!best) best = window;
+        }
+    }
+    return best;
+}
+- (void)keepHome {
+    if (self.home.tag) return;   // being dragged
+    UIWindow *window = [self gameWindow];
+    if (!window) return;
+    if (self.home.superview != window) { [window addSubview:self.home]; [self restHome]; }
+    else if (window.subviews.lastObject != self.home) [window bringSubviewToFront:self.home];
+    if (!CGSizeEqualToSize(window.bounds.size, self.homeSize)) [self placeHome];   // the phone was turned
+}
+/// Where it was left, as a share of the screen, so it lands in the same place whichever way the phone is held.
+- (void)placeHome {
+    UIView *window = self.home.superview;
+    if (!window) return;
+    NSString *kept = [[[NSUserDefaults alloc] initWithSuiteName:self.group] stringForKey:L2HomeSpot];
+    CGPoint spot = kept ? CGPointFromString(kept) : CGPointMake(0, 0.3);
+    self.homeSize = window.bounds.size;
+    self.home.center = [self homeInside:CGPointMake(spot.x * window.bounds.size.width, spot.y * window.bounds.size.height)];
+}
+- (CGPoint)homeInside:(CGPoint)point {
+    UIView *window = self.home.superview;
+    CGRect area = CGRectInset(UIEdgeInsetsInsetRect(window.bounds, window.safeAreaInsets), 27, 27);
+    return CGPointMake(MIN(MAX(point.x, CGRectGetMinX(area)), CGRectGetMaxX(area)), MIN(MAX(point.y, CGRectGetMinY(area)), CGRectGetMaxY(area)));
+}
+/// See-through while the game is being played.
+- (void)restHome {
+    [self placeHome];
+    self.home.alpha = 0.9;
+    [UIView animateWithDuration:0.6 delay:2.5 options:UIViewAnimationOptionAllowUserInteraction animations:^{ self.home.alpha = 0.4; } completion:nil];
+}
+- (void)homeDragged:(UIPanGestureRecognizer *)pan {
+    UIView *window = self.home.superview;
+    if (pan.state == UIGestureRecognizerStateBegan) { self.home.tag = 1; [self.home.layer removeAllAnimations]; self.home.alpha = 0.9; }
+    CGPoint moved = [pan translationInView:window];
+    [pan setTranslation:CGPointZero inView:window];
+    self.home.center = [self homeInside:CGPointMake(self.home.center.x + moved.x, self.home.center.y + moved.y)];
+    if (pan.state != UIGestureRecognizerStateEnded && pan.state != UIGestureRecognizerStateCancelled) return;
+    self.home.tag = 0;
+    CGPoint spot = CGPointMake(self.home.center.x / MAX(1, window.bounds.size.width), self.home.center.y / MAX(1, window.bounds.size.height));
+    [[[NSUserDefaults alloc] initWithSuiteName:self.group] setObject:NSStringFromCGPoint(spot) forKey:L2HomeSpot];
+    [self restHome];
+}
+- (void)homeTapped {
+    if (self.separateProcess) { [self request:@"minimize"]; return; }   // the game stays open behind the launcher
+    UIViewController *top = self.home.window.rootViewController;
+    while (top.presentedViewController) top = top.presentedViewController;
+    if ([top isKindOfClass:UIAlertController.class]) return;
+    UIAlertController *ask = [UIAlertController alertControllerWithTitle:@"Back to Launcher 2?" message:@"The game closes, so save it first." preferredStyle:UIAlertControllerStyleAlert];
+    [ask addAction:[UIAlertAction actionWithTitle:@"Keep playing" style:UIAlertActionStyleCancel handler:nil]];
+    [ask addAction:[UIAlertAction actionWithTitle:@"Go back" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) { [self request:@"minimize"]; }]];
+    [top presentViewController:ask animated:YES completion:nil];
+}
+
 - (void)installInWindow:(UIWindow *)window {
     if (!window || [self.installedWindows containsObject:window]) return;
     [self.installedWindows addObject:window];
@@ -647,6 +735,7 @@ void StrataStartGuestControlsWithIdentity(NSString *group, NSString *appName, BO
             if (![scene isKindOfClass:UIWindowScene.class]) continue;
             for (UIWindow *window in scene.windows) [controls installInWindow:window];
         }
+        [controls showHome];
     });
 }
 

@@ -272,6 +272,10 @@ extension EngineHost: LCAppModelDelegate {
 
 /// Links for Settings › Games stored inside › How games run.
 struct EnginePages: View {
+    /// The game reads this when it starts (LiveContainer/StrataGuestControls.m).
+    private static let homeOff = "Launcher2HomeButtonOff"
+    @State private var home = !LCUtils.appGroupUserDefault.bool(forKey: homeOff)
+
     var body: some View {
         NavigationLink {
             CertificatePage()
@@ -288,7 +292,9 @@ struct EnginePages: View {
         } label: {
             Label("Check the signing", systemImage: "checkmark.seal")
         }
-        Text("Tap the screen with three fingers in a game to switch back or close it.")
+        Toggle(isOn: $home) { Label("Home button in games", systemImage: "house.circle") }
+            .onChange(of: home) { _, on in LCUtils.appGroupUserDefault.set(!on, forKey: Self.homeOff) }
+        Text("The small house in a game brings you back here, and you can drag it anywhere. A tap with three fingers shows every open game.")
             .font(.footnote)
             .foregroundStyle(Color.secondary)
     }
