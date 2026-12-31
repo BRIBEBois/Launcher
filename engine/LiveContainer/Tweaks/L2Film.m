@@ -404,27 +404,27 @@ static void replace(Class owner, SEL call, IMP with, IMP *before) {
         [self empty];
         self->turn++;
         AVAssetWriter *closing = self->writer;
-        NSURL *file = self->file;
+        NSURL *made = self->file;
         BOOL silent = self->sound == nil;
         NSDictionary *about = @{@"game": self->key ?: @"", @"title": self->title ?: @"", @"began": @(self->began.timeIntervalSince1970)};
         self->writer = nil;
         if (!closing || closing.status != AVAssetWriterStatusWriting || self->taken < 2) {
             [closing cancelWriting];
-            [NSFileManager.defaultManager removeItemAtURL:file error:nil];
+            [NSFileManager.defaultManager removeItemAtURL:made error:nil];
             say([@"The recording wasn't saved" stringByAppendingString:closing.error ? [@": " stringByAppendingString:closing.error.localizedDescription] : @"."]);
             return;
         }
         [self->pictures markAsFinished];
         [self->sound markAsFinished];
         [closing finishWritingWithCompletionHandler:^{
-            NSURL *base = file.URLByDeletingPathExtension;
+            NSURL *base = made.URLByDeletingPathExtension;
             NSError *error = closing.error;
             BOOL fine = closing.status == AVAssetWriterStatusCompleted;
             if (fine) {
                 [[NSJSONSerialization dataWithJSONObject:about options:0 error:nil] writeToURL:[base URLByAppendingPathExtension:@"json"] atomically:YES];
-                fine = [NSFileManager.defaultManager moveItemAtURL:file toURL:[base URLByAppendingPathExtension:@"mp4"] error:&error];
+                fine = [NSFileManager.defaultManager moveItemAtURL:made toURL:[base URLByAppendingPathExtension:@"mp4"] error:&error];
             }
-            if (!fine) [NSFileManager.defaultManager removeItemAtURL:file error:nil];
+            if (!fine) [NSFileManager.defaultManager removeItemAtURL:made error:nil];
             say(fine ? (silent ? @"Saved to Recordings, but without sound" : @"Saved to Recordings in the launcher")
                      : [@"The recording wasn't saved: " stringByAppendingString:error.localizedDescription ?: @"no reason given"]);
         }];

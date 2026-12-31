@@ -94,7 +94,7 @@
         pass.colorAttachments[0].storeAction = MTLStoreActionStore;
         pass.colorAttachments[0].clearColor = MTLClearColorMake(1, 0.5, 0, 1);
         [[work renderCommandEncoderWithDescriptor:pass] endEncoding];
-        [work presentDrawable:next afterMinimumDuration:1.0 / 60];
+        [work presentDrawable:next];
         [work commit];
         return;
     }
