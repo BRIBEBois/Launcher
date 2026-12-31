@@ -91,6 +91,13 @@ final class EngineHost: GameHost {
             game.used = used
             game.left = left
         }
+        // Without a reason, how far it got is the next best thing. Running out of memory has words of its own.
+        if game.reason.isEmpty, !game.shown, (game.left ?? .infinity) > 400_000_000 {
+            let steps = L2TrailSteps().split(separator: "\n").map { String($0.dropFirst(12)) }
+            if let last = steps.last(where: { $0.hasPrefix("Crashed") }) ?? steps.last(where: { !$0.hasPrefix("Launcher:") && !$0.hasPrefix("Memory:") }) {
+                game.reason = "It got as far as “\(last.prefix(120))”. Settings › Games stored inside › How the last game started has the rest."
+            }
+        }
         return game
     }
 
@@ -292,10 +299,34 @@ struct EnginePages: View {
         } label: {
             Label("Check the signing", systemImage: "checkmark.seal")
         }
+        NavigationLink {
+            LastStartPage()
+        } label: {
+            Label("How the last game started", systemImage: "list.bullet.rectangle")
+        }
         Toggle(isOn: $home) { Label("Home button in games", systemImage: "house.circle") }
             .onChange(of: home) { _, on in LCUtils.appGroupUserDefault.set(!on, forKey: Self.homeOff) }
         Text("The small house in a game brings you back here, and you can drag it anywhere. A tap with three fingers shows every open game.")
             .font(.footnote)
             .foregroundStyle(Color.secondary)
+    }
+}
+
+/// How far the last game got when it opened beside the launcher, to read or pass on when one doesn't show up.
+struct LastStartPage: View {
+    @State private var text = L2TrailText()
+
+    var body: some View {
+        ScrollView {
+            Text(text.isEmpty ? "No game has opened beside the launcher yet. Games with “Give it the whole app” on aren't noted here." : text)
+                .font(.caption.monospaced())
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding()
+        }
+        .navigationTitle("How the last game started")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar { ToolbarItem(placement: .primaryAction) { ShareLink(item: text).disabled(text.isEmpty) } }
+        .onAppear { text = L2TrailText() }
     }
 }

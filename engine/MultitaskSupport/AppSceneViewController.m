@@ -14,6 +14,7 @@
 #import "PiPManager.h"
 #import "Localization.h"
 #import "LCSharedUtils.h"
+#import "../LiveContainer/L2Trail.h"
 #import "utils.h"
 #import "UIKitPrivate+MultitaskSupport.h"
 #import <dlfcn.h>
@@ -63,6 +64,7 @@ static NSString *L2IssueFolder(NSString *path) {
     self.scaleRatio = 1.0;
     self.isAppTerminationCleanUpCalled = false;
     [self strataPreparePlay];
+    L2TrailBegin(bundleId);
     self.isNativeWindow = [NSUserDefaults.lcSharedDefaults integerForKey:@"LCMultitaskMode" ] == 1;
     
     static dispatch_once_t onceToken;
@@ -88,6 +90,7 @@ static NSString *L2IssueFolder(NSString *path) {
         @"bookmarks": bookmarks,
         @"lcHomePath": NSHomeDirectory(),
         @"strataDiagnosticsGroup": [LCSharedUtils appGroupID] ?: @"",
+        @"launcher2Signed": @(LCSharedUtils.certificatePassword != nil),
     }.mutableCopy;
     
     NSString* launchAppUrlScheme = [NSUserDefaults.standardUserDefaults stringForKey:@"launchAppUrlScheme"];
@@ -155,6 +158,7 @@ static NSString *L2IssueFolder(NSString *path) {
     
     __weak typeof(self) weakSelf = self;
     [_extension setRequestCancellationBlock:^(NSUUID *uuid, NSError *error) {
+        L2TrailAdd([NSString stringWithFormat:@"Launcher: the game was called off (%@)", error.localizedDescription ?: @"no reason given"]);
         [weakSelf recordStrataJITExit:error.localizedDescription ?: @"Guest extension cancelled."];
         [weakSelf appTerminationCleanUp];
         [weakSelf.delegate appSceneVC:weakSelf didInitializeWithError:error];
@@ -171,6 +175,7 @@ static NSString *L2IssueFolder(NSString *path) {
             [MultitaskManager registerMultitaskContainerWithContainer:self.dataUUID];
             self.identifier = identifier;
             self.pid = [self.extension pidForRequestIdentifier:self.identifier];
+            L2TrailAdd([NSString stringWithFormat:@"Launcher: process %d started", self.pid]);
             dispatch_async(dispatch_get_main_queue(), ^{
                 if (self.strataJITToken) {
                     [self awaitStrataJITGuestUntil:NSProcessInfo.processInfo.systemUptime + 15.0];
@@ -180,6 +185,7 @@ static NSString *L2IssueFolder(NSString *path) {
                 }
             });
         } else {
+            L2TrailAdd(@"Launcher: iPhone didn't start the game's process");
             NSError* error = [NSError errorWithDomain:@"LiveProcess" code:2 userInfo:@{NSLocalizedDescriptionKey: @"Failed to start app. Child process has unexpectedly crashed"}];
             [delegate appSceneVC:self didInitializeWithError:error];
         }
@@ -366,6 +372,7 @@ static NSString *L2IssueFolder(NSString *path) {
         [self.contentView addSubview:self.presenter.presentationView];
     }
     [self.view addSubview:_contentView];
+    L2TrailAdd(self.presenter ? @"Launcher: made a screen for it" : @"Launcher: NO screen for it");
     
     // If we have a staging URL scheme, pass it now
     NSString *launchUrl = [NSUserDefaults.standardUserDefaults stringForKey:@"launchAppUrlScheme"];
@@ -489,6 +496,7 @@ static NSString *L2IssueFolder(NSString *path) {
         return;
     }
     _isAppTerminationCleanUpCalled = true;
+    L2TrailAdd(self.isAppRunning ? @"Launcher: putting the game away" : @"Launcher: the game's process has ended");
     [self strataUpdatePlay];   // every way a game can end comes through here
     dispatch_async(dispatch_get_main_queue(), ^{
         if(self.sceneID) {
@@ -507,6 +515,8 @@ static NSString *L2IssueFolder(NSString *path) {
         self.presenter = nil;
         
         [self.delegate appSceneVCAppDidExit:self];
+        // The two hold each other, so let go once the reason has had time to come in
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ self.delegate = nil; });
         [MultitaskManager unregisterMultitaskContainerWithContainer:self.dataUUID];
     });
 }
@@ -539,7 +549,8 @@ static NSString *L2IssueFolder(NSString *path) {
         if(self.sceneID) {
             [self.view.window.windowScene _unregisterSettingsDiffActionArrayForKey:self.sceneID];
         }
-        self.delegate = nil;
+        // A game that fills the screen passes through here on its way there. It still has to be able to say that it ended.
+        if (![(id)self.delegate respondsToSelector:@selector(immersiveRequested)] || !((DecoratedAppSceneViewController *)self.delegate).immersiveRequested) self.delegate = nil;
     }
 }
 

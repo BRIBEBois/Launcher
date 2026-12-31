@@ -10,6 +10,7 @@
 #import "StrataJITGuestGate.h"
 #import "StrataGuestMemory.h"
 #import "../LiveContainer/LCSharedUtils.h"
+#import "../LiveContainer/L2Trail.h"
 #import "../LiveContainer/StrataRuntimePath.h"
 #import <UIKit/UIKit.h>
 #import <mach-o/dyld.h>
@@ -90,21 +91,38 @@ int LiveProcessMain(int argc, char *argv[]) {
         opened = [url startAccessingSecurityScopedResource];
     }
     
-    // The game's own folders. A folder counts once it can really be read, whichever way it was opened.
+    // The game's own folders. The token opens a folder straight away, and the bookmark is the second way in. A folder
+    // counts once it can really be read and written.
+    L2TrailJoin(appInfo[@"strataDiagnosticsGroup"]);
+    int64_t (*consume)(const char *) = dlsym(RTLD_DEFAULT, "sandbox_extension_consume");
     for (NSDictionary *grant in appInfo[@"launcher2Grants"]) {
         NSString *path = grant[@"path"], *name = grant[@"name"], *token = grant[@"token"];
         NSData *bookmark = grant[@"bookmark"];
-        NSError *error = nil;
-        bool stale = false;
-        NSURL *url = bookmark.length ? [NSURL URLByResolvingBookmarkData:bookmark options:0 relativeToURL:nil bookmarkDataIsStale:&stale error:&error] : nil;
-        if (url) {
-            [bookmarkedUrls addObject:url];   // kept, so the access lasts as long as the game does
-            opened = [url startAccessingSecurityScopedResource];
+        BOOL (^open)(void) = ^BOOL { return access(path.fileSystemRepresentation, R_OK | W_OK) == 0; };
+        NSString *way = @"already open";
+        if (!open() && consume && token.length) { consume(token.UTF8String); way = @"by its token"; }
+        __block NSError *error = nil;
+        if (!open() && bookmark.length) {
+            // Now and then iOS never answers about a bookmark, so this doesn't wait for ever
+            way = @"by its bookmark";
+            dispatch_semaphore_t done = dispatch_semaphore_create(0);
+            dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+                static NSMutableArray *kept;   // so the access lasts as long as the game does
+                static dispatch_once_t once;
+                dispatch_once(&once, ^{ kept = [NSMutableArray array]; });
+                BOOL stale = NO;
+                NSError *trouble = nil;
+                NSURL *url = [NSURL URLByResolvingBookmarkData:bookmark options:0 relativeToURL:nil bookmarkDataIsStale:&stale error:&trouble];
+                if (url) { [url startAccessingSecurityScopedResource]; @synchronized (kept) { [kept addObject:url]; } }
+                else error = trouble;
+                dispatch_semaphore_signal(done);
+            });
+            if (dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 6 * NSEC_PER_SEC)) != 0) way = @"its bookmark never answered";
         }
-        if (access(path.fileSystemRepresentation, R_OK) == 0) continue;
-        int64_t (*consume)(const char *) = dlsym(RTLD_DEFAULT, "sandbox_extension_consume");
-        if (consume && token.length) consume(token.UTF8String);
-        if (access(path.fileSystemRepresentation, R_OK) == 0 || [name isEqualToString:@"tweaks"]) continue;
+        BOOL ok = open(), reads = access(path.fileSystemRepresentation, R_OK) == 0;
+        L2TrailAdd([NSString stringWithFormat:@"Folder %@: %@, %@%@", name, ok ? @"open" : reads ? @"can be read but not changed" : @"CLOSED", way,
+                    error ? [NSString stringWithFormat:@" (%@ %ld)", error.domain, (long)error.code] : @""]);
+        if (reads || [name isEqualToString:@"tweaks"]) continue;
         NSString *what = [name isEqualToString:@"saves"] ? @"the game's save folder" : @"the game's own files";
         NSString *message = [NSString stringWithFormat:@"iPhone didn't let it open %@. “Give it the whole app”, on its page under Games stored inside, gets round that. (%@ %ld%@)", what,
                              error.domain ?: @"no error", (long)error.code, token.length ? @"" : @", no token"];

@@ -7,6 +7,7 @@
 #import "VirtualWindowsHostView.h"
 #import "../LiveContainer/Localization.h"
 #import "utils.h"
+#import "../LiveContainer/L2Trail.h"
 
 @interface DecoratedAppSceneViewController()
 @property(nonatomic) NSArray* activatedVerticalConstraints;
@@ -16,6 +17,7 @@
 @property(nonatomic) UIBarButtonItem *maximizeButton;
 @property(nonatomic) bool isAppTerminationRequested;
 @property(nonatomic) UIInterfaceOrientationMask guestOrientationMask;
+@property(nonatomic) UIStackView *starting;   // what's going on, until the game has something to show
 @end
 
 @implementation DecoratedAppSceneViewController
@@ -36,7 +38,7 @@
     _immersiveRequested = fullScreen;
     _guestOrientationMask = UIInterfaceOrientationMaskAllButUpsideDown;
     if (fullScreen) {
-        self.view.alpha = 0;   // nothing to see until the game fills the screen
+        self.view.alpha = 0.02;   // nothing to see until the game fills the screen, without counting as hidden
         BOOL shared = NO;
         NSBundle *guestBundle = [LCSharedUtils findBundleWithBundleId:bundleId isSharedAppOut:&shared];
         NSArray *orientations = [guestBundle objectForInfoDictionaryKey:UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad ? @"UISupportedInterfaceOrientations~ipad" : @"UISupportedInterfaceOrientations"];
@@ -155,6 +157,7 @@
     self.view.layer.borderWidth = 0;
     self.view.hidden = NO;
     self.view.alpha = 1;
+    self.view.backgroundColor = UIColor.blackColor;
     self.view.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     self.modalPresentationStyle = UIModalPresentationFullScreen;
     MultitaskDockManager.shared.immersiveGuestActive = YES;
@@ -175,6 +178,65 @@
         [self.view.window.windowScene requestGeometryUpdateWithPreferences:[[UIWindowSceneGeometryPreferencesIOS alloc] initWithInterfaceOrientations:self.guestOrientationMask] errorHandler:^(NSError *error) {}];
         [self.appSceneVC updateFrameWithSettingsBlock:nil];
         [self.appSceneVC strataSetPlayVisible:YES];
+        L2TrailAdd(@"Launcher: the game has the whole screen");
+        [self showStarting];
+    }];
+}
+
+/// A big game can take a while before it shows anything, and a black screen looks the same as a game that's stuck.
+- (void)showStarting {
+    if (self.starting || [L2TrailSteps() containsString:L2TrailWindow]) return;
+    UIActivityIndicatorView *wheel = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleLarge];
+    wheel.color = UIColor.whiteColor;
+    [wheel startAnimating];
+    UILabel *title = [UILabel new], *detail = [UILabel new];
+    title.text = [NSString stringWithFormat:@"Starting %@", self.title ?: @"the game"];
+    title.font = [UIFont preferredFontForTextStyle:UIFontTextStyleHeadline];
+    detail.font = [UIFont preferredFontForTextStyle:UIFontTextStyleFootnote];
+    for (UILabel *label in @[title, detail]) {
+        label.textColor = UIColor.whiteColor;
+        label.textAlignment = NSTextAlignmentCenter;
+        label.numberOfLines = 4;
+    }
+    detail.alpha = 0.7;
+    detail.hidden = YES;
+    __weak typeof(self) weakSelf = self;
+    UIButtonConfiguration *look = UIButtonConfiguration.grayButtonConfiguration;
+    look.title = @"Back to the launcher";
+    look.baseForegroundColor = UIColor.whiteColor;
+    UIButton *back = [UIButton buttonWithConfiguration:look primaryAction:[UIAction actionWithHandler:^(UIAction *action) { [weakSelf closeWindow]; }]];
+    back.hidden = YES;
+    UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[wheel, title, detail, back]];
+    stack.axis = UILayoutConstraintAxisVertical;
+    stack.alignment = UIStackViewAlignmentCenter;
+    stack.spacing = 14;
+    stack.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.view addSubview:stack];
+    [NSLayoutConstraint activateConstraints:@[
+        [stack.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
+        [stack.centerYAnchor constraintEqualToAnchor:self.view.centerYAnchor],
+        [stack.widthAnchor constraintLessThanOrEqualToAnchor:self.view.widthAnchor constant:-48],
+    ]];
+    self.starting = stack;
+    NSDate *began = NSDate.date;
+    [NSTimer scheduledTimerWithTimeInterval:0.7 repeats:YES block:^(NSTimer *timer) {
+        NSString *steps = L2TrailSteps();
+        // Without a word from the game's process there's no telling when it's up, so this mustn't stay in its way
+        BOOL silent = -began.timeIntervalSinceNow > 15 && ![steps containsString:@"process is running"];
+        if (!weakSelf || silent || weakSelf.starting != stack || [steps containsString:L2TrailWindow]) {
+            [timer invalidate];
+            [stack removeFromSuperview];
+            if (weakSelf.starting == stack) weakSelf.starting = nil;
+            return;
+        }
+        if (!weakSelf.appSceneVC.isAppRunning) { [weakSelf.appSceneVC appTerminationCleanUp]; return; }   // in case nobody said so
+        if (-began.timeIntervalSinceNow < 12) return;
+        // Still nothing: say how far it got, and offer the way back
+        NSArray<NSString *> *lines = [[steps stringByTrimmingCharactersInSet:NSCharacterSet.newlineCharacterSet] componentsSeparatedByString:@"\n"];
+        NSString *last = lines.lastObject ?: @"";
+        detail.text = [@"Nothing to show yet. Last step: " stringByAppendingString:last.length > 140 ? [last substringToIndex:140] : last];
+        detail.hidden = back.hidden = NO;
+        [weakSelf.view bringSubviewToFront:stack];
     }];
 }
 - (void)viewDidLayoutSubviews {
@@ -448,6 +510,7 @@
 }
 
 - (void)appSceneVCAppDidExit:(AppSceneViewController*)vc {
+    self.starting = nil;
     if (self.immersivePresented) {
         self.immersivePresented = NO;
         [MultitaskDockManager.shared removeRunningApp:self.dataUUID];
@@ -500,7 +563,7 @@
     if (_isAppTerminationRequested) return;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 300 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
         [NSNotificationCenter.defaultCenter postNotificationName:@"Launcher2GameStopped" object:nil userInfo:@{
-            @"key": self.appSceneVC.bundleId ?: @"", @"reason": self.failure ?: @"", @"shown": @(self.wasShown), @"pid": @(self.pid)}];
+            @"key": self.appSceneVC.bundleId ?: @"", @"reason": self.failure ?: @"", @"shown": @(self.wasShown && [L2TrailSteps() containsString:L2TrailWindow]), @"pid": @(self.pid)}];
     });
 }
 
@@ -541,6 +604,11 @@
 }
 
 - (void)appSceneVC:(AppSceneViewController*)vc didUpdateFromSettings:(UIMutableApplicationSceneSettings *)baseSettings transitionContext:(id)newContext lifecycleActionType:(uint32_t)actionType {
+    if (self.immersivePresented) {
+        // The rest is for a game in a window: it leaves room for a title bar
+        [self.appSceneVC updateFrameWithSettingsBlock:nil];
+        return;
+    }
     [self.appSceneVC updateSettingsWithBlock:^(UIMutableApplicationSceneSettings *settings) {
         settings.userInterfaceStyle = baseSettings.userInterfaceStyle;
         settings.interfaceOrientation = baseSettings.interfaceOrientation;

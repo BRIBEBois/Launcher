@@ -1,6 +1,7 @@
 #import "StrataRuntimePath.h"
 #import <AVFoundation/AVFoundation.h>
 #import "StrataProcessMemory.h"
+#import "L2Trail.h"
 #import "StrataGuestControls.h"
 #import "StrataPlayJournal.h"
 #import "FoundationPrivate.h"
@@ -322,12 +323,20 @@ NSString *LCPrepareGuestExtension(NSDictionary *request) {
     return nil;
 }
 
+@interface NSObject (LiveProcessHandler)
++ (NSDictionary *)retrievedAppInfo;
+@end
+/// The launcher has a certificate, so its games are signed. The game's own process can't always read it to see that.
+static BOOL signedByLauncher(void) {
+    return isLiveProcess && [[NSClassFromString(@"LiveProcessHandler") retrievedAppInfo][@"launcher2Signed"] boolValue];
+}
+
 static NSString* invokeAppMain(NSString *selectedApp, NSString *selectedContainer, int argc, char *argv[]) {
     NSString *appError = nil;
     if([[lcUserDefaults objectForKey:@"LCWaitForDebugger"] boolValue]) {
         sleep(100);
     }
-    if (!LCSharedUtils.certificatePassword && !isSideStore) {
+    if (!signedByLauncher() && !LCSharedUtils.certificatePassword && !isSideStore) {
 #if !TARGET_OS_SIMULATOR
         if(@available(iOS 26.0 ,*))  {
             return @"JITLess mode is required since iOS 26. Please set it up in settings. \nPlease go to LiveContainer settings -> tap \"Import Certificate from SideStore\" / \"Import Certificate\"";
@@ -606,7 +615,7 @@ static NSString* invokeAppMain(NSString *selectedApp, NSString *selectedContaine
     // ignore setting handler from guest app
     litehook_rebind_symbol(LITEHOOK_REBIND_GLOBAL, NSSetUncaughtExceptionHandler, hook_do_nothing, nil);
     
-    BOOL hookDlopen = !isSideStore && !isSharedBundle && LCSharedUtils.certificatePassword && isLiveProcess;
+    BOOL hookDlopen = !isSideStore && !isSharedBundle && isLiveProcess && (signedByLauncher() || LCSharedUtils.certificatePassword);
     DyldHooksInit([guestAppInfo[@"hideLiveContainer"] boolValue], hookDlopen, [guestAppInfo[@"spoofSDKVersion"] unsignedIntValue]);
     
     if([guestContainerInfo[@"spoofIdentifierForVendor"] boolValue]) {
@@ -652,6 +661,7 @@ static NSString* invokeAppMain(NSString *selectedApp, NSString *selectedContaine
     }
     
     // Preload executable to bypass RT_NOLOAD
+    L2TrailAdd([NSString stringWithFormat:@"Loading the game's program%@", access([tweakFolder stringByAppendingPathComponent:@"TweakLoader.dylib"].fileSystemRepresentation, R_OK) == 0 ? @"" : @" (the loader's own file is missing)"]);
     appMainImageIndex = _dyld_image_count();
     __block void *appHandle = 0;
     void (^dlopenBlock)(void) = ^{
@@ -725,6 +735,7 @@ static NSString* invokeAppMain(NSString *selectedApp, NSString *selectedContaine
         }
     }
 
+    L2TrailAdd(@"The program is loaded");
     // Attempt to load the bundle. 32-bit bundle will always fail because of 32-bit main executable, so ignore it
     if (!is32bit && ![appBundle loadAndReturnError:&error]) {
         appError = error.localizedDescription;
@@ -744,6 +755,7 @@ static NSString* invokeAppMain(NSString *selectedApp, NSString *selectedContaine
     }
 
     // Go!
+    L2TrailAdd(@"Starting the game");
     NSLog(@"[LCBootstrap] jumping to main %p", appMain);
     int ret;
     if(!is32bit) {
@@ -758,6 +770,7 @@ static NSString* invokeAppMain(NSString *selectedApp, NSString *selectedContaine
 
 static void exceptionHandler(NSException *exception) {
     NSString *error = [NSString stringWithFormat:@"%@\nCall stack: %@", exception.reason, exception.callStackSymbols];
+    L2TrailAdd([@"The game gave up: " stringByAppendingString:error]);
     if(isLiveProcess) {
         NSExtensionContext *context = [NSClassFromString(@"LiveProcessHandler") extensionContext];
         [context cancelRequestWithError:[NSError errorWithDomain:@"LiveProcess" code:1 userInfo:@{NSLocalizedDescriptionKey: error}]];
@@ -896,6 +909,20 @@ int LiveContainerMain(int argc, char *argv[]) {
     NSString* runningLC = [LCSharedUtils getContainerUsingLCSchemeWithFolderName:selectedContainer];
     // if another instance is running, we just switch to that one, these should be called after uiapplication initialized
     // however if the running lc is liveprocess and current lc is livecontainer1 we just continue
+    if(isLiveProcess && selectedApp && !isSideStore && runningLC) {
+        // There's no other app to switch to from here. The last run of this game hasn't gone yet, and two at once could
+        // spoil its saves, so give it a moment to go.
+        for (int i = 0; i < 40 && runningLC; i++) {
+            usleep(100 * 1000);
+            runningLC = [LCSharedUtils getContainerUsingLCSchemeWithFolderName:selectedContainer];
+        }
+        if (runningLC) {
+            L2TrailAdd(@"The last run of this game is still open");
+            NSExtensionContext *context = [NSClassFromString(@"LiveProcessHandler") extensionContext];
+            [context cancelRequestWithError:[NSError errorWithDomain:@"Launcher2" code:2 userInfo:@{NSLocalizedDescriptionKey: @"The last run of this game is still closing. Try again in a few seconds."}]];
+            return 1;
+        }
+    }
     if(selectedApp && runningLC) {
         [lcUserDefaults removeObjectForKey:@"selected"];
         [lcUserDefaults removeObjectForKey:@"selectedContainer"];
@@ -1010,6 +1037,7 @@ int LiveContainerMain(int argc, char *argv[]) {
         }
         NSString *appError = invokeAppMain(selectedApp, selectedContainer, argc, argv);
         if (appError) {
+            L2TrailAdd([@"It couldn't start: " stringByAppendingString:appError]);
             if(isLiveProcess) {
                 dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(100 * NSEC_PER_MSEC)), dispatch_get_main_queue(), ^{
                     NSExtensionContext *context = [NSClassFromString(@"LiveProcessHandler") extensionContext];

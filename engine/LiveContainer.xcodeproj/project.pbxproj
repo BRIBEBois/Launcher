@@ -10,6 +10,7 @@
 		A22000000000000000000001 /* StrataGuestControls.m in Sources */ = {isa = PBXBuildFile; fileRef = A22000000000000000000002 /* StrataGuestControls.m */; };
 		A23000000000000000000001 /* StrataPlayJournal.m in Sources */ = {isa = PBXBuildFile; fileRef = A23000000000000000000002 /* StrataPlayJournal.m */; };
 		A20000000000000000000001 /* StrataProcessMemory.m in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000002 /* StrataProcessMemory.m */; };
+		A25000000000000000000001 /* L2Trail.m in Sources */ = {isa = PBXBuildFile; fileRef = A25000000000000000000002 /* L2Trail.m */; };
 		17413FBC2D9C0BAE00F3F928 /* LiveContainerSwiftUI.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 17413FB52D9C0BAE00F3F928 /* LiveContainerSwiftUI.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		174140902D9C0E8200F3F928 /* TweakLoader.dylib in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 1741403A2D9C0D0000F3F928 /* TweakLoader.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		174140942D9C0E8200F3F928 /* ZSign.dylib in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 174140542D9C0D6D00F3F928 /* ZSign.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
@@ -152,6 +153,8 @@
 		A23000000000000000000003 /* StrataPlayJournal.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = StrataPlayJournal.h; sourceTree = "<group>"; };
 		A20000000000000000000002 /* StrataProcessMemory.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = StrataProcessMemory.m; sourceTree = "<group>"; };
 		A20000000000000000000003 /* StrataProcessMemory.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = StrataProcessMemory.h; sourceTree = "<group>"; };
+		A25000000000000000000002 /* L2Trail.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = L2Trail.m; sourceTree = "<group>"; };
+		A25000000000000000000003 /* L2Trail.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = L2Trail.h; sourceTree = "<group>"; };
 		172978E8302EAF07004A3E78 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		172CA8542D9D721700CF6989 /* dyld_bypass_validation.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = dyld_bypass_validation.m; sourceTree = "<group>"; };
 		172CA8552D9D721700CF6989 /* FoundationPrivate.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = FoundationPrivate.h; sourceTree = "<group>"; };
@@ -390,6 +393,8 @@
 				172CA8592D9D721700CF6989 /* Localization.m */,
 				172CA85A2D9D721700CF6989 /* LCBootstrap.m */,
 				A20000000000000000000002 /* StrataProcessMemory.m */,
+				A25000000000000000000002 /* L2Trail.m */,
+				A25000000000000000000003 /* L2Trail.h */,
 				A23000000000000000000002 /* StrataPlayJournal.m */,
 				A23000000000000000000003 /* StrataPlayJournal.h */,
 				A22000000000000000000002 /* StrataGuestControls.m */,
@@ -942,6 +947,7 @@
 				E1292C082DCA434F0065E12D /* LCSharedUtils.m in Sources */,
 				E1292C0B2DCA43560065E12D /* LCBootstrap.m in Sources */,
 				A20000000000000000000001 /* StrataProcessMemory.m in Sources */,
+				A25000000000000000000001 /* L2Trail.m in Sources */,
 				A23000000000000000000001 /* StrataPlayJournal.m in Sources */,
 				A22000000000000000000001 /* StrataGuestControls.m in Sources */,
 				E1292C0A2DCA43540065E12D /* utils.m in Sources */,
