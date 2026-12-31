@@ -42,6 +42,10 @@ API_AVAILABLE(ios(16.0))
 /// Whether the game's window is showing. Its playtime runs while this is on and Strata itself is in front.
 - (void)strataSetPlayVisible:(BOOL)visible;
 - (void)terminate;
+/// On while the game is put away behind the launcher: it stays open, but it's paused and quiet.
+@property(nonatomic) BOOL resting;
+/// Starts recording the game, or stops if it's being recorded.
+- (void)recordAs:(NSString *)title;
 - (void)openURLScheme:(NSString *)urlString;
 - (void)handleStatusBarTapAction:(UIAction *)action;
 - (BOOL)usesHostingControllerAPI;

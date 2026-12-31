@@ -62,7 +62,11 @@ struct HomeView: View {
                 .environmentObject(store)
         }
         .sheet(item: $store.page) { page in
-            PlayView(page: page).environmentObject(store)
+            if page == .recordings {
+                RecordingsView().environmentObject(store)
+            } else {
+                PlayView(page: page).environmentObject(store)
+            }
         }
         .confirmationDialog(askTitle, isPresented: asking, titleVisibility: .visible, presenting: store.askAbout) { s in
             Button("Yes, about " + PlayText.length(s.length)) { store.answer(s.length / 60) }
@@ -174,12 +178,13 @@ struct TopBar: View {
 
     var body: some View {
         let look = store.look
-        HStack(spacing: 11) {
+        HStack(spacing: store.host == nil ? 11 : 8) {
             Text(store.settings.header.uppercased())
                 .font(.system(size: 13, weight: .semibold, design: look.design))
                 .tracking(2.5)
                 .foregroundStyle(look.ink.opacity(0.7))
                 .lineLimit(1)
+                .minimumScaleFactor(0.7)
             Spacer()
             TimelineView(.periodic(from: .now, by: 20)) { context in
                 Text(context.date, format: .dateTime.hour().minute())
@@ -197,6 +202,19 @@ struct TopBar: View {
                     .background(Circle().fill(look.ink.opacity(0.08)))
             }
             .accessibilityLabel("Playtime and achievements")
+            if store.host != nil {
+                Button {
+                    store.page = .recordings
+                } label: {
+                    Image(systemName: "film.stack")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(look.ink.opacity(0.85))
+                        .frame(width: 40, height: 40)
+                        .background(Circle().fill(look.ink.opacity(0.08)))
+                }
+                .accessibilityLabel("Recordings")
+                .probe("films")
+            }
             Button {
                 showAgent = true
             } label: {
@@ -405,6 +423,7 @@ struct ArtView: View {
 struct InfoPanel: View {
     @EnvironmentObject var store: AppStore
     let wide: Bool
+    @State private var closing: Game? = nil
 
     var body: some View {
         let look = store.look
@@ -456,6 +475,22 @@ struct InfoPanel: View {
                     .foregroundStyle(store.accent.isLight ? Color.black.opacity(0.85) : Color.white)
             }
             .probe("play")
+            if store.isOpen(game) {
+                Button {
+                    closing = game
+                } label: {
+                    Label("Close", systemImage: "xmark")
+                        .font(.system(size: 16, weight: .semibold, design: look.design))
+                        .lineLimit(1)
+                        .fixedSize()
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 12)
+                        .background(Capsule().fill(look.ink.opacity(0.1)))
+                        .foregroundStyle(look.ink.opacity(0.85))
+                }
+                .accessibilityLabel("Close \(game.title)")
+                .probe("close")
+            }
             Button {
                 store.editing = game
             } label: {
@@ -467,6 +502,12 @@ struct InfoPanel: View {
             }
             .accessibilityLabel("Game options")
             .probe("options")
+        }
+        .alert("Close \(closing?.title ?? "the game")?", isPresented: Binding(get: { closing != nil }, set: { if !$0 { closing = nil } }), presenting: closing) { game in
+            Button("Close the game", role: .destructive) { store.closeInside(game) }
+            Button("Keep it open", role: .cancel) {}
+        } message: { _ in
+            Text("Anything you haven't saved in the game is lost.")
         }
     }
 

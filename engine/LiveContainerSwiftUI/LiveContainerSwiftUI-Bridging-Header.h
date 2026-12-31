@@ -13,6 +13,7 @@
 #include "Utilities/StrataJITScan.h"
 #include "Launcher2/PickerFix.h"
 #include "../LiveContainer/L2Trail.h"
+#include "../LiveContainer/Tweaks/L2Recorder.h"
 #include "../MultitaskSupport/AppSceneViewController.h"
 #include "../MultitaskSupport/DecoratedAppSceneViewController.h"
 #include "../MultitaskSupport/LCStatusBarManager.h"

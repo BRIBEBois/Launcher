@@ -8,6 +8,7 @@
 #import "../LiveContainer/Localization.h"
 #import "utils.h"
 #import "../LiveContainer/L2Trail.h"
+#import "../LiveContainer/Tweaks/L2Recorder.h"
 
 @interface DecoratedAppSceneViewController()
 @property(nonatomic) NSArray* activatedVerticalConstraints;
@@ -149,6 +150,7 @@
     }
     self.immersivePresented = YES;
     self.wasShown = YES;
+    self.appSceneVC.resting = NO;
     [self willMoveToParentViewController:nil];
     [self.view removeFromSuperview];
     [self removeFromParentViewController];
@@ -417,6 +419,7 @@
             [root addChildViewController:self];
             [self didMoveToParentViewController:root];
             self.view.hidden = YES;
+            self.appSceneVC.resting = YES;
             if (completion) completion();
         }];
     };
@@ -511,6 +514,7 @@
 
 - (void)appSceneVCAppDidExit:(AppSceneViewController*)vc {
     self.starting = nil;
+    [L2Recorder.shared stopThen:nil];
     if (self.immersivePresented) {
         self.immersivePresented = NO;
         [MultitaskDockManager.shared removeRunningApp:self.dataUUID];
@@ -527,6 +531,8 @@
         [self willMoveToParentViewController:nil];
         [self.view removeFromSuperview];
         [self removeFromParentViewController];
+        // A moment later, once it no longer counts as open
+        dispatch_async(dispatch_get_main_queue(), ^{ [NSNotificationCenter.defaultCenter postNotificationName:@"LiveBoardResumeController" object:nil]; });
         [self sayStopped];
         return;
     }
@@ -613,7 +619,7 @@
         settings.userInterfaceStyle = baseSettings.userInterfaceStyle;
         settings.interfaceOrientation = baseSettings.interfaceOrientation;
         settings.deviceOrientation = baseSettings.deviceOrientation;
-        settings.foreground = YES;
+        settings.foreground = !self.appSceneVC.resting;
         
         if(self.isMaximized) {
             [self updateMaximizedFrameWithSettings:settings];

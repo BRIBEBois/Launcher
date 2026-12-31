@@ -8,12 +8,14 @@ enum PlayPage: Identifiable, Equatable {
     case time
     case achievements
     case game(String)
+    case recordings       // gameplay recorded in games stored inside
 
     var id: String {
         switch self {
         case .time: return "time"
         case .achievements: return "achievements"
         case .game(let game): return "game-" + game
+        case .recordings: return "recordings"
         }
     }
 }

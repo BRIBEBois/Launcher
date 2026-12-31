@@ -52,6 +52,10 @@ final class EngineHost: GameHost {
 
     var showing: Bool { MultitaskDockManager.shared.immersiveGuestActive }
 
+    var recordings: URL? { L2RecordingsFolder() }
+    /// The recorder posts this when a recording ends, with what became of it.
+    static let recorded = Notification.Name("Launcher2Recorded")
+
     // MARK: What has to be set up
 
     private var hasCertificate: Bool { LCUtils.certificateData() != nil && LCSharedUtils.certificatePassword() != nil }
@@ -259,6 +263,18 @@ final class EngineHost: GameHost {
         if let first = needs().first(where: { $0.id != "group" }) { throw SaveTrouble(first.title + ". Open Settings › Games stored inside.") }
         try await app.runApp(multitask: wholeApp(key) ? false : nil, forceJIT: false)
     }
+
+    func close(_ key: String) async throws {
+        guard let folder = try app(key).uiSelectedContainer?.folderName else { return }
+        guard MultitaskManager.isUsing(container: folder) else { return }
+        MultitaskDockManager.shared.closeAppFromControls(uuid: folder)
+        // It's asked to end first, and made to after three seconds
+        for _ in 0..<60 {
+            try? await Task.sleep(nanoseconds: 100_000_000)
+            if !MultitaskManager.isUsing(container: folder) { return }
+        }
+        throw SaveTrouble("Swipe Launcher 2 away and open it again, which closes every game.")
+    }
 }
 
 // MARK: - What the engine asks while a game opens
@@ -304,9 +320,9 @@ struct EnginePages: View {
         } label: {
             Label("How the last game started", systemImage: "list.bullet.rectangle")
         }
-        Toggle(isOn: $home) { Label("Home button in games", systemImage: "house.circle") }
+        Toggle(isOn: $home) { Label("Menu button in games", systemImage: "house.circle") }
             .onChange(of: home) { _, on in LCUtils.appGroupUserDefault.set(!on, forKey: Self.homeOff) }
-        Text("The small house in a game brings you back here, and you can drag it anywhere. A tap with three fingers shows every open game.")
+        Text("The small house in a game opens a menu: back to the launcher, TV filters and recording. You can drag it anywhere. A tap with three fingers shows every open game.")
             .font(.footnote)
             .foregroundStyle(Color.secondary)
     }

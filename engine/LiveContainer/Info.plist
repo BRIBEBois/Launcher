@@ -169,11 +169,13 @@
 	<key>NSNearbyInteractionUsageDescription</key>
 	<string>A game you opened in Launcher 2 is asking for this.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>A game you opened in Launcher 2 is asking for this.</string>
+	<string>Saves the recordings you choose to Photos. Games you open can ask to add pictures too.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Choose photos to use as game covers. Games you open can ask for your photos too.</string>
 	<key>NSRemindersFullAccessUsageDescription</key>
 	<string>A game you opened in Launcher 2 is asking for this.</string>
+	<key>NSScreenCaptureUsageDescription</key>
+	<string>Records your gameplay when you tap Record in a game's menu.</string>
 	<key>NSSensorKitUsageDescription</key>
 	<string>A game you opened in Launcher 2 is asking for this.</string>
 	<key>NSSiriUsageDescription</key>
@@ -200,6 +202,7 @@
 		<string>audio</string>
 		<string>fetch</string>
 		<string>processing</string>
+		<string>screen-capture</string>
 	</array>
 	<key>UIDeviceFamily</key>
 	<array>

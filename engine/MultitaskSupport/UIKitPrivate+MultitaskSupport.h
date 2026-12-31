@@ -92,6 +92,9 @@ extern const UIApplication *UIApp;
 - (id)ui_viewServiceComponent;// API_AVAILABLE(ios(26.0));
 @end
 
+/// Keeps a game's scene in the background while it's put away, whatever else updates it.
+void L2KeepSceneBack(FBScene *scene, BOOL back);
+
 @interface FBDisplayManager : NSObject
 + (instancetype)sharedInstance;
 - (id)mainConfiguration;

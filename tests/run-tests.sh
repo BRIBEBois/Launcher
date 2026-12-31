@@ -5,7 +5,7 @@
 set -uo pipefail
 APP="$1"
 OUT="$(cd "$(dirname "$2")" && pwd)/$(basename "$2")"
-BID=io.github.bribebois.launcher2.tests
+BID="${BID:-io.github.bribebois.launcher2.tests}"
 mkdir -p "$OUT/shots"
 
 RUNTIME=$(xcrun simctl list runtimes -j | python3 -c '

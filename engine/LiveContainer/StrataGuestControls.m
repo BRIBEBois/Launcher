@@ -2,6 +2,9 @@
 #import "StrataGuestControls.h"
 #import "LCSharedUtils.h"
 #import "utils.h"
+#import "L2Trail.h"
+#import "Tweaks/L2Screen.h"
+#import "Tweaks/L2Recorder.h"
 #import <UIKit/UIKit.h>
 #import <unistd.h>
 
@@ -24,6 +27,8 @@ static NSString *const L2HomeOff = @"Launcher2HomeButtonOff", *const L2HomeSpot 
 
 @interface StrataGuestControls : NSObject<UIGestureRecognizerDelegate, UIScrollViewDelegate>
 @property(nonatomic) UIButton *home;
+@property(nonatomic) L2GameMenu *menu;
+@property(nonatomic) CALayer *recordingDot;
 @property(nonatomic) CGSize homeSize;   // the screen it was last placed on
 @property(nonatomic) NSString *group;
 @property(nonatomic) NSString *appName;
@@ -45,7 +50,7 @@ static NSString *const L2HomeOff = @"Launcher2HomeButtonOff", *const L2HomeSpot 
 @end
 @implementation StrataGuestControls
 #pragma mark - Home button
-// A small button over the game that goes back to the launcher. It sits in the game's own window rather than one of its
+// A small button over the game, with a menu to go back to the launcher, change the picture or record. It sits in the game's own window rather than one of its
 // own, so it has no say in how the game turns or hides the status bar.
 - (void)showHome {
     NSUserDefaults *settings = [[NSUserDefaults alloc] initWithSuiteName:self.group];
@@ -58,9 +63,13 @@ static NSString *const L2HomeOff = @"Launcher2HomeButtonOff", *const L2HomeSpot 
     __weak typeof(self) weakSelf = self;
     self.home = [UIButton buttonWithConfiguration:look primaryAction:[UIAction actionWithHandler:^(UIAction *action) { [weakSelf homeTapped]; }]];
     self.home.bounds = CGRectMake(0, 0, 42, 42);
-    self.home.accessibilityLabel = @"Back to Launcher 2";
+    self.home.accessibilityLabel = @"Launcher 2 menu";
     self.home.layer.zPosition = 1000;
     [self.home addGestureRecognizer:[[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(homeDragged:)]];
+    self.menu = [[L2GameMenu alloc] initWithButton:self.home];
+    self.menu.home = ^{ [weakSelf goHome]; };
+    self.menu.record = ^{ [weakSelf record]; };
+    if (self.separateProcess) [self listen];
     [self keepHome];
     // Games build their screens at their own pace and can cover it, so it's put back on top now and then
     [NSTimer scheduledTimerWithTimeInterval:1.5 repeats:YES block:^(NSTimer *timer) { [weakSelf keepHome]; }];
@@ -82,8 +91,9 @@ static NSString *const L2HomeOff = @"Launcher2HomeButtonOff", *const L2HomeSpot 
     UIWindow *window = [self gameWindow];
     if (!window) return;
     if (self.home.superview != window) { [window addSubview:self.home]; [self restHome]; }
-    else if (window.subviews.lastObject != self.home) [window bringSubviewToFront:self.home];
+    else if (!self.menu.isOpen && window.subviews.lastObject != self.home) [window bringSubviewToFront:self.home];
     if (!CGSizeEqualToSize(window.bounds.size, self.homeSize)) [self placeHome];   // the phone was turned
+    [self.menu keep];
 }
 /// Where it was left, as a share of the screen, so it lands in the same place whichever way the phone is held.
 - (void)placeHome {
@@ -118,6 +128,54 @@ static NSString *const L2HomeOff = @"Launcher2HomeButtonOff", *const L2HomeSpot 
     [self restHome];
 }
 - (void)homeTapped {
+    [self restHome];
+    [self.menu open];
+}
+#pragma mark - Recording
+/// The launcher does the recording when the game runs beside it, because iPhone only lets a whole app ask.
+- (void)record {
+    if (self.separateProcess) { [self request:@"record"]; return; }
+    __weak typeof(self) weakSelf = self;
+    NSString *key = [self.currentKey componentsSeparatedByString:@":"].lastObject;
+    [L2Recorder.shared toggleFor:key ?: @"" title:self.appName tell:^(NSString *word, NSString *note) { [weakSelf recorder:word note:note]; }];
+}
+- (void)recorder:(NSString *)word note:(NSString *)note {
+    if (![word isEqualToString:@"note"]) self.menu.recording = [word isEqualToString:@"recording"];
+    if (self.menu.recording && !self.recordingDot) {
+        CALayer *dot = [CALayer layer];
+        dot.frame = CGRectMake(29, 1, 12, 12);
+        dot.cornerRadius = 6;
+        dot.backgroundColor = UIColor.systemRedColor.CGColor;
+        dot.zPosition = 1;
+        [self.home.layer addSublayer:dot];
+        self.recordingDot = dot;
+    } else if (!self.menu.recording) {
+        [self.recordingDot removeFromSuperlayer];
+        self.recordingDot = nil;
+    }
+    if (note.length) [self.menu say:note];
+}
+static StrataGuestControls *listening;
+static void L2Heard(CFNotificationCenterRef center, void *observer, CFNotificationName name, const void *object, CFDictionaryRef info) {
+    NSString *word = [(__bridge NSString *)name pathExtension];
+    dispatch_async(dispatch_get_main_queue(), ^{
+        NSString *note = nil;
+        if ([word isEqualToString:@"note"]) {
+            NSURL *root = [NSFileManager.defaultManager containerURLForSecurityApplicationGroupIdentifier:listening.group];
+            note = [NSString stringWithContentsOfURL:[root URLByAppendingPathComponent:@"Library/StrataControls/note.txt"] encoding:NSUTF8StringEncoding error:nil];
+        }
+        [listening recorder:word note:note];
+    });
+}
+- (void)listen {
+    listening = self;
+    for (NSString *word in @[@"recording", @"idle", @"note"]) {
+        CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), (__bridge const void *)self, L2Heard, (__bridge CFStringRef)L2RestName(getpid(), word), NULL,
+                                        CFNotificationSuspensionBehaviorDeliverImmediately);
+    }
+}
+#pragma mark - Leaving
+- (void)goHome {
     if (self.separateProcess) { [self request:@"minimize"]; return; }   // the game stays open behind the launcher
     UIViewController *top = self.home.window.rootViewController;
     while (top.presentedViewController) top = top.presentedViewController;
@@ -173,10 +231,12 @@ static NSString *const L2HomeOff = @"Launcher2HomeButtonOff", *const L2HomeSpot 
         [self hide];
         // A normal guest owns the main process. Use the existing self-relaunch
         // path to return to the launcher, without requiring a manual force-quit.
-        [NSUserDefaults.lcUserDefaults removeObjectForKey:@"selected"];
-        [NSUserDefaults.lcUserDefaults removeObjectForKey:@"selectedContainer"];
-        [NSUserDefaults.lcUserDefaults removeObjectForKey:@"launchAppUrlScheme"];
-        [LCSharedUtils launchToGuestAppWithClassicMode:0];
+        [L2Recorder.shared stopThen:^{
+            [NSUserDefaults.lcUserDefaults removeObjectForKey:@"selected"];
+            [NSUserDefaults.lcUserDefaults removeObjectForKey:@"selectedContainer"];
+            [NSUserDefaults.lcUserDefaults removeObjectForKey:@"launchAppUrlScheme"];
+            [LCSharedUtils launchToGuestAppWithClassicMode:0];
+        }];
         return;
     }
     NSURL *root = [NSFileManager.defaultManager containerURLForSecurityApplicationGroupIdentifier:self.group];

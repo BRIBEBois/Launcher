@@ -1,0 +1,296 @@
+// Tries the menu and the TV filters from inside a game (engine/LiveContainer/Tweaks/L2Screen.m) on a picture drawn with
+// Metal, the way real games draw. Checks where everything sits and what a tap reaches, and asks for pictures.
+#import <Metal/Metal.h>
+#import <QuartzCore/CAMetalLayer.h>
+#import <UIKit/UIKit.h>
+#import "L2Screen.h"
+
+@interface GameView : UIView
+@end
+@implementation GameView {
+    id<MTLDevice> gpu;
+    id<MTLCommandQueue> queue;
+    CADisplayLink *link;
+    id<MTLBuffer> frame;
+    CGSize drawn;
+}
++ (Class)layerClass { return CAMetalLayer.class; }
+
+- (instancetype)initWithFrame:(CGRect)rect {
+    if ((self = [super initWithFrame:rect])) {
+        gpu = MTLCreateSystemDefaultDevice();
+        queue = [gpu newCommandQueue];
+        CAMetalLayer *layer = (CAMetalLayer *)self.layer;
+        layer.device = gpu;
+        layer.pixelFormat = MTLPixelFormatRGBA8Unorm;
+        layer.framebufferOnly = NO;
+        layer.opaque = YES;
+        layer.contentsScale = UIScreen.mainScreen.scale;
+        link = [CADisplayLink displayLinkWithTarget:self selector:@selector(draw)];
+        link.preferredFrameRateRange = CAFrameRateRangeMake(10, 30, 20);
+        [link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+    }
+    return self;
+}
+
+/// A street at dusk with a map, money and buttons, so it shows how well small things can still be read.
+- (void)paint:(CGSize)size {
+    NSUInteger row = ((NSUInteger)size.width * 4 + 255) / 256 * 256;
+    frame = [gpu newBufferWithLength:row * (NSUInteger)size.height options:MTLResourceStorageModeShared];
+    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+    CGContextRef c = CGBitmapContextCreate(frame.contents, size.width, size.height, 8, row, space, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+    CGContextTranslateCTM(c, 0, size.height);
+    CGContextScaleCTM(c, 1, -1);
+    UIGraphicsPushContext(c);
+    CGFloat w = size.width, h = size.height, u = MIN(w, h) / 440;
+    NSArray *sky = @[(id)[UIColor colorWithRed:0.10 green:0.14 blue:0.42 alpha:1].CGColor, (id)[UIColor colorWithRed:0.86 green:0.40 blue:0.45 alpha:1].CGColor, (id)[UIColor colorWithRed:1 green:0.74 blue:0.42 alpha:1].CGColor];
+    CGGradientRef blend = CGGradientCreateWithColors(space, (__bridge CFArrayRef)sky, NULL);
+    CGContextDrawLinearGradient(c, blend, CGPointZero, CGPointMake(0, h * 0.66), kCGGradientDrawsAfterEndLocation);
+    CGGradientRelease(blend);
+    for (int i = 0; i < 9; i++) {
+        CGFloat tall = h * (0.22 + 0.13 * ((i * 7) % 4) / 3.0), x = w * i / 9;
+        [[UIColor colorWithRed:0.16 + 0.05 * (i % 3) green:0.17 blue:0.30 alpha:1] setFill];
+        UIRectFill(CGRectMake(x, h * 0.68 - tall, w / 9 - 4 * u, tall));
+        [[UIColor colorWithRed:1 green:0.86 blue:0.45 alpha:1] setFill];
+        for (int y = 0; y < 4; y++) for (int n = 0; n < 3; n++) if ((i + y * 2 + n) % 3) UIRectFill(CGRectMake(x + (14 + n * 24) * u, h * 0.68 - tall + (14 + y * 24) * u, 12 * u, 14 * u));
+    }
+    [[UIColor colorWithRed:0.18 green:0.19 blue:0.22 alpha:1] setFill];
+    UIRectFill(CGRectMake(0, h * 0.68, w, h * 0.32));
+    [UIColor.whiteColor setFill];
+    for (int i = 0; i < 8; i++) UIRectFill(CGRectMake(w * (i + 0.2) / 8, h * 0.83, w / 14, 7 * u));
+    [[UIColor colorWithRed:0.85 green:0.16 blue:0.18 alpha:1] setFill];
+    [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(w * 0.52, h * 0.70, 150 * u, 46 * u) cornerRadius:14 * u] fill];
+    NSDictionary *big = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:22 * u], NSForegroundColorAttributeName: [UIColor colorWithRed:0.4 green:1 blue:0.5 alpha:1]};
+    NSDictionary *small = @{NSFontAttributeName: [UIFont systemFontOfSize:13 * u weight:UIFontWeightMedium], NSForegroundColorAttributeName: UIColor.whiteColor};
+    [@"$1,250" drawAtPoint:CGPointMake(w * 0.80, h * 0.10) withAttributes:big];
+    [@"Meet Benji at the motel" drawAtPoint:CGPointMake(w * 0.70, h * 0.17) withAttributes:small];
+    [@"Day 3, 6:42 PM" drawAtPoint:CGPointMake(w * 0.46, h * 0.06) withAttributes:small];
+    [[UIColor colorWithWhite:1 alpha:0.35] setFill];
+    for (int i = 0; i < 3; i++) [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(w * 0.84 + (i % 2) * 58 * u - 30 * u, h * 0.62 + i * 40 * u, 48 * u, 48 * u)] fill];
+    UIGraphicsPopContext();
+    CGContextRelease(c);
+    CGColorSpaceRelease(space);
+    drawn = size;
+}
+
+- (void)draw {
+    CAMetalLayer *layer = (CAMetalLayer *)self.layer;
+    CGSize size = CGSizeMake(floor(self.bounds.size.width * layer.contentsScale), floor(self.bounds.size.height * layer.contentsScale));
+    if (size.width < 8) return;
+    if (!CGSizeEqualToSize(size, drawn)) { layer.drawableSize = size; [self paint:size]; }
+    id<CAMetalDrawable> next = [layer nextDrawable];
+    if (!next) return;
+    id<MTLCommandBuffer> work = [queue commandBuffer];
+    id<MTLBlitCommandEncoder> copy = [work blitCommandEncoder];
+    [copy copyFromBuffer:frame sourceOffset:0 sourceBytesPerRow:((NSUInteger)size.width * 4 + 255) / 256 * 256 sourceBytesPerImage:0
+              sourceSize:MTLSizeMake(size.width, size.height, 1) toTexture:next.texture destinationSlice:0 destinationLevel:0 destinationOrigin:MTLOriginMake(0, 0, 0)];
+    [copy endEncoding];
+    [work presentDrawable:next];
+    [work commit];
+}
+@end
+
+@interface GameScreen : UIViewController
+@property(nonatomic) UIInterfaceOrientationMask way;
+@end
+@implementation GameScreen
+- (void)loadView { self.view = [[GameView alloc] initWithFrame:UIScreen.mainScreen.bounds]; }
+- (UIInterfaceOrientationMask)supportedInterfaceOrientations { return self.way; }
+- (BOOL)prefersStatusBarHidden { return YES; }
+- (BOOL)prefersHomeIndicatorAutoHidden { return YES; }
+@end
+
+@interface Tests : UIResponder <UIApplicationDelegate, UIWindowSceneDelegate>
+@property(nonatomic) UIWindow *window;
+@end
+
+static NSMutableArray<NSString *> *failures;
+static int passed, checked;
+
+@implementation Tests {
+    GameScreen *screen;
+    UIButton *house;
+    L2GameMenu *menu;
+    NSString *way;
+}
+
+- (UISceneConfiguration *)application:(UIApplication *)app configurationForConnectingSceneSession:(UISceneSession *)session options:(UISceneConnectionOptions *)options {
+    UISceneConfiguration *made = [[UISceneConfiguration alloc] initWithName:nil sessionRole:session.role];
+    made.delegateClass = Tests.class;
+    return made;
+}
+
+- (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session options:(UISceneConnectionOptions *)options {
+    failures = [NSMutableArray new];
+    self.window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
+    screen = [GameScreen new];
+    screen.way = UIInterfaceOrientationMaskLandscapeRight;
+    self.window.rootViewController = screen;
+    [self.window makeKeyAndVisible];
+    UIButtonConfiguration *look = UIButtonConfiguration.filledButtonConfiguration;
+    look.image = [UIImage systemImageNamed:@"house.fill"];
+    look.baseBackgroundColor = [UIColor colorWithWhite:0.08 alpha:0.85];
+    look.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
+    house = [UIButton buttonWithConfiguration:look primaryAction:nil];
+    house.bounds = CGRectMake(0, 0, 42, 42);
+    house.layer.zPosition = 1000;
+    [self.window addSubview:house];
+    menu = [[L2GameMenu alloc] initWithButton:house];
+    dispatch_async(dispatch_get_global_queue(0, 0), ^{ [self run]; });
+}
+
+- (NSURL *)docs { return [NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject; }
+
+- (void)log:(NSString *)words {
+    NSURL *file = [self.docs URLByAppendingPathComponent:@"progress.log"];
+    NSMutableData *all = [NSMutableData dataWithContentsOfURL:file] ?: [NSMutableData new];
+    [all appendData:[[words stringByAppendingString:@"\n"] dataUsingEncoding:NSUTF8StringEncoding]];
+    [all writeToURL:file atomically:YES];
+}
+
+- (void)on:(void (^)(void))work { dispatch_sync(dispatch_get_main_queue(), work); }
+- (void)wait:(double)seconds { [NSThread sleepForTimeInterval:seconds]; }
+
+- (void)snap:(NSString *)name {
+    NSURL *file = [self.docs URLByAppendingPathComponent:@"snap-request"];
+    [[NSString stringWithFormat:@"tv-%@-%@", way, name] writeToURL:file atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    for (int i = 0; i < 160 && [NSFileManager.defaultManager fileExistsAtPath:file.path]; i++) [self wait:0.25];
+}
+
+- (void)expect:(BOOL)fine or:(NSString *)problem {
+    checked++;
+    if (fine) { passed++; return; }
+    NSString *whole = [NSString stringWithFormat:@"%@ %@: %@", UIDevice.currentDevice.name, way, problem];
+    [failures addObject:whole];
+    [self log:[@"PROBLEM " stringByAppendingString:whole]];
+}
+
+- (NSArray<UIControl *> *)controlsIn:(UIView *)view {
+    NSMutableArray *found = [NSMutableArray new];
+    for (UIView *each in view.subviews) {
+        if ([each isKindOfClass:UIControl.class]) [found addObject:each];
+        else [found addObjectsFromArray:[self controlsIn:each]];
+    }
+    return found;
+}
+
+/// Every button is on screen, big enough, clear of the others, and gets its own taps.
+- (void)checkCard:(NSString *)what buttons:(NSUInteger)count {
+    UIWindow *window = self.window;
+    CGRect safe = CGRectInset(UIEdgeInsetsInsetRect(window.bounds, window.safeAreaInsets), -0.5, -0.5);
+    CGRect card = [menu.card convertRect:menu.card.bounds toView:window];
+    [self expect:menu.isOpen or:[what stringByAppendingString:@" isn't open"]];
+    [self expect:CGRectContainsRect(safe, card) or:[NSString stringWithFormat:@"%@ runs off the screen: %@ in %@", what, NSStringFromCGRect(card), NSStringFromCGRect(safe)]];
+    NSArray<UIControl *> *all = [self controlsIn:menu.card];
+    [self expect:all.count == count or:[NSString stringWithFormat:@"%@ has %lu buttons, not %lu", what, (unsigned long)all.count, (unsigned long)count]];
+    for (UIControl *one in all) {
+        CGRect place = [one convertRect:one.bounds toView:window];
+        NSString *name = one.accessibilityLabel ?: @"a button";
+        [self expect:CGRectContainsRect(CGRectInset(card, -0.5, -0.5), place) or:[name stringByAppendingString:@" sticks out of the menu"]];
+        [self expect:place.size.width >= 44 && place.size.height >= 44 or:[name stringByAppendingString:@" is too small"]];
+        UIView *hit = [window hitTest:CGPointMake(CGRectGetMidX(place), CGRectGetMidY(place)) withEvent:nil];
+        [self expect:hit == one || [hit isDescendantOfView:one] or:[name stringByAppendingString:@" doesn't get its own taps"]];
+        for (UIControl *other in all) if (other != one) {
+            [self expect:!CGRectIntersectsRect(CGRectInset(place, 0.5, 0.5), [other convertRect:other.bounds toView:window]) or:[NSString stringWithFormat:@"%@ and %@ overlap", name, other.accessibilityLabel]];
+        }
+    }
+}
+
+- (UIButton *)button:(NSString *)label {
+    for (UIControl *one in [self controlsIn:menu.card]) if ([one.accessibilityLabel isEqualToString:label] || ([one isKindOfClass:UIButton.class] && [[(UIButton *)one currentTitle] isEqualToString:label])) return (UIButton *)one;
+    return nil;
+}
+
+- (void)place:(CGPoint)share {
+    UIWindow *window = self.window;
+    CGRect area = CGRectInset(UIEdgeInsetsInsetRect(window.bounds, window.safeAreaInsets), 27, 27);
+    house.center = CGPointMake(CGRectGetMinX(area) + share.x * area.size.width, CGRectGetMinY(area) + share.y * area.size.height);
+}
+
+- (void)turn:(UIInterfaceOrientationMask)mask name:(NSString *)name {
+    way = name;
+    [self on:^{
+        self->screen.way = mask;
+        [self->screen setNeedsUpdateOfSupportedInterfaceOrientations];
+        [self.window.windowScene requestGeometryUpdateWithPreferences:[[UIWindowSceneGeometryPreferencesIOS alloc] initWithInterfaceOrientations:mask] errorHandler:^(NSError *error) {}];
+    }];
+    for (int i = 0; i < 40; i++) {
+        __block BOOL there = NO;
+        [self on:^{ CGSize size = self.window.bounds.size; there = (size.width > size.height) == (mask != UIInterfaceOrientationMaskPortrait); }];
+        if (there) break;
+        [self wait:0.25];
+    }
+    [self wait:1.5];
+}
+
+- (void)run {
+    [self wait:2];
+    [self log:[NSString stringWithFormat:@"device %@, iOS %@", UIDevice.currentDevice.name, UIDevice.currentDevice.systemVersion]];
+    for (NSString *turned in @[@"sideways", @"upright"]) {
+        BOOL upright = [turned isEqualToString:@"upright"];
+        [self turn:upright ? UIInterfaceOrientationMaskPortrait : UIInterfaceOrientationMaskLandscapeRight name:turned];
+        // The house can be dragged anywhere, so the menu has to fit from anywhere
+        for (NSValue *spot in @[@(CGPointMake(0, 0)), @(CGPointMake(1, 0)), @(CGPointMake(0.5, 0.5)), @(CGPointMake(0, 1)), @(CGPointMake(1, 1)), @(CGPointMake(0, 0.3))]) {
+            [self on:^{ [self place:spot.CGPointValue]; [self->menu open]; }];
+            [self wait:0.4];
+            [self on:^{
+                [self checkCard:[NSString stringWithFormat:@"the menu, opened from %@,", NSStringFromCGPoint(spot.CGPointValue)] buttons:3];
+                CGRect card = [self->menu.card convertRect:self->menu.card.bounds toView:self.window];
+                [self expect:!CGRectIntersectsRect(card, self->house.frame) or:[@"the menu covers the house at " stringByAppendingString:NSStringFromCGPoint(spot.CGPointValue)]];
+            }];
+        }
+        [self snap:@"menu"];
+        [self on:^{ self->menu.recording = YES; [self->menu open]; }];
+        [self wait:0.4];
+        [self on:^{ [self expect:[self button:@"Stop"] != nil or:@"the menu doesn't offer Stop while recording"]; self->menu.recording = NO; }];
+        [self on:^{ [self->menu openFilters]; }];
+        [self wait:0.5];
+        [self on:^{ [self checkCard:@"the filters" buttons:L2TVCount + 2]; }];
+        [self on:^{ [self expect:self->menu.style == L2TVNormal && !self->menu.glass or:@"a filter was on before one was picked"]; }];
+        [self snap:@"filters"];
+        [self on:^{ [[self button:@"Arcade"] sendActionsForControlEvents:UIControlEventTouchUpInside]; }];
+        [self wait:0.5];
+        [self on:^{ [self expect:self->menu.isOpen && self->menu.style == L2TVArcade or:@"picking a filter didn't put it on with the menu still open"]; }];
+        [self snap:@"filters-arcade"];
+        [self on:^{ [self->menu close]; }];
+        [self wait:0.4];
+        for (NSInteger style = L2TVArcade; style < L2TVCount; style++) {
+            [self on:^{ self->menu.style = style; }];
+            [self wait:0.7];
+            [self on:^{
+                NSString *name = L2TVName(style);
+                UIWindow *window = self.window;
+                [self expect:self->screen.view.layer.filters.count > 0 or:[name stringByAppendingString:@" didn't change the game's picture"]];
+                [self expect:CGRectEqualToRect(self->menu.glass.frame, window.bounds) && !self->menu.glass.hidden or:[name stringByAppendingString:@" doesn't cover the screen"]];
+                [self expect:window.subviews.lastObject == self->house or:[name stringByAppendingString:@" is over the house"]];
+                CGPoint middle = CGPointMake(CGRectGetMidX(window.bounds), CGRectGetMidY(window.bounds));
+                [self expect:[window hitTest:middle withEvent:nil] == self->screen.view or:[name stringByAppendingString:@" takes the game's taps"]];
+                [self expect:[window hitTest:self->house.center withEvent:nil] == self->house or:[name stringByAppendingString:@" takes the house's taps"]];
+            }];
+            if (!upright || style == L2TVArcade || style == L2TVTape) [self snap:[NSString stringWithFormat:@"style-%@", [L2TVName(style) stringByReplacingOccurrencesOfString:@" " withString:@"-"]]];
+        }
+        [self on:^{ self->menu.style = L2TVNormal; }];
+        [self wait:0.4];
+        [self on:^{ [self expect:self->screen.view.layer.filters.count == 0 && self->menu.glass.hidden or:@"Normal left something on the picture"]; }];
+        [self on:^{ [self->menu say:@"Saved to Recordings in the launcher"]; }];
+        [self wait:0.5];
+        [self snap:@"normal"];
+    }
+    way = @"turning";
+    [self on:^{ self->menu.style = L2TVAnalog; [self->menu open]; }];
+    [self turn:UIInterfaceOrientationMaskLandscapeRight name:@"turning"];
+    [self on:^{ [self->menu keep]; }];
+    [self wait:0.6];
+    [self on:^{
+        [self expect:!self->menu.isOpen or:@"the menu stayed open in the wrong place after the phone was turned"];
+        [self expect:CGRectEqualToRect(self->menu.glass.frame, self.window.bounds) or:@"the filter didn't turn with the phone"];
+    }];
+    NSDictionary *report = @{@"passed": @(passed), @"failed": @(failures.count), @"failures": failures, @"layoutChecked": @0, @"layoutProblems": @[], @"measures": @[]};
+    [[NSJSONSerialization dataWithJSONObject:report options:0 error:nil] writeToURL:[self.docs URLByAppendingPathComponent:@"report.json"] atomically:YES];
+    [@"done" writeToURL:[self.docs URLByAppendingPathComponent:@"done"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
+}
+@end
+
+int main(int argc, char *argv[]) {
+    @autoreleasepool { return UIApplicationMain(argc, argv, nil, NSStringFromClass(Tests.class)); }
+}

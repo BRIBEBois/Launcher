@@ -618,6 +618,7 @@ static NSString* invokeAppMain(NSString *selectedApp, NSString *selectedContaine
     BOOL hookDlopen = !isSideStore && !isSharedBundle && isLiveProcess && (signedByLauncher() || LCSharedUtils.certificatePassword);
     DyldHooksInit([guestAppInfo[@"hideLiveContainer"] boolValue], hookDlopen, [guestAppInfo[@"spoofSDKVersion"] unsignedIntValue]);
     if (hookDlopen) L2BundleLoadingInit();
+    if (isLiveProcess && !isSideStore) L2RestInit();
     
     if([guestContainerInfo[@"spoofIdentifierForVendor"] boolValue]) {
         NSString* idForVendorStr = guestContainerInfo[@"spoofedIdentifierForVendor"];

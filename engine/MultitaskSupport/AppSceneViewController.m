@@ -15,9 +15,11 @@
 #import "Localization.h"
 #import "LCSharedUtils.h"
 #import "../LiveContainer/L2Trail.h"
+#import "../LiveContainer/Tweaks/L2Recorder.h"
 #import "utils.h"
 #import "UIKitPrivate+MultitaskSupport.h"
 #import <dlfcn.h>
+#import <AVFoundation/AVFoundation.h>
 
 /// A token that lets the game's process into one of the launcher's folders. nil when iOS won't give one.
 static NSString *L2IssueFolder(NSString *path) {
@@ -518,6 +520,51 @@ static NSString *L2IssueFolder(NSString *path) {
         // The two hold each other, so let go once the reason has had time to come in
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ self.delegate = nil; });
         [MultitaskManager unregisterMultitaskContainerWithContainer:self.dataUUID];
+    });
+}
+
+- (void)tellGame:(NSString *)word {
+    CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), (__bridge CFStringRef)L2RestName(self.pid, word), NULL, NULL, true);
+}
+
+- (void)recordAs:(NSString *)title {
+    __weak typeof(self) weakSelf = self;
+    [L2Recorder.shared toggleFor:self.bundleId title:title tell:^(NSString *word, NSString *note) {
+        AppSceneViewController *game = weakSelf;
+        if (!game.isAppRunning) return;
+        [game tellGame:word];
+        if (!note.length || game.resting) return;
+        NSURL *root = [NSFileManager.defaultManager containerURLForSecurityApplicationGroupIdentifier:[LCSharedUtils appGroupID]];
+        NSURL *file = [root URLByAppendingPathComponent:@"Library/StrataControls/note.txt"];
+        if ([note writeToURL:file atomically:YES encoding:NSUTF8StringEncoding error:nil]) [game tellGame:@"note"];
+    }];
+}
+
+- (void)setResting:(BOOL)resting {
+    if (_resting == resting) return;
+    _resting = resting;
+    if (resting) [L2Recorder.shared stopThen:nil];
+    if (!self.isAppRunning) return;
+    [self tellGame:resting ? @"away" : @"back"];
+    FBScene *scene = self.presenter.scene;
+    if (scene) {
+        L2KeepSceneBack(scene, resting);
+        [scene updateSettingsWithBlock:^(UIMutableApplicationSceneSettings *settings) {
+            settings.foreground = !resting;
+            if (!resting) settings.deactivationReasons = 0;
+        }];
+    }
+    L2TrailAdd(resting ? @"Launcher: put the game away" : @"Launcher: brought the game back");
+    __weak typeof(self) weakSelf = self;
+    if (!resting) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 1200 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+            if (!weakSelf.resting && weakSelf.isAppRunning && UIApp.applicationState == UIApplicationStateActive) [weakSelf tellGame:@"wake"];
+        });
+        return;
+    }
+    // A game that plays on by itself has its sound switched off
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 1600 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+        if (weakSelf.resting && weakSelf.isAppRunning && AVAudioSession.sharedInstance.isOtherAudioPlaying) [weakSelf tellGame:@"hush"];
     });
 }
 

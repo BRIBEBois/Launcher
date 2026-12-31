@@ -23,6 +23,10 @@ struct OneApp: SwiftUI.App {
                 .onReceive(NotificationCenter.default.publisher(for: EngineHost.stopped)) { note in
                     if let game = EngineHost.shared.lastWords(note) { store.stoppedInside(game) }
                 }
+                .onReceive(NotificationCenter.default.publisher(for: EngineHost.recorded)) { note in
+                    // In a game, its menu says so instead
+                    if !EngineHost.shared.showing, let said = note.userInfo?["note"] as? String { store.show(said, seconds: 5) }
+                }
                 .onOpenURL { url in
                     guard url.isFileURL else { return }
                     if ["ipa", "tipa"].contains(url.pathExtension.lowercased()) { Task { await store.addInside(url) } }

@@ -1,0 +1,35 @@
+#import <UIKit/UIKit.h>
+NS_ASSUME_NONNULL_BEGIN
+
+/// How the picture looks. Every game starts with its own picture, and a style is only ever put on by hand.
+typedef NS_ENUM(NSInteger, L2TVStyle) {
+    L2TVNormal, L2TVArcade, L2TVAnalog, L2TVTape, L2TVMono, L2TVGreen, L2TVAmber, L2TVPocket, L2TVCount
+};
+NSString *L2TVName(L2TVStyle style);
+
+/// The glass over a picture: lines, static, dark edges. Touches go straight through it.
+@interface L2TVView : UIView
+@property(nonatomic) BOOL still;   // nothing moves, as in the small previews
+- (void)show:(L2TVStyle)style on:(UIView *)picture;
+@end
+
+/// The menu that opens from the small house over a game.
+@interface L2GameMenu : NSObject
+@property(nonatomic, copy, nullable) void (^home)(void);
+@property(nonatomic, copy, nullable) void (^record)(void);
+@property(nonatomic) BOOL recording;
+@property(nonatomic, readonly) BOOL isOpen;
+@property(nonatomic) L2TVStyle style;
+@property(nonatomic, readonly, nullable) UIView *cover, *card;
+@property(nonatomic, readonly, nullable) L2TVView *glass;
+- (instancetype)initWithButton:(UIView *)button;
+- (void)open;
+- (void)openFilters;
+- (void)close;
+/// Games build their screens at their own pace, so the glass and the menu are put back in their places now and then.
+- (void)keep;
+/// A line at the top of the screen that goes away by itself.
+- (void)say:(NSString *)words;
+@end
+
+NS_ASSUME_NONNULL_END

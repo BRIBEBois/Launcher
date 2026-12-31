@@ -1,0 +1,72 @@
+name: One app, inside a game
+
+on:
+  push:
+    branches: [claude/one-app]
+    paths: ['engine/LiveContainer/Tweaks/L2Screen.*', 'native/Sources/Recordings.swift', 'native/Sources/Views.swift', 'tests/tv/**', '.github/workflows/one-app-inside.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: one-app-inside
+  cancel-in-progress: true
+
+jobs:
+  # The menu and TV filters that show over a game, and the few launcher screens that go with games stored inside
+  inside:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Pick Xcode 26
+        run: |
+          XC="$(ls -d /Applications/Xcode_2[6-9]*.app 2>/dev/null | grep -v -i -E 'beta|release_candidate' | sort -V | tail -1 || true)"
+          sudo xcode-select -s "$XC/Contents/Developer"
+          xcodebuild -version
+
+      - name: Build both test apps
+        run: |
+          set -euo pipefail
+          SDK="$(xcrun --sdk iphonesimulator --show-sdk-path)"
+          ARCH="$(uname -m)"
+          plist() {   # <app> <bundle id> <program>
+            cp native/Info.plist "$1/Info.plist"
+            /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $2" -c "Set :CFBundleExecutable $3" -c "Set :CFBundleDisplayName Tests" \
+              -c "Delete :CFBundleSupportedPlatforms" -c "Add :CFBundleSupportedPlatforms array" -c "Add :CFBundleSupportedPlatforms:0 string iPhoneSimulator" \
+              -c "Add :UIDeviceFamily array" -c "Add :UIDeviceFamily:0 integer 1" "$1/Info.plist"
+          }
+          mkdir -p build/TV.app build/Launcher2Tests.app
+          xcrun --sdk iphonesimulator clang -fobjc-arc -fmodules -Wall -Wno-objc-method-access -target "$ARCH-apple-ios17.4-simulator" -isysroot "$SDK" \
+            -Iengine/LiveContainer/Tweaks tests/tv/main.m engine/LiveContainer/Tweaks/L2Screen.m -framework UIKit -framework QuartzCore -framework Metal -o build/TV.app/TV
+          plist build/TV.app io.github.bribebois.launcher2.tv TV
+          codesign --force --sign - build/TV.app
+          SRC=$(ls native/Sources/*.swift native/Shared/*.swift | grep -v '/App.swift$')
+          xcrun --sdk iphonesimulator swiftc -Onone -swift-version 5 -parse-as-library -module-name Launcher2 \
+            -target "$ARCH-apple-ios26.0-simulator" -sdk "$SDK" $SRC tests/AppTests.swift -o build/Launcher2Tests.app/Launcher2Tests
+          plist build/Launcher2Tests.app io.github.bribebois.launcher2.tests Launcher2Tests
+          codesign --force --sign - build/Launcher2Tests.app
+
+      - name: Try the menu and the filters
+        run: BID=io.github.bribebois.launcher2.tv bash tests/run-tests.sh build/TV.app results/tv
+
+      - name: Try the launcher's screens
+        run: ONLY=inside bash tests/run-tests.sh build/Launcher2Tests.app results/launcher
+
+      - name: Small copies of the pictures, in the log
+        if: always()
+        run: |
+          mkdir -p small
+          for f in results/*/shots/*.png; do
+            n="$(basename "$f" .png)"
+            sips -s format jpeg -s formatOptions 55 -Z 1100 "$f" --out "small/$n.jpg" > /dev/null 2>&1 || continue
+            echo "PICTURE $n $(base64 -i "small/$n.jpg" | tr -d '\n')"
+          done
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: inside
+          path: results
+          if-no-files-found: warn

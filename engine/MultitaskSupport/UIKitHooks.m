@@ -33,6 +33,11 @@ API_AVAILABLE(ios(17.0))
 - (void)hook__performUpdateWithoutActivation:(void (^)(UIMutableApplicationSceneSettings *settings, FBSSceneTransitionContext *context))updateBlock;
 @end
 
+static const void *L2SceneBack = &L2SceneBack;
+void L2KeepSceneBack(FBScene *scene, BOOL back) {
+    objc_setAssociatedObject(scene, L2SceneBack, back ? @YES : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
 /// Hook to fix safe area scaling and orientation. We use superview's safeAreaInsets because self one tends to bug out with certain scaling, and also allows us to customize safe area while in PiP mode later on.
 /// This hook applies across 18.0-27.0. 17.4+ is uncertain.
 API_AVAILABLE(ios(17.0))
@@ -47,6 +52,7 @@ void hook_FBScene_performUpdateWithoutActivation(FBScene* self, SEL _cmd, void (
     _UISceneHostingView *view = controller.sceneView;
     id wrappedBlock = ^(UIMutableApplicationSceneSettings *settings, FBSSceneTransitionContext *context) {
         updateBlock(settings, context);
+        if (objc_getAssociatedObject(self, L2SceneBack)) settings.foreground = NO;
         CGAffineTransform transform = view.transform;
         UIEdgeInsets orig = view.superview.safeAreaInsets;
         if(LCHasRemoteSheetProviderSelector && UIInterfaceOrientationIsLandscape(settings.interfaceOrientation)) {

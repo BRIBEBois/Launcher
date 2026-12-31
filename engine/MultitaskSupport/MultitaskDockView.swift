@@ -811,6 +811,7 @@ class AppInfoProvider {
                 NotificationCenter.default.post(name: Notification.Name("StrataLaunchFromControls"), object: nil)
                 return
             }
+            if action == "record" { vc.appSceneVC.record(as: vc.title ?? ""); return }
             hideControls()
             if action == "closeReopen" {
                 vc.closeWindow()

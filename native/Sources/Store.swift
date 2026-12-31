@@ -28,6 +28,7 @@ final class AppStore: ObservableObject {
     @Published var askAbout: PlaySession? = nil          // a long estimate to check with you
     @Published var saveChecks: [String: SaveCheck] = [:]  // what watched save values say, by achievement
     var host: GameHost? = nil                            // keeps and runs games inside; none in the installed-games version
+    @Published var stillOpen: Set<String> = []           // games inside that are open now, by their folder's name
     var savesDue = false                                 // a game inside was played, and its saves aren't copied yet
     var tracking = false
     var settling: Task<Void, Never>? = nil

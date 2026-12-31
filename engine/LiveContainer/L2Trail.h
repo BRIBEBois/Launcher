@@ -18,4 +18,8 @@ NSString *L2TrailText(void);
 /// The step that means there's something to see.
 extern NSString *const L2TrailWindow;
 
+/// What the launcher calls out to one game's process: "away", "back", "wake" or "hush" (Tweaks/L2Rest.m),
+/// and "recording", "idle" or "note" for its menu (StrataGuestControls.m).
+static inline NSString *L2RestName(int pid, NSString *word) { return [NSString stringWithFormat:@"io.github.bribebois.launcher2.game.%d.%@", pid, word]; }
+
 NS_ASSUME_NONNULL_END

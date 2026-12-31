@@ -56,6 +56,10 @@ protocol GameHost: AnyObject {
              progress: @escaping @MainActor (Double) -> Void) async throws -> HostedGame
     /// Opens a game.
     func open(_ key: String, progress: @escaping @MainActor (String) -> Void) async throws
+    /// Closes a game that's open, whether it's in front or put away.
+    func close(_ key: String) async throws
+    /// Where recorded gameplay is kept.
+    var recordings: URL? { get }
     /// Whether a game is in front of the launcher now.
     var showing: Bool { get }
     /// The folder a game keeps its data in. It's made if the game hasn't run yet.
@@ -88,6 +92,7 @@ extension AppStore {
             do {
                 try await host.open(key) { self?.busy = $0 }
                 self?.busy = nil
+                self?.lookWhatsOpen()
                 if let self, let i = self.games.firstIndex(where: { $0.id == id }) {
                     self.games[i].played = Date().timeIntervalSince1970 * 1000
                 }
@@ -108,12 +113,37 @@ extension AppStore {
     /// A game inside was closed or put away, and the launcher is showing again.
     func backFromInside() {
         withAnimation(.easeOut(duration: 0.3)) { launching = nil }
+        lookWhatsOpen()
         comeBack()   // adds the time up, then copies the saves
+    }
+
+    /// Games put away behind the launcher get a Close button beside Play.
+    func lookWhatsOpen() {
+        let now = Set(host?.stored.filter(\.running).map(\.key) ?? [])
+        if now != stillOpen { withAnimation(.easeOut(duration: 0.2)) { stillOpen = now } }
+    }
+
+    func isOpen(_ game: Game) -> Bool { game.hosted.map(stillOpen.contains) ?? false }
+
+    /// Shuts a game down for good. Playing it again starts it from the beginning.
+    func closeInside(_ game: Game) {
+        guard let host, let key = game.hosted, busy == nil else { return }
+        let title = game.title
+        busy = "Closing \(title)…"
+        Task { [weak self] in
+            var trouble: Error? = nil
+            do { try await host.close(key) } catch { trouble = error }
+            guard let self else { return }
+            self.busy = nil
+            self.lookWhatsOpen()
+            if let trouble { self.show("\(title) didn't close. \(trouble.localizedDescription)", seconds: 8) }
+        }
     }
 
     /// A game inside ended by itself: the launch screen goes, and this says what's known about why.
     func stoppedInside(_ stopped: StoppedGame) {
         withAnimation(.easeOut(duration: 0.2)) { launching = nil }
+        lookWhatsOpen()
         let title = games.first { $0.hosted == stopped.key }?.title ?? host?.stored.first { $0.key == stopped.key }?.title ?? "The game"
         show(stopped.words(title), seconds: 12)
     }

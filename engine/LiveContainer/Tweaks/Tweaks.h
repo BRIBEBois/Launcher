@@ -39,6 +39,8 @@ void bypass_seg_count_check(void (^block)(void));
 extern int l2Moves, l2MoveTrouble;
 /// Lets games load their own parts as bundles in their own process (L2BundleLoading.m).
 void L2BundleLoadingInit(void);
+/// Has a game pause when it's put away behind the launcher (L2Rest.m).
+void L2RestInit(void);
 /// Why a part of the game didn't load, if one didn't.
 NSString *L2BundleTrouble(void);
 

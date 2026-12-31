@@ -7,6 +7,7 @@
 //     and spreads across the screen sideways.
 //  4. Screenshots of the main screens, taken by the Mac, for a person to look over.
 
+import AVFoundation
 import SwiftUI
 import UIKit
 
@@ -588,6 +589,15 @@ final class TestRunner: ObservableObject {
         if let card, let title, title.minY < card.maxY - slack { issues.append("title overlaps the card") }
         if let card, let play, play.minY < card.maxY - slack { issues.append("play button overlaps the card") }
         if let title, let play, title.insetBy(dx: slack, dy: slack).intersects(play) { issues.append("title overlaps the play button") }
+        if let game = store?.selectedGame, store?.isOpen(game) == true, let close = find("close") {
+            for (name, other) in [("play button", play), ("options button", options), ("title", title), ("line under the title", line)] {
+                if let other, close.insetBy(dx: slack, dy: slack).intersects(other) { issues.append("the close button overlaps the \(name)") }
+            }
+            if close.minX < safe.minX - slack || close.maxX > safe.maxX + slack || close.minY < safe.minY - slack || close.maxY > safe.maxY + slack {
+                issues.append("the close button runs off the screen")
+            }
+            if close.height < 40 { issues.append("the close button is only \(Int(close.height)) high") }
+        }
         if let card, card.height < 70 || card.width < 40 { issues.append("card is tiny (\(Int(card.width))x\(Int(card.height)))") }
         if let card, abs(card.midX - safe.midX) > 3 { issues.append("the middle card is off centre (\(Int(card.midX)) vs \(Int(safe.midX)))") }
         if let card, let expected, abs(card.width - expected.card.width) > 2 || abs(card.height - expected.card.height) > 2 {
@@ -676,6 +686,63 @@ final class TestRunner: ObservableObject {
             check("\(device) \(way) fan outline \(outline.rawValue)")
         }
         store.settings.outline = nil
+        await insideTests(store, long: long, way: way)
+    }
+
+    /// What only the one-app version shows: Close beside Play on a game that's still open, and the recordings.
+    private func insideTests(_ store: AppStore, long: Game, way: String) async {
+        log("\(way): a game that's still open, and the recordings")
+        guard let i = store.games.firstIndex(where: { $0.id == long.id }) else { return }
+        let before = store.games[i].hosted
+        let host = TestHost()
+        store.host = host
+        store.games[i].hosted = "test.app"
+        host.isOpen = true
+        store.lookWhatsOpen()
+        for look in Look.all {
+            store.apply(look)
+            pick(store, carousel: .flat)
+            store.selection = long.id
+            await wait(0.4)
+            await checkAndShow("\(device) \(way) still open \(look.id)")
+        }
+        store.apply(Look.named("console"))
+        await wait(0.4)
+        expect(probes["close"] != nil, "\(device) \(way): an open game has no close button")
+        if let films = probes["films"], let window {
+            expect(films.width >= 40 && films.minX >= window.safeAreaInsets.left && films.maxX <= window.bounds.width - window.safeAreaInsets.right,
+                   "\(device) \(way): the recordings button is off the screen")
+        } else {
+            expect(false, "\(device) \(way): the recordings button is missing")
+        }
+        await snap("inside-\(way)-open")
+        store.closeInside(store.games[i])
+        await wait(0.8)
+        expect(probes["close"] == nil && store.busy == nil, "\(device) \(way): the close button stayed after the game closed")
+
+        store.page = .recordings
+        await wait(1)
+        await snap("inside-\(way)-no-recordings")
+        store.page = nil
+        await wait(0.8)
+        await host.film(game: "test.app", title: "An older name", began: Date(timeIntervalSinceNow: -7200), hue: 0.6)
+        await host.film(game: "gone.app", title: "Schedule I", began: Date(timeIntervalSinceNow: -90_000), hue: 0.05)
+        await host.film(game: "test.app", title: "An older name", began: Date(), hue: 0.33)
+        let films = GameRecording.all(in: host.recordings)
+        expect(films.count == 3 && films.allSatisfy { $0.size > 0 }, "the recordings weren't all found")
+        let shelves = RecordingShelf.sort(films, names: ["test.app": long.title])
+        expect(shelves.map(\.title) == [long.title, "Schedule I"] && shelves.first?.films.count == 2, "the recordings aren't sorted by game: \(shelves.map(\.title))")
+        expect(RecordingRow.clock(65) == "1:05" && RecordingRow.clock(3725) == "1:02:05", "a recording's length reads \(RecordingRow.clock(65)) and \(RecordingRow.clock(3725))")
+        store.page = .recordings
+        await wait(1.6)
+        await snap("inside-\(way)-recordings")
+        store.page = nil
+        await wait(0.8)
+        for film in films { try? film.remove() }
+        expect(((try? FileManager.default.contentsOfDirectory(atPath: host.folder.path)) ?? ["?"]).isEmpty, "a deleted recording left something behind")
+        store.games[i].hosted = before
+        store.host = nil
+        await wait(0.3)
     }
 
     // MARK: 3. Pictures
@@ -1205,6 +1272,16 @@ final class TestRunner: ObservableObject {
             finish()
             return
         }
+        if ProcessInfo.processInfo.environment["ONLY"] == "inside" {
+            for sideways in [false, true] {
+                pick(store, carousel: .flat)
+                await rotate(sideways)
+                await wait(1)
+                await insideTests(store, long: long, way: sideways ? "sideways" : "upright")
+            }
+            finish()
+            return
+        }
         if ProcessInfo.processInfo.environment["ONLY"] == "play" {
             await playtimeTests(store, long: long)
             finish()
@@ -1246,5 +1323,64 @@ final class TestRunner: ObservableObject {
         }
         log("done: \(passed) checks passed, \(failures.count) failed; \(layoutChecked) layouts checked, \(layoutProblems.count) with problems")
         try? "done".write(to: docs.appendingPathComponent("done"), atomically: true, encoding: .utf8)
+    }
+}
+
+// MARK: - A stand-in for the engine
+
+/// One game, stored inside, that can be open or not, and a folder of short films.
+@MainActor
+final class TestHost: GameHost {
+    var isOpen = false
+    let folder: URL = {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("recordings-" + UUID().uuidString)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder
+    }()
+
+    var stored: [HostedGame] { [HostedGame(key: "test.app", bundle: "test.game", title: "Test", version: "1.0", running: isOpen)] }
+    func needs() -> [HostNeed] { [] }
+    func load() async {}
+    func add(_ ipa: URL, over key: String?, same: @escaping @MainActor (HostedGame) async -> Bool,
+             before: @escaping @MainActor (HostedGame, String) async throws -> Void,
+             progress: @escaping @MainActor (Double) -> Void) async throws -> HostedGame { throw SaveTrouble("Not in the tests.") }
+    func open(_ key: String, progress: @escaping @MainActor (String) -> Void) async throws { isOpen = true }
+    func close(_ key: String) async throws { isOpen = false }
+    var recordings: URL? { folder }
+    var showing: Bool { false }
+    func saves(for key: String) throws -> URL { folder }
+    func remove(_ key: String, saves: Bool) throws {}
+    func wholeApp(_ key: String) -> Bool { false }
+    func setWholeApp(_ key: String, _ on: Bool) {}
+    func setupPages() -> AnyView { AnyView(EmptyView()) }
+
+    /// Two seconds of one colour, with its note beside it, like the engine leaves them.
+    func film(game: String, title: String, began: Date, hue: CGFloat) async {
+        let url = folder.appendingPathComponent(UUID().uuidString + ".mp4")
+        guard let writer = try? AVAssetWriter(outputURL: url, fileType: .mp4) else { return }
+        let size = CGSize(width: 640, height: 296)
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: size.width, AVVideoHeightKey: size.height])
+        let frames = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: nil)
+        writer.add(input)
+        writer.startWriting()
+        writer.startSession(atSourceTime: .zero)
+        for n in 0..<3 {
+            var buffer: CVPixelBuffer?
+            CVPixelBufferCreate(nil, Int(size.width), Int(size.height), kCVPixelFormatType_32BGRA, [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &buffer)
+            guard let buffer else { continue }
+            CVPixelBufferLockBaseAddress(buffer, [])
+            let context = CGContext(data: CVPixelBufferGetBaseAddress(buffer), width: Int(size.width), height: Int(size.height), bitsPerComponent: 8,
+                                    bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), space: CGColorSpaceCreateDeviceRGB(),
+                                    bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+            context?.setFillColor(UIColor(hue: hue, saturation: 0.7, brightness: 0.5 + 0.2 * CGFloat(n), alpha: 1).cgColor)
+            context?.fill(CGRect(origin: .zero, size: size))
+            CVPixelBufferUnlockBaseAddress(buffer, [])
+            while !input.isReadyForMoreMediaData { try? await Task.sleep(nanoseconds: 10_000_000) }
+            frames.append(buffer, withPresentationTime: CMTime(value: CMTimeValue(n), timescale: 1))
+        }
+        input.markAsFinished()
+        await writer.finishWriting()
+        let about: [String: Any] = ["game": game, "title": title, "began": began.timeIntervalSince1970]
+        try? JSONSerialization.data(withJSONObject: about).write(to: GameRecording.note(for: url))
     }
 }
