@@ -274,16 +274,17 @@ static OSStatus hum(void *ref, AudioUnitRenderActionFlags *flags, const AudioTim
     if (tone == heard) { loud = NO; [self log:@"the sound output never asks for anything"]; }
     NSURL *folder = [[NSURL fileURLWithPath:NSTemporaryDirectory()] URLByAppendingPathComponent:@"films"];
     [NSFileManager.defaultManager createDirectoryAtURL:folder withIntermediateDirectories:YES attributes:nil error:nil];
-    for (NSNumber *style in @[@(L2TVNormal), @(L2TVArcade), @(L2TVTape), @(L2TVPocket), @-1]) {
+    for (NSNumber *style in @[@(L2TVNormal), @(L2TVArcade), @(L2TVTape), @(L2TVPocket), @-1, @(-1 - L2TVArcade), @(-1 - L2TVPocket)]) {
         BOOL plain = style.integerValue < 0;
-        NSString *name = plain ? @"One colour" : L2TVName(style.integerValue);
+        L2TVStyle filter = plain ? (L2TVStyle)(-1 - style.integerValue) : (L2TVStyle)style.integerValue;
+        NSString *name = !plain ? L2TVName(filter) : filter == L2TVNormal ? @"One colour" : [@"One colour " stringByAppendingString:L2TVName(filter)];
         [self on:^{ ((GameView *)self->screen.view).plain = plain; }];
         [self wait:0.3];
         dispatch_semaphore_t done = dispatch_semaphore_create(0);
         __block BOOL works = NO;
         __block NSString *said = nil;
         [self on:^{
-            [L2Film.shared startIn:folder game:@"test.app" title:@"Test" style:^{ return plain ? L2TVNormal : (L2TVStyle)style.integerValue; } started:^(BOOL ok) { works = ok; dispatch_semaphore_signal(done); }];
+            [L2Film.shared startIn:folder game:@"test.app" title:@"Test" style:^{ return filter; } started:^(BOOL ok) { works = ok; dispatch_semaphore_signal(done); }];
         }];
         dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 4 * NSEC_PER_SEC));
         [self expect:works or:[name stringByAppendingString:@": the recording didn't start"]];
@@ -312,6 +313,27 @@ static OSStatus hum(void *ref, AudioUnitRenderActionFlags *flags, const AudioTim
         [self expect:size.width > size.height or:[name stringByAppendingString:@": the film of a sideways game is upright"]];
         if (loud) [self expect:sounds == 1 or:[name stringByAppendingString:@": the film has no sound"]];
         [self expect:frame != NULL or:[name stringByAppendingString:@": the film can't be played"]];
+        if (frame && plain) {
+            // One colour has to stay one colour from side to side, or the filter's fine lines are beating into wide bands
+            size_t w = CGImageGetWidth(frame), h = CGImageGetHeight(frame);
+            CGImageRef middle = CGImageCreateWithImageInRect(frame, CGRectMake(w / 4, h / 4, w / 2, h / 2));
+            UInt8 columns[48 * 4] = {0};
+            CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+            CGContextRef small = CGBitmapContextCreate(columns, 48, 1, 8, 48 * 4, space, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+            CGContextSetInterpolationQuality(small, kCGInterpolationHigh);
+            CGContextDrawImage(small, CGRectMake(0, 0, 48, 1), middle);
+            int most = 0;
+            for (int part = 0; part < 3; part++) {
+                int low = 255, high = 0;
+                for (int i = 1; i < 47; i++) { low = MIN(low, columns[i * 4 + part]); high = MAX(high, columns[i * 4 + part]); }
+                most = MAX(most, high - low);
+            }
+            [self log:[NSString stringWithFormat:@"%@: the colour changes by %d of 255 from side to side", name, most]];
+            [self expect:most < 12 or:[NSString stringWithFormat:@"%@: the film has bands in it, %d of 255 apart", name, most]];
+            CGContextRelease(small);
+            CGColorSpaceRelease(space);
+            CGImageRelease(middle);
+        }
         if (frame) {
             UIImage *image = [UIImage imageWithCGImage:frame];
             __block UIImageView *shown = nil;

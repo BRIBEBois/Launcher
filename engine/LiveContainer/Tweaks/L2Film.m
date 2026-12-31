@@ -86,6 +86,7 @@ static NSString *const program = @"\
 using namespace metal;\n\
 struct Look { float4 red, green, blue, one, two, three, screen; };\n\
 static float noise(float2 p, float t) { return fract(sin(dot(floor(p), float2(12.9898, 78.233)) + t * 7.13) * 43758.5453); }\n\
+// Lines, stripes and grid are a whole number of the film's own dots, or they'd beat against them as wide bands\n\
 kernel void film(texture2d<float, access::sample> from [[texture(0)]], texture2d<float, access::write> to [[texture(1)]],\n\
                  constant Look &l [[buffer(0)]], uint2 at [[thread_position_in_grid]]) {\n\
     constexpr sampler smooth(coord::normalized, address::clamp_to_edge, filter::linear);\n\
@@ -111,14 +112,16 @@ kernel void film(texture2d<float, access::sample> from [[texture(0)]], texture2d
         float torn = uv.y > 0.964 && uv.y < 0.992 ? 0.42 : (abs(uv.y - (1.03 - fract(t / 11) * 1.06)) < 0.0085 ? 0.22 : 0);\n\
         if (torn > 0) c = mix(c, float3(noise(p * float2(1, 1.5), t)), min(1.0, torn * noise(p + 37, t) * 2));\n\
     }\n\
+    float2 spot = float2(at) + 0.5, two = max(float2(2), round(2 * size / all));\n\
     if (l.one.x > 0) {\n\
-        float line = abs(fract(p.y / 2) - 0.5) * 2;\n\
+        float line = abs(fract(spot.y / two.y) - 0.5) * 2;\n\
         c *= 1 - l.one.x * pow(1 - line, 1.6);\n\
-        float stripe = floor(fract(p.x / 2 + (fract(p.y / 4) < 0.5 ? 0 : 0.5)) * 3);\n\
+        float three = max(3.0, round(two.x / 3) * 3);\n\
+        float stripe = floor(fract((spot.x + (fract(spot.y / two.y / 2) < 0.5 ? 0 : floor(three / 2))) / three) * 3);\n\
         c = mix(c, float3(stripe == 0, stripe == 1, stripe == 2), l.one.y);\n\
     }\n\
     if (l.one.z > 0) {\n\
-        float2 cell = fract(p / 2);\n\
+        float2 cell = fract(spot / two);\n\
         c = mix(c, float3(0.55, 0.62, 0.42), l.one.z * (min(cell.x, cell.y) < 0.17 ? 1 : 0.1));\n\
     }\n\
     if (l.three.z > 0 && uv.x / 0.55 + uv.y / 0.8 < 0.9) c += 0.05 * (1 - (uv.x / 0.55 + uv.y / 0.8) / 0.9) * (1 - c) + 0.01;\n\
