@@ -266,6 +266,7 @@ extension AchievementRule.Kind {
         case .early: return "Early morning"
         case .save: return "Something in its save"
         case .manual: return "I'll tick it off myself"
+        case .own: return "The game's own"
         }
     }
 
@@ -278,7 +279,7 @@ extension AchievementRule.Kind {
         }
     }
 
-    var counts: Bool { self != .save && self != .manual }
+    var counts: Bool { self != .save && self != .manual && self != .own }
 }
 
 struct AchievementEditor: View {

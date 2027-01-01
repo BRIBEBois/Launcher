@@ -30,6 +30,9 @@ final class EngineHost: GameHost {
             UserDefaults.standard.removeObject(forKey: "error")
             store.show("The last game didn't start. " + String(error.prefix(300)), seconds: 12)
         }
+#if targetEnvironment(simulator)
+        ReopenTest.startIfAsked(store)
+#endif
     }
 
     func load() async { await LiveContainerSwiftUIApp.loadLibrary() }
@@ -63,6 +66,9 @@ final class EngineHost: GameHost {
     private var hasCertificate: Bool { LCUtils.certificateData() != nil && LCSharedUtils.certificatePassword() != nil }
 
     func needs() -> [HostNeed] {
+#if targetEnvironment(simulator)
+        return []   // a test iPhone runs games without a certificate
+#else
         var list: [HostNeed] = []
         // iOS only lets an app signed for development run code from its own storage, so this goes for every game
         if !LCUtils.strataCanDebug() {
@@ -82,6 +88,7 @@ final class EngineHost: GameHost {
                                  detail: "Games stored inside have to be signed with the same certificate as Launcher 2. Add its .p12 file under Certificate below. It stays on this iPhone."))
         }
         return list
+#endif
     }
 
     func setupPages() -> AnyView { AnyView(EnginePages()) }

@@ -135,12 +135,12 @@ enum SaveReader {
 
     // MARK: Reading one file
 
-    static func values(in raw: Data, name: String) -> [SaveValue]? {
+    static func values(in raw: Data, name: String, most: Int = SaveReader.most) -> [SaveValue]? {
         guard let data = unpacked(raw), !data.isEmpty else { return nil }
         let head = data.prefix(64)
         if head.starts(with: Array("bplist".utf8)) || String(decoding: head, as: UTF8.self).contains("<?xml") {
             if let plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil) {
-                return flat(plist)
+                return flat(plist, most: most)
             }
             return nil
         }
@@ -148,7 +148,7 @@ enum SaveReader {
         var body = data
         if body.starts(with: [0xEF, 0xBB, 0xBF]) { body = body.dropFirst(3) }
         if let first = body.first(where: { ![0x20, 0x09, 0x0A, 0x0D].contains($0) }), first == UInt8(ascii: "{") || first == UInt8(ascii: "[") {
-            if let json = try? JSONSerialization.jsonObject(with: Data(body)) { return flat(json) }
+            if let json = try? JSONSerialization.jsonObject(with: Data(body)) { return flat(json, most: most) }
             // An .ini file can start with a [section] too
             if first == UInt8(ascii: "{") { return nil }
         }
@@ -201,7 +201,7 @@ enum SaveReader {
     }
 
     /// Every number, word and switch inside, with the path to each.
-    static func flat(_ object: Any) -> [SaveValue] {
+    static func flat(_ object: Any, most: Int = SaveReader.most) -> [SaveValue] {
         var out: [SaveValue] = []
         func add(_ value: Any, _ key: String, _ depth: Int) {
             guard out.count < most, depth <= deepest else { return }

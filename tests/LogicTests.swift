@@ -18,6 +18,7 @@ struct LogicTests {
         timing()
         hosted()
         saveBackups()
+        saveImports()
         totals()
         storage()
         changesByHand()

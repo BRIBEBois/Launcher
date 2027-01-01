@@ -58,6 +58,7 @@ struct AchievementRule: Codable, Equatable {
         case early       // between 5 and 8 AM
         case save        // a value in the save files
         case manual      // ticked off by hand
+        case own         // the game's own, found in its save or its log
         var id: String { rawValue }
     }
 
@@ -75,6 +76,7 @@ struct Achievement: Codable, Identifiable, Equatable {
     var rule = AchievementRule()
     var note: String? = nil          // the player's own description
     var custom = false
+    var picture: String? = nil       // the game's own picture for it, online
 
     /// What to do to unlock it, in words.
     func detail(_ gameTitle: String?) -> String {
@@ -110,6 +112,7 @@ struct Achievement: Codable, Identifiable, Equatable {
             case .changes: return "Change \(s.name) in \(title)"
             }
         case .manual: return one ? "Tick this off yourself in \(title)" : "Tick this off yourself"
+        case .own: return one ? "Found in \(title)" : "Found in a game"
         }
     }
 }
@@ -198,6 +201,9 @@ extension PlayLog {
             return AchievementProgress(value: check.met ? 1 : 0, goal: 1)
         case .manual:
             return AchievementProgress(value: ticked.contains(a.id) ? 1 : 0, goal: 1)
+        case .own:
+            guard let check = saves[a.id] else { return AchievementProgress(value: 0, goal: goal) }
+            return AchievementProgress(value: check.met ? goal : max(0, min(check.value ?? 0, goal * 0.999)), goal: goal)
         }
     }
 

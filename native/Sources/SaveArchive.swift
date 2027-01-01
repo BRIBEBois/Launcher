@@ -48,7 +48,7 @@ enum SaveArchive {
     static let launcherName = "launcher-backup.json"
 
     /// Never part of a save: caches, temporary files, and the engine's own note about the folder.
-    private static let never: Set<String> = ["tmp", "systemdata", "library/caches", "library/splashboard", "lccontainerinfo.plist"]
+    static let never: Set<String> = ["tmp", "systemdata", "library/caches", "library/splashboard", "lccontainerinfo.plist"]
 
     struct Plan: Equatable {
         var files: [String] = []        // paths inside the game's folder
@@ -196,6 +196,13 @@ enum SaveArchive {
         if let before, !now.files.isEmpty {
             try write([SaveSource(bundle: game.bundle, title: game.title, root: root)], to: before)
         }
+        do { try swap(root, out: now.files, in: paths, from: stage, aside: old) }
+        catch { throw SaveTrouble("The saves couldn't be put back, so the ones you had are still there. \(error.localizedDescription)") }
+    }
+
+    /// Takes files out of a game's folder and puts others in. If anything fails, the folder is left as it was.
+    static func swap(_ root: URL, out gone: [String], in paths: [String], from stage: URL, aside old: URL) throws {
+        let files = FileManager.default
         var movedOut: [String] = [], movedIn: [String] = []
         func move(_ path: String, _ from: URL, _ to: URL) throws {
             let target = to.appendingPathComponent(path)
@@ -203,12 +210,12 @@ enum SaveArchive {
             try files.moveItem(at: from.appendingPathComponent(path), to: target)
         }
         do {
-            for path in now.files { try move(path, root, old); movedOut.append(path) }
+            for path in gone { try move(path, root, old); movedOut.append(path) }
             for path in paths { try move(path, stage, root); movedIn.append(path) }
         } catch {
             for path in movedIn { try? files.removeItem(at: root.appendingPathComponent(path)) }
             for path in movedOut { try? move(path, old, root) }
-            throw SaveTrouble("The saves couldn't be put back, so the ones you had are still there. \(error.localizedDescription)")
+            throw error
         }
         try? files.removeItem(at: old)
     }
@@ -256,7 +263,8 @@ enum SaveKeeper {
     }
 }
 
-// MARK: - The zip format, without compression
+// MARK: - The zip format
+// Backups are written without compression. Zips from elsewhere, like the ones Files makes, can be read too.
 
 struct Checksum {
     private static let table: [UInt32] = (0..<256).map { i in
@@ -364,6 +372,8 @@ final class ZipReader {
         var size: Int
         var crc: UInt32
         fileprivate var at: Int
+        fileprivate var packed: Int     // how much room it takes in the zip
+        fileprivate var squeezed: Bool
     }
 
     private let file: FileHandle
@@ -390,10 +400,12 @@ final class ZipReader {
             guard p + 46 + name <= size else { throw SaveTrouble("This backup is damaged.") }
             let text = String(decoding: list[(p + 46)..<(p + 46 + name)], as: UTF8.self)
             if !text.hasSuffix("/") {
-                guard list.get16(p + 10) == 0, list.get32(p + 20) == list.get32(p + 24) else {
-                    throw SaveTrouble("This zip was packed again by another app. Use the file Launcher 2 made.")
+                let way = list.get16(p + 10), packed = list.get32(p + 20), full = list.get32(p + 24)
+                guard list.get16(p + 8) & 1 == 0 else { throw SaveTrouble("This zip is locked with a password.") }
+                guard way == 0 && packed == full || way == 8, full < 0xFFFF_FFFF, list.get32(p + 42) < 0xFFFF_FFFF else {
+                    throw SaveTrouble("This zip is packed in a way Launcher 2 can't open. In Files, hold the folder and tap Compress.")
                 }
-                entries.append(Entry(name: text, size: list.get32(p + 24), crc: UInt32(list.get32(p + 16)), at: list.get32(p + 42)))
+                entries.append(Entry(name: text, size: full, crc: UInt32(list.get32(p + 16)), at: list.get32(p + 42), packed: packed, squeezed: way == 8))
             }
             p += 46 + name + extra + note
         }
@@ -417,6 +429,13 @@ final class ZipReader {
         guard head.get32(0) == 0x0403_4B50 else { throw SaveTrouble("This backup is damaged.") }
         try file.seek(toOffset: UInt64(entry.at + 30 + head.get16(26) + head.get16(28)))
         var left = entry.size, sum = Checksum()
+        if entry.squeezed {
+            guard entry.size < 1 << 29, entry.packed < 1 << 29 else { throw SaveTrouble("“\(entry.name)” is too big to be a save.") }
+            guard let whole = Inflate.data(try exactly(entry.packed), size: entry.size) else { throw SaveTrouble("“\(entry.name)” in this backup is damaged.") }
+            sum.add(whole)
+            guard sum.value == entry.crc else { throw SaveTrouble("“\(entry.name)” in this backup is damaged.") }
+            return try take(whole)
+        }
         while left > 0 {
             let piece = try exactly(min(left, 1 << 20))
             sum.add(piece)
@@ -431,5 +450,113 @@ final class ZipReader {
         var out = Data()
         try read(entry) { out.append($0) }
         return out
+    }
+}
+
+/// Unpacks what other apps' zips are squeezed with (DEFLATE). It's checked against the zip's own checksum afterwards.
+enum Inflate {
+    private struct Codes {
+        var counts = [Int](repeating: 0, count: 16)
+        var symbols: [Int] = []
+
+        init(_ lengths: ArraySlice<Int>) {
+            symbols = [Int](repeating: 0, count: lengths.count)
+            for l in lengths { counts[l] += 1 }
+            counts[0] = 0
+            var at = [Int](repeating: 0, count: 16)
+            for i in 1..<16 { at[i] = at[i - 1] + counts[i - 1] }
+            for (symbol, l) in lengths.enumerated() where l != 0 { symbols[at[l]] = symbol; at[l] += 1 }
+        }
+    }
+
+    private static let lengthBase = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258]
+    private static let lengthExtra = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0]
+    private static let backBase = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145,
+                                   8193, 12289, 16385, 24577]
+    private static let backExtra = [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13]
+    private static let order = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15]
+    private static let plain = (Codes(([Int](repeating: 8, count: 144) + [Int](repeating: 9, count: 112) + [Int](repeating: 7, count: 24)
+                                       + [Int](repeating: 8, count: 8))[...]), Codes([Int](repeating: 5, count: 30)[...]))
+
+    /// nil when it's damaged or isn't exactly this long.
+    static func data(_ packed: Data, size: Int) -> Data? {
+        let input = [UInt8](packed)
+        var at = 0, held = 0, count = 0
+        var out = [UInt8]()
+        out.reserveCapacity(size)
+
+        func bits(_ n: Int) -> Int? {
+            while count < n {
+                guard at < input.count else { return nil }
+                held |= Int(input[at]) << count
+                at += 1; count += 8
+            }
+            let value = held & ((1 << n) - 1)
+            held >>= n; count -= n
+            return value
+        }
+        func symbol(_ codes: Codes) -> Int? {
+            var code = 0, first = 0, index = 0
+            for length in 1..<16 {
+                guard let bit = bits(1) else { return nil }
+                code |= bit
+                let here = codes.counts[length]
+                if code - here < first { return codes.symbols[index + code - first] }
+                index += here; first += here
+                first <<= 1; code <<= 1
+            }
+            return nil
+        }
+
+        var last = false
+        while !last {
+            guard let end = bits(1), let kind = bits(2) else { return nil }
+            last = end == 1
+            if kind == 0 {
+                held = 0; count = 0
+                guard at + 4 <= input.count else { return nil }
+                let length = Int(input[at]) | Int(input[at + 1]) << 8
+                at += 4
+                guard at + length <= input.count, out.count + length <= size else { return nil }
+                out.append(contentsOf: input[at..<(at + length)])
+                at += length
+                continue
+            }
+            var codes = plain
+            if kind == 2 {
+                guard let a = bits(5), let b = bits(5), let c = bits(4), a + 257 <= 286, b + 1 <= 30 else { return nil }
+                var lengths = [Int](repeating: 0, count: 19)
+                for i in 0..<(c + 4) { guard let l = bits(3) else { return nil }; lengths[order[i]] = l }
+                let list = Codes(lengths[...])
+                lengths = []
+                while lengths.count < a + 257 + b + 1 {
+                    guard let s = symbol(list) else { return nil }
+                    if s < 16 { lengths.append(s); continue }
+                    guard let more = bits(s == 16 ? 2 : s == 17 ? 3 : 7) else { return nil }
+                    if s == 16 {
+                        guard let before = lengths.last else { return nil }
+                        lengths += [Int](repeating: before, count: 3 + more)
+                    } else { lengths += [Int](repeating: 0, count: (s == 17 ? 3 : 11) + more) }
+                }
+                guard lengths.count == a + 257 + b + 1 else { return nil }
+                codes = (Codes(lengths[..<(a + 257)]), Codes(lengths[(a + 257)...]))
+            } else if kind == 3 { return nil }
+            while true {
+                guard let s = symbol(codes.0) else { return nil }
+                if s == 256 { break }
+                if s < 256 {
+                    guard out.count < size else { return nil }
+                    out.append(UInt8(s))
+                    continue
+                }
+                guard s - 257 < lengthBase.count, let more = bits(lengthExtra[s - 257]), let d = symbol(codes.1), d < backBase.count,
+                      let far = bits(backExtra[d]) else { return nil }
+                let length = lengthBase[s - 257] + more, back = backBase[d] + far
+                guard back <= out.count, out.count + length <= size else { return nil }
+                let from = out.count - back
+                for i in 0..<length { out.append(out[from + i]) }
+            }
+        }
+        return out.count == size ? Data(out) : nil
     }
 }
