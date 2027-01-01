@@ -65,5 +65,10 @@ extension LogicTests {
         plist("Games/Mario/LCContainerInfo.plist", ["launcher2CameFrom": "CODE-M"])
         plist("Applications/m.app/LCAppInfo.plist", ["LCContainers": [["folderName": "CODE-M", "name": "Mine"]]])
         expect(GameFolders.tidy(docs: docs) == ["Mario"] && folder("m.app") == ["Mario"], "a move that was cut short, and the last one")
+
+        // Every game's folder has a place for files of its own, and a folder someone made there is left alone
+        try? files.createDirectory(at: docs.appendingPathComponent("Games/Mine"), withIntermediateDirectories: true)
+        GameFolders.neat(docs: docs)
+        expect(there("Games/Mario/Documents") && !there("Games/Mine/Documents") && there("Games/Mario/LCContainerInfo.plist"), "its Documents folder is there from the start")
     }
 }

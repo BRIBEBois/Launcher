@@ -97,6 +97,31 @@ enum GameFolders {
         return done
     }
 
+    /// What only the launcher needs, at the top and inside each game's folder.
+    private static let parts = ["Applications", "Data", "Tweaks", "Artwork", "Strata3", "StrataJIT"]
+    private static let inside = ["Library", "SystemData", "tmp", card]
+
+    /// Leaves only what people look for showing in Files: Games, a folder for each game, and the game's Documents in it.
+    /// The rest stays where it is and works as before, and Files just doesn't list it. Anything else there was put there by
+    /// someone, so it stays in sight.
+    static func neat(docs: URL) {
+        let games = docs.appendingPathComponent(place), files = FileManager.default
+        for part in parts { hide(docs.appendingPathComponent(part)) }
+        for name in (try? files.contentsOfDirectory(atPath: games.path)) ?? [] {
+            let game = games.appendingPathComponent(name)
+            guard files.fileExists(atPath: game.appendingPathComponent(card).path) else { continue }   // not one of ours
+            for part in inside { hide(game.appendingPathComponent(part)) }
+            try? files.createDirectory(at: game.appendingPathComponent("Documents"), withIntermediateDirectories: true)
+        }
+    }
+
+    private static func hide(_ url: URL) {
+        var place = url, marks = URLResourceValues()
+        guard FileManager.default.fileExists(atPath: url.path), (try? url.resourceValues(forKeys: [.isHiddenKey]))?.isHidden != true else { return }
+        marks.isHidden = true
+        try? place.setResourceValues(marks)
+    }
+
     /// Folders that were moved while their games didn't hear of it: the old code, and the name they have now.
     private static func halfway(_ new: URL) -> [String: String] {
         var out: [String: String] = [:]
