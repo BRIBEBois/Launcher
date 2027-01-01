@@ -9,7 +9,7 @@ let maker = AVAssetImageGenerator(asset: asset)
 maker.requestedTimeToleranceBefore = .zero
 maker.requestedTimeToleranceAfter = .zero
 maker.maximumSize = CGSize(width: 120, height: 260)
-let length = CMTimeGetSeconds(asset.duration), step = 1.0 / 30
+let length = CMTimeGetSeconds(asset.duration), step = 1.0 / 20
 let space = CGColorSpace(name: CGColorSpace.sRGB)!
 
 func name(_ image: CGImage) -> String {
