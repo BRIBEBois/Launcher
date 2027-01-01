@@ -5,6 +5,16 @@
 @import QuartzCore;
 @import AVFoundation;
 
+/// Who sent it somewhere else, and what its screen was told. Only the first times, because it's a lot.
+static void why(NSString *what) {
+    static int times;
+    NSLog(@"GAME %@", what);
+    if (times++ > 1) return;
+    id scene = [UIApplication.sharedApplication.connectedScenes.anyObject valueForKey:@"_FBSScene"], settings = [scene valueForKey:@"settings"];
+    printf("WHY front %s, reasons %s\n", [[settings valueForKey:@"foreground"] description].UTF8String, [[settings valueForKey:@"deactivationReasons"] description].UTF8String);
+    for (NSString *line in NSThread.callStackSymbols) printf("WHY %s\n", [line stringByReplacingOccurrencesOfString:@"   " withString:@" "].UTF8String);
+}
+
 @interface Picture : UIView
 @end
 @implementation Picture
@@ -48,8 +58,8 @@
     self.clock = [CADisplayLink displayLinkWithTarget:self selector:@selector(draw)];
     [self.clock addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
 }
-- (void)applicationWillResignActive:(UIApplication *)app { NSLog(@"GAME inactive"); }
-- (void)applicationDidEnterBackground:(UIApplication *)app { NSLog(@"GAME background"); self.clock.paused = YES; }
+- (void)applicationWillResignActive:(UIApplication *)app { why(@"inactive"); }
+- (void)applicationDidEnterBackground:(UIApplication *)app { why(@"background"); self.clock.paused = YES; }
 - (void)applicationWillEnterForeground:(UIApplication *)app { NSLog(@"GAME foreground"); self.clock.paused = NO; }
 - (void)applicationWillTerminate:(UIApplication *)app { NSLog(@"GAME will terminate"); }
 - (void)draw {

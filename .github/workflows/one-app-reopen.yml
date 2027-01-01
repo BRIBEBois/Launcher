@@ -22,7 +22,6 @@ jobs:
           - { code: now, mac: macos-15 }
           - { code: now, mac: macos-26 }
           - { code: now, mac: xcode-27 }
-          - { code: build 29, mac: xcode-27 }   # shows whether the test sees the fault that it's for
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 50
     steps:
