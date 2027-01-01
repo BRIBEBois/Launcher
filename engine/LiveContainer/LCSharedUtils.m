@@ -548,6 +548,12 @@ NSString* FBSOpenApplicationOptionKeyPayloadURL = @"__PayloadURL";
     [lcUserDefaults removeObjectForKey:dataUUID];
 }
 
++ (NSString*)gameFolder:(NSString*)name inDocuments:(NSString*)docs {
+    NSString *new = [[docs stringByAppendingPathComponent:@"Games"] stringByAppendingPathComponent:name];
+    NSString *old = [[docs stringByAppendingPathComponent:@"Data/Application"] stringByAppendingPathComponent:name];
+    return access(new.fileSystemRepresentation, F_OK) != 0 && access(old.fileSystemRepresentation, F_OK) == 0 ? old : new;
+}
+
 + (NSString*)findDefaultContainerWithBundleId:(NSString*)bundleId {
     // find app's default container
     NSURL* appGroupFolder = [[LCSharedUtils appGroupPath] URLByAppendingPathComponent:@"LiveContainer"];

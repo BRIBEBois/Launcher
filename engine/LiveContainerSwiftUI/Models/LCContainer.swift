@@ -36,7 +36,7 @@ class LCContainer : ObservableObject, Hashable {
         if isShared {
             return LCPath.lcGroupDataPath.appendingPathComponent("\(folderName)")
         } else {
-            return LCPath.dataPath.appendingPathComponent("\(folderName)")
+            return GameFolders.folder(folderName, docs: LCPath.docPath)
         }
     }
     private var infoDictUrl : URL {

@@ -41,7 +41,7 @@ class AppInfoProvider {
         let searchPaths = [
             "\(appGroupPath)/LiveContainer/Data/Application/\(dataUUID)/LCAppInfo.plist",
             "\(appGroupPath)/Containers/\(dataUUID)/LCAppInfo.plist",
-            "\(FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first?.path ?? "")/Data/Application/\(dataUUID)/LCAppInfo.plist"
+            LCSharedUtils.gameFolder(dataUUID, inDocuments: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first?.path ?? "") + "/LCAppInfo.plist"
         ]
         
         for path in searchPaths {

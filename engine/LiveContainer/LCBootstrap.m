@@ -520,7 +520,7 @@ static NSString* invokeAppMain(NSString *selectedApp, NSString *selectedContaine
         newHomePath = [NSString stringWithFormat:@"%@/Data/Application/%@", appGroupFolder.path, dataUUID];
         
     } else {
-        newHomePath = [NSString stringWithFormat:@"%@/Data/Application/%@", docPath, dataUUID];
+        newHomePath = [LCSharedUtils gameFolder:dataUUID inDocuments:docPath];
     }
     
     
@@ -872,7 +872,7 @@ int LiveContainerMain(int argc, char *argv[]) {
             preferencesTo = [LCSharedUtils.appGroupPath.path stringByAppendingPathComponent:[NSString stringWithFormat:@"LiveContainer/Data/Application/%@/Library/Preferences", lastLaunchDataUUID]];
         } else {
             NSString *docPath = [NSString stringWithFormat:@"%s/Documents", getenv("LC_HOME_PATH")];
-            preferencesTo = [docPath stringByAppendingPathComponent:[NSString stringWithFormat:@"Data/Application/%@/Library/Preferences", lastLaunchDataUUID]];
+            preferencesTo = [[LCSharedUtils gameFolder:lastLaunchDataUUID inDocuments:docPath] stringByAppendingPathComponent:@"Library/Preferences"];
         }
         // recover preferences
         // this is not needed anymore, it's here for backward competability

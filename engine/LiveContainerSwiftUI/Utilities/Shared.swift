@@ -17,7 +17,7 @@ struct LCPath {
         return fm.urls(for: .documentDirectory, in: .userDomainMask).last!
     }()
     public static let bundlePath = docPath.appendingPathComponent("Applications")
-    public static let dataPath = docPath.appendingPathComponent("Data/Application")
+    public static let dataPath = docPath.appendingPathComponent(GameFolders.place)
     public static let appGroupPath = docPath.appendingPathComponent("Data/AppGroup")
     public static let tweakPath = docPath.appendingPathComponent("Tweaks")
     

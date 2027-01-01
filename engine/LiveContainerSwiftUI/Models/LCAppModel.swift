@@ -422,12 +422,13 @@ class LCAppModel: ObservableObject, Hashable {
     func ensureContainer() {
         guard uiContainers.isEmpty, let identifier = appInfo.bundleIdentifier() else { return }
         let used = Set(DataManager.shared.model.apps.flatMap { $0.uiContainers.map(\.folderName) })
-        let kept = ((try? FileManager.default.contentsOfDirectory(atPath: LCPath.dataPath.path)) ?? []).first { name in
+        let places = [LCPath.dataPath, LCPath.docPath.appendingPathComponent(GameFolders.before)]
+        let kept = places.flatMap { (try? FileManager.default.contentsOfDirectory(atPath: $0.path)) ?? [] }.first { name in
             guard !used.contains(name) else { return false }
-            let info = NSDictionary(contentsOf: LCPath.dataPath.appendingPathComponent(name).appendingPathComponent("LCContainerInfo.plist"))
+            let info = NSDictionary(contentsOf: GameFolders.folder(name, docs: LCPath.docPath).appendingPathComponent("LCContainerInfo.plist"))
             return info?["appIdentifier"] as? String == identifier
         }
-        let newName = kept ?? NSUUID().uuidString
+        let newName = kept ?? (uiIsShared ? NSUUID().uuidString : GameFolders.free(appInfo.displayName(), in: LCPath.dataPath))
         let newContainer = LCContainer(folderName: newName, name: newName, isShared: uiIsShared)
         if kept != nil { newContainer.loadName() }
         uiContainers.append(newContainer)

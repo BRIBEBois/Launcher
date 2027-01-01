@@ -22,6 +22,7 @@ final class EngineHost: GameHost {
         guard store.host == nil else { return }
         FilePicker.inPlace = L2FixFilePicker()   // before anything can be picked
         sweep()
+        GameFolders.tidy(docs: LCPath.docPath)   // before anything looks at a game's folder
         await load()
         store.objectWillChange.send()
         store.host = self
