@@ -6,7 +6,7 @@ APP="$1"; OUT="$2"; IOS="$3"; BID=io.github.bribebois.launcher2.one
 mkdir -p "$OUT" && OUT="$(cd "$OUT" && pwd)"   # the simulator opens the output files itself, from a folder of its own
 at() { echo "[$((SECONDS / 60)):$(printf %02d $((SECONDS % 60)))] $*"; }
 lim() { perl -e 'alarm shift; exec @ARGV or exit 127' "$@"; }   # ends a command that takes too long
-RUNTIME="$(xcrun simctl list runtimes | grep "^iOS $IOS " | awk '{print $NF}' | head -1)"
+RUNTIME="$(xcrun simctl list runtimes | grep "^iOS $IOS[. ]" | grep -v iPhone | awk '{print $NF}' | tail -1)"   # 27.0, or 26 for the newest of those
 DEV=$(xcrun simctl create "Reopen" "iPhone 17 Pro Max" "$RUNTIME") || { echo "no such iPhone"; exit 1; }
 at "starting iOS $IOS on $DEV"
 lim 60 xcrun simctl boot "$DEV"

@@ -2,7 +2,7 @@ name: One app, playing again after Close
 
 on:
   push:
-    branches: [claude/one-app]
+    branches: [claude/one-app, claude/one-app-try]
     paths: ['tests/reopen/**', 'engine/MultitaskSupport/**', 'engine/LiveProcess/**', 'engine/LiveContainer/**', 'engine/LiveContainerSwiftUI/Launcher2/**', '.github/workflows/one-app-reopen.yml']
 
 permissions:
@@ -19,7 +19,8 @@ jobs:
       fail-fast: false
       matrix:
         code: [now, build 29]   # the second shows whether the test sees the fault that it's for
-    runs-on: xcode-27
+        mac: [macos-26, xcode-27]
+    runs-on: ${{ matrix.mac }}
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@v5
@@ -35,6 +36,7 @@ jobs:
           set -uo pipefail
           ls -d /Applications/Xcode*.app
           XC="$(ls -d /Applications/Xcode_27*.app 2>/dev/null | grep -v -i -E 'beta|release_candidate' | sort -V | tail -1 || true)"
+          [ "${{ matrix.mac }}" = macos-26 ] && XC="$(ls -d /Applications/Xcode_26*.app | grep -v -i -E 'beta|release_candidate' | sort -V | tail -1)"
           [ -n "$XC" ] && sudo xcode-select -s "$XC/Contents/Developer"
           xcodebuild -version; xcrun simctl list runtimes
           SDK="$(xcrun --sdk iphonesimulator --show-sdk-path)"
@@ -67,7 +69,7 @@ jobs:
 
       - name: Try it
         timeout-minutes: 22
-        run: bash tests/reopen/run.sh derived/Build/Products/Debug-iphonesimulator/LiveContainer.app results 27.0
+        run: bash tests/reopen/run.sh derived/Build/Products/Debug-iphonesimulator/LiveContainer.app results ${{ matrix.mac == 'macos-26' && '26' || '27.0' }}
 
       - name: Crash reports
         if: always()
@@ -76,7 +78,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: reopen-${{ matrix.code }}
+          name: reopen-${{ matrix.code }}-${{ matrix.mac }}
           path: |
             results
             xcodebuild.log
