@@ -834,7 +834,7 @@ final class TestRunner: ObservableObject {
         // The banner over a game, which is a screen on top of the launcher
         let stage = UIViewController()
         stage.view.backgroundColor = UIColor(red: 0.16, green: 0.3, blue: 0.22, alpha: 1)
-        stage.modalPresentationStyle = .fullScreen
+        stage.modalPresentationStyle = .overFullScreen   // a full one would take the launcher away, and this test with it
         window?.rootViewController?.present(stage, animated: false)
         await wait(0.6)
         OverGame.show(store.achievements.filter { $0.title == "Left in the Dust" }, store)
