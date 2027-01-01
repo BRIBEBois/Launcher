@@ -40,4 +40,4 @@ lim 90 xcrun simctl spawn "$DEV" log show --last 6m --style compact --predicate 
   | grep -i -E 'terminat|exit|kill|invalidat|fault|error' | cut -c1-330 | tail -60
 for f in "$OUT"/quiet-*.png; do [ -f "$f" ] && sips -s format jpeg -s formatOptions 50 -Z 900 "$f" --out "$f.jpg" > /dev/null 2>&1 && echo "PICTURE $(basename "$f" .png) $(base64 -i "$f.jpg" | tr -d '\n')"; done
 lim 60 xcrun simctl shutdown "$DEV"
-grep -q 'Every start worked' "$OUT/progress.log"
+grep -q 'Every start worked' "$OUT/progress.log" && grep -q 'and the game runs' "$OUT/progress.log"

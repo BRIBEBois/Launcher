@@ -19,8 +19,8 @@ struct StrataMemorySettings: View {
             }
             Section {
                 LabeledContent("With the whole app", value: limit(used: number("usedMB"), left: number("availableMB")))
-                if let game = status["guestSample"] as? [String: Any], game["footprintBytes"] != nil {
-                    LabeledContent("Beside the launcher", value: limit(used: megabytes(game["footprintBytes"]), left: megabytes(game["availableBytes"])))
+                if let beside = EngineHost.besideLimit(status) {
+                    LabeledContent("Beside the launcher", value: "\(Int(beside / 1_048_576)) MB")
                 } else {
                     Text("Play a game stored inside for a few seconds, then come back to see its limit.")
                         .font(.footnote).foregroundStyle(.secondary)
@@ -39,7 +39,6 @@ struct StrataMemorySettings: View {
     }
 
     private func number(_ key: String) -> Int? { (status[key] as? NSNumber)?.intValue }
-    private func megabytes(_ value: Any?) -> Int? { (value as? NSNumber).map { Int($0.uint64Value / 1_048_576) } }
 
     /// The limit is what's used now plus what iPhone says is still free.
     private func limit(used: Int?, left: Int?) -> String {

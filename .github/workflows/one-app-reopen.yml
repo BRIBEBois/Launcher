@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: one-app-reopen
+  group: one-app-reopen-${{ github.sha }}
   cancel-in-progress: true
 
 jobs:
@@ -42,8 +42,10 @@ jobs:
           # The JIT helper's library is only for real iPhones, and that helper isn't in the app. An empty one stands in for it.
           echo 'int nothing_here;' > empty.c && $CC -c empty.c -o empty.o && xcrun ar rcs engine/Vendor/StikJIT/idevice/libidevice_ffi.a empty.o
           defaults write com.apple.dt.Xcode IDEBuildingContinueBuildingAfterErrors -bool YES
-          if ! xcodebuild build -project engine/LiveContainer.xcodeproj -scheme LiveContainer -configuration Debug -sdk iphonesimulator -arch arm64 \
-               -derivedDataPath derived CODE_SIGN_IDENTITY=- 'OTHER_LDFLAGS=$(inherited) -Wl,-undefined,dynamic_lookup' > xcodebuild.log 2>&1; then
+          build() { xcodebuild build -project engine/LiveContainer.xcodeproj -scheme LiveContainer -configuration Debug -sdk iphonesimulator -arch arm64 \
+               -derivedDataPath derived CODE_SIGN_IDENTITY=- 'OTHER_LDFLAGS=$(inherited) -Wl,-undefined,dynamic_lookup' > xcodebuild.log 2>&1; }
+          # The linker of this Xcode gives up now and then, and what was built by then stays
+          if ! build && { grep -A12 '^Ld .*debug.dylib' xcodebuild.log | cut -c1-300 | tail -12; ! build; }; then
             grep -E "error:|fatal|Undefined symbol|ld: " xcodebuild.log | sort -u | cut -c1-500 | head -80; tail -20 xcodebuild.log | cut -c1-300; exit 1
           fi
           APP=derived/Build/Products/Debug-iphonesimulator/LiveContainer.app

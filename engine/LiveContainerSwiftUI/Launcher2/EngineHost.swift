@@ -15,6 +15,7 @@ final class EngineHost: GameHost {
 
     private let model = DataManager.shared.model
     private var adding = false
+    private weak var store: AppStore?
 
     /// Connects the launcher once its window is up.
     func start(_ store: AppStore) async {
@@ -24,6 +25,8 @@ final class EngineHost: GameHost {
         await load()
         store.objectWillChange.send()
         store.host = self
+        self.store = store
+        openNext(store)
         Task { await store.setUpAwards() }   // games that were added before the launcher could find their achievements
         if store.savesDue { await store.keepSaves() }   // the last game had taken over the whole app
         // Why the last game couldn't start, when it had taken over the whole app
@@ -285,12 +288,21 @@ final class EngineHost: GameHost {
         func number(_ value: Any?) -> Double { (value as? NSNumber)?.doubleValue ?? 0 }
         let whole = (number(status["usedMB"]) + number(status["availableMB"])) * 1_048_576
         guard whole > 0 else { return false }
-        var beside: Double?
+        var beside = Self.besideLimit(status)
         if let used = stopped?.used, let left = stopped?.left { beside = used + left }
-        else if let sample = status["guestSample"] as? [String: Any], sample["executionMode"] as? String == "guestExtension" {
-            beside = number(sample["footprintBytes"]) + number(sample["availableBytes"])
-        }
         return WholeApps.gives(whole: whole, beside: beside)
+    }
+
+    /// How much a game beside the launcher may use, in bytes, as the last one there was told. A game with the whole app
+    /// leaves the same kind of note, so this keeps the number.
+    static func besideLimit(_ status: [String: Any]) -> Double? {
+        let kept = UserDefaults.standard, key = "Launcher2BesideLimit"
+        if let sample = status["guestSample"] as? [String: Any], sample["executionMode"] as? String == "guestExtension",
+           let used = (sample["footprintBytes"] as? NSNumber)?.doubleValue, let left = (sample["availableBytes"] as? NSNumber)?.doubleValue, left > 0 {
+            kept.set(used + left, forKey: key)
+        }
+        let limit = kept.double(forKey: key)
+        return limit > 0 ? limit : nil
     }
 
     func wholeApp(_ key: String) -> WholeApps.Why? {
@@ -302,10 +314,15 @@ final class EngineHost: GameHost {
     /// The game that was opened last, when, and whether that was its second try.
     private var last: (key: String, at: Date, again: Bool)?
     private var trying = false
+    /// Off in the reopening test, which has to see a start fail.
+    var helps = true
+    /// The games that have run since the launcher itself started.
+    private var ran: Set<String> = []
+    private var forThis: String?   // the game that the launcher started itself again for
 
     /// A game that ends by itself while it's only just starting gets one more try, without bothering anyone with it.
     func tryAgain(_ key: String, _ store: AppStore) -> Bool {
-        guard let last, last.key == key, !last.again, Date().timeIntervalSince(last.at) < 8, wholeApp(key) == nil,
+        guard helps, let last, last.key == key, !last.again, Date().timeIntervalSince(last.at) < 8, wholeApp(key) == nil,
               UIApplication.shared.applicationState == .active, let game = store.games.first(where: { $0.hosted == key }) else { return false }
         Task {
             // Nothing of the first try may be left
@@ -321,15 +338,63 @@ final class EngineHost: GameHost {
         return true
     }
 
+    private static let nextKey = "Launcher2OpenNext"
+    private static let freshKey = "Launcher2FreshStarts"   // the build in which playing again only worked after starting over
+
+    private var build: String { Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?" }
+    /// The launcher can start over only while no other game is open beside it, because that would end it.
+    private func alone(with key: String) -> Bool { !stored.contains { $0.running && $0.key != key } }
+
+    /// Right after the launcher starts, a game always opens. So when one that has run before won't, and its second try
+    /// ended too, the launcher starts itself again and goes straight into the game.
+    func startOver(_ key: String, _ store: AppStore) -> Bool {
+        if forThis == key, let last, Date().timeIntervalSince(last.at) < 8 { UserDefaults.standard.removeObject(forKey: Self.freshKey) }   // it didn't help
+        guard helps, let last, last.key == key, last.again, ran.contains(key), Date().timeIntervalSince(last.at) < 8, wholeApp(key) == nil,
+              UIApplication.shared.applicationState == .active, alone(with: key) else { return false }
+        UserDefaults.standard.set(build, forKey: Self.freshKey)
+        restart(into: key, store)
+        return true
+    }
+
+    func restart(into key: String, _ store: AppStore?) {
+        L2TrailAdd("Launcher: starting over to open it again")
+        store?.saveNow()
+        let kept = UserDefaults.standard
+        kept.set(["key": key, "at": Date().timeIntervalSince1970], forKey: Self.nextKey)
+        for name in ["selected", "selectedContainer", "launchAppUrlScheme"] { kept.removeObject(forKey: name) }
+        kept.synchronize()
+        LCSharedUtils.launchToGuestApp(withClassicMode: 0)
+    }
+
+    /// The game this start of the launcher was for, if it was for one.
+    private func openNext(_ store: AppStore) {
+        guard let next = UserDefaults.standard.dictionary(forKey: Self.nextKey) else { return }
+        UserDefaults.standard.removeObject(forKey: Self.nextKey)
+        guard let key = next["key"] as? String, let at = next["at"] as? Double, abs(Date().timeIntervalSince1970 - at) < 30,
+              let game = store.games.first(where: { $0.hosted == key }) else { return }
+        store.selection = game.id
+        forThis = key
+        trying = true   // it gets this one try, and then the launcher says what went wrong
+        store.openInside(game, key)
+    }
+
     func open(_ key: String, progress: @escaping @MainActor (String) -> Void) async throws {
-        last = (key, Date(), trying)
-        trying = false
         let app = try app(key)
         // Already open beside the launcher: this brings it back to the front
         if let folder = app.uiSelectedContainer?.folderName, MultitaskManager.isUsing(container: folder),
            MultitaskDockManager.shared.bringMultitaskViewToFront(uuid: folder) { return }
         if let first = needs().first(where: { $0.id != "group" }) { throw SaveTrouble(first.title + ". Open Settings › Games stored inside.") }
-        try await app.runApp(multitask: wholeApp(key) != nil ? false : nil, forceJIT: false)
+        let whole = wholeApp(key) != nil
+        let again = ran.contains(key)
+        last = (key, Date(), trying)
+        trying = false
+        // Where playing again has only ever worked after starting over, that's done right away
+        if again, !whole, UserDefaults.standard.string(forKey: Self.freshKey) == build, alone(with: key) {
+            restart(into: key, store)
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+        }
+        ran.insert(key)
+        try await app.runApp(multitask: whole ? false : nil, forceJIT: false)
     }
 
     func close(_ key: String) async throws {
