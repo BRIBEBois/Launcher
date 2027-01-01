@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        code: [now, build 29]   # the second shows whether the test sees the fault it's for
+        code: [now, build 29]   # the second shows whether the test sees the fault that it's for
     runs-on: xcode-27
     timeout-minutes: 50
     steps:
@@ -49,7 +49,8 @@ jobs:
           APP=derived/Build/Products/Debug-iphonesimulator/LiveContainer.app
           rm -rf "$APP"/PlugIns/{FocusSignal,JITHelper,ShareExtension}.appex   # not needed here, and the simulator wants the first one elsewhere
           mkdir -p Payload/Game.app
-          $CC tests/reopen/game.m -Wl,-headerpad,0x4000 -framework UIKit -framework Metal -framework QuartzCore -framework AVFoundation -o Payload/Game.app/Game
+          # Made for iOS 26, like games are now: one made for iOS 27 isn't allowed to start the old way any more
+          $CC tests/reopen/game.m -Wl,-headerpad,0x4000 -Wl,-platform_version,ios-simulator,26.0,26.0 -framework UIKit -framework Metal -framework QuartzCore -framework AVFoundation -o Payload/Game.app/Game
           python3 - <<'PY'
           import plistlib
           plistlib.dump(dict(CFBundleIdentifier='io.github.bribebois.reopen', CFBundleExecutable='Game', CFBundleName='Game', CFBundleDisplayName='Small game', CFBundlePackageType='APPL',

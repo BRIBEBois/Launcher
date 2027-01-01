@@ -27,6 +27,7 @@ jobs:
           TZ=America/New_York ./logic
 
   build:
+    if: "!contains(github.event.head_commit.message, '[test only]')"
     strategy:
       fail-fast: false
       matrix:
