@@ -3,7 +3,7 @@
 # because a simulator that was never used before can take its time. Usage: run.sh <app> <results folder> <iOS version>
 set -uo pipefail
 APP="$1"; OUT="$2"; IOS="$3"; BID=io.github.bribebois.launcher2.one
-mkdir -p "$OUT"
+mkdir -p "$OUT" && OUT="$(cd "$OUT" && pwd)"   # the simulator opens the output files itself, from a folder of its own
 at() { echo "[$((SECONDS / 60)):$(printf %02d $((SECONDS % 60)))] $*"; }
 lim() { perl -e 'alarm shift; exec @ARGV or exit 127' "$@"; }   # ends a command that takes too long
 RUNTIME="$(xcrun simctl list runtimes | grep "^iOS $IOS " | awk '{print $NF}' | head -1)"
