@@ -33,6 +33,13 @@ while [ $SECONDS -lt $END ]; do
     done
     touch "$DOCS/signed"
   fi
+  if [ ! -f "$OUT/beside.png" ] && grep -q '^Beside the launcher its memory bar' "$DOCS/progress.log" 2> /dev/null; then lim 40 xcrun simctl io "$DEV" screenshot "$OUT/beside.png" > /dev/null 2>&1; fi
+  # The launcher has turned into the game, so the game's own folder is all there is to go by
+  BAR="$DOCS/Games/Small game/Documents/bar.txt"
+  if [ -f "$DOCS/whole" ] && [ -f "$BAR" ]; then
+    sleep 3; echo "With the whole app its memory bar says: $(cat "$BAR")" | tee -a "$DOCS/progress.log"
+    lim 40 xcrun simctl io "$DEV" screenshot "$OUT/whole.png" > /dev/null 2>&1; at "finished"; break
+  fi
   [ -f "$DOCS/done" ] && { at "finished"; break; }
   if [ $((SECONDS - QUIET)) -gt 60 ]; then
     SHOTS=$((SHOTS + 1)); at "nothing new for a minute"; lim 40 xcrun simctl io "$DEV" screenshot "$OUT/quiet-$SHOTS.png" > /dev/null 2>&1; QUIET=$SECONDS
@@ -45,6 +52,7 @@ echo "--- what the app printed"; grep -v '^REOPEN' "$OUT/console.log" 2> /dev/nu
 echo "--- what the system said about the game"
 lim 90 xcrun simctl spawn "$DEV" log show --last 6m --style compact --predicate 'eventMessage CONTAINS[c] "LiveProcess" AND (process == "runningboardd" OR process == "SpringBoard" OR process == "pkd" OR process == "launchd_sim")' 2> /dev/null \
   | grep -i -E 'terminat|exit|kill|invalidat|fault|error' | cut -c1-330 | tail -60
-for f in "$OUT"/quiet-*.png; do [ -f "$f" ] && sips -s format jpeg -s formatOptions 50 -Z 900 "$f" --out "$f.jpg" > /dev/null 2>&1 && echo "PICTURE $(basename "$f" .png) $(base64 -i "$f.jpg" | tr -d '\n')"; done
+for f in "$OUT"/quiet-*.png "$OUT"/beside.png "$OUT"/whole.png; do [ -f "$f" ] && sips -s format jpeg -s formatOptions 50 -Z 900 "$f" --out "$f.jpg" > /dev/null 2>&1 && echo "PICTURE $(basename "$f" .png) $(base64 -i "$f.jpg" | tr -d '\n')"; done
 lim 60 xcrun simctl shutdown "$DEV"
-grep -q 'Every start worked' "$OUT/progress.log" && grep -q '^0 of 6 were sent to the background' "$OUT/progress.log" && grep -q 'and the game runs' "$OUT/progress.log" && grep -q 'moved to a folder with its name' "$OUT/progress.log"
+grep -q 'Every start worked' "$OUT/progress.log" && grep -q '^0 of 6 were sent to the background' "$OUT/progress.log" && grep -q 'and the game runs' "$OUT/progress.log" && grep -q 'moved to a folder with its name' "$OUT/progress.log" \
+  && grep -q '^Beside the launcher its memory bar says: .* GB   Peak ' "$OUT/progress.log" && grep -q '^With the whole app its memory bar says: .* GB   Peak ' "$OUT/progress.log"

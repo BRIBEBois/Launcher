@@ -60,8 +60,15 @@
 - (void)applicationDidEnterBackground:(UIApplication *)app { NSLog(@"GAME background"); self.clock.paused = YES; }
 - (void)applicationWillEnterForeground:(UIApplication *)app { NSLog(@"GAME foreground"); self.clock.paused = NO; }
 - (void)applicationWillTerminate:(UIApplication *)app { NSLog(@"GAME will terminate"); }
+/// What the launcher's memory bar over this game says, for the test to read.
+- (void)bar {
+    NSString *words = @"no bar";
+    for (UIView *each in self.window.subviews) if ([each isKindOfClass:NSClassFromString(@"L2MemoryView") ?: NSNull.class]) words = [each valueForKey:@"words"];
+    [words writeToFile:[NSHomeDirectory() stringByAppendingPathComponent:@"Documents/bar.txt"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
+}
 - (void)draw {
     if (self.frames++ % 60 == 0) NSLog(@"GAME frame %d, state %ld", self.frames, (long)UIApplication.sharedApplication.applicationState);
+    if (self.frames % 90 == 0) [self bar];
     id<CAMetalDrawable> drawable = [(CAMetalLayer *)self.picture.layer nextDrawable];
     if (!drawable) return;
     MTLRenderPassDescriptor *pass = [MTLRenderPassDescriptor renderPassDescriptor];

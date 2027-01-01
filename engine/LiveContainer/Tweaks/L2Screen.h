@@ -31,6 +31,9 @@ L2TVLook L2TVLookFor(L2TVStyle style);
 @property(nonatomic, copy, nullable) void (^home)(void);
 @property(nonatomic, copy, nullable) void (^record)(void);
 @property(nonatomic) BOOL recording;
+@property(nonatomic) BOOL memory;                                     // whether the memory bar is showing
+@property(nonatomic, copy, nullable) void (^showMemory)(BOOL show);
+@property(nonatomic, weak, nullable) UIView *top;                     // what's at the top of the screen already, so a line goes below it
 @property(nonatomic, readonly) BOOL isOpen;
 @property(nonatomic) L2TVStyle style;
 @property(nonatomic, readonly, nullable) UIView *cover, *card;

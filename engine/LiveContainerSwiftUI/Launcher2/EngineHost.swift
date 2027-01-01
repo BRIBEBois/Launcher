@@ -441,6 +441,9 @@ struct EnginePages: View {
     /// The game reads this when it starts (LiveContainer/StrataGuestControls.m).
     private static let homeOff = "Launcher2HomeButtonOff"
     @State private var home = !LCUtils.appGroupUserDefault.bool(forKey: homeOff)
+    /// The same switch as Memory in a game's menu (LiveContainer/Tweaks/L2Memory.m).
+    private static let memoryShown = "Launcher2MemoryShown"
+    @State private var memory = LCUtils.appGroupUserDefault.bool(forKey: memoryShown)
 
     var body: some View {
         NavigationLink {
@@ -465,7 +468,13 @@ struct EnginePages: View {
         }
         Toggle(isOn: $home) { Label("Menu button in games", systemImage: "house.circle") }
             .onChange(of: home) { _, on in LCUtils.appGroupUserDefault.set(!on, forKey: Self.homeOff) }
-        Text("The small house in a game opens a menu: back to the launcher, TV filters and recording. You can drag it anywhere. A tap with three fingers shows every open game.")
+        Text("The small house in a game opens a menu: back to the launcher, TV filters, recording and memory. You can drag it anywhere. A tap with three fingers shows every open game.")
+            .font(.footnote)
+            .foregroundStyle(Color.secondary)
+        Toggle(isOn: $memory) { Label("Memory in games", systemImage: "gauge.with.dots.needle.50percent") }
+            .onChange(of: memory) { _, on in LCUtils.appGroupUserDefault.set(on, forKey: Self.memoryShown) }
+            .onAppear { memory = LCUtils.appGroupUserDefault.bool(forKey: Self.memoryShown) }   // it may have been switched in a game
+        Text("Shows how much memory a game uses at the top of its screen, out of what iPhone allows it, and the most it has used since it started. Orange means it's getting full, and red that iPhone may soon close it.")
             .font(.footnote)
             .foregroundStyle(Color.secondary)
     }
