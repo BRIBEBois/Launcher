@@ -402,9 +402,11 @@ static NSString *formName(AudioStreamBasicDescription f) {
 /// Records a few seconds with and without a filter, then opens the films and looks at them.
 - (void)films {
     __block BOOL loud = NO;
+    __block AudioUnit playing = NULL;
     L2FilmInit();
     [self on:^{
-        loud = [self startSound] != NULL;
+        playing = [self startSound];
+        loud = playing != NULL;
         // Games also start outputs they soon throw away, and a recording mustn't go near one of those
         AudioUnit gone = [self startSound];
         if (gone) { AudioOutputUnitStop(gone); AudioComponentInstanceDispose(gone); }
@@ -508,6 +510,8 @@ static NSString *formName(AudioStreamBasicDescription f) {
     [self on:^{ ((GameView *)self->screen.view).paused = NO; ((GameView *)self->screen.view).plain = NO; }];
     [self wait:0.5];
     [self expect:[NSFileManager.defaultManager contentsOfDirectoryAtURL:folder includingPropertiesForKeys:nil options:0 error:nil].count == 0 or:@"recording left files behind"];
+    // Two outputs playing at once would share one tone here and spoil it for the sound checks that come next
+    if (playing) { AudioOutputUnitStop(playing); AudioComponentInstanceDispose(playing); }
 }
 
 /// The change from the launcher to a game, as a strip of frames.
