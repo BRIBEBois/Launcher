@@ -286,11 +286,6 @@ static NSString *L2IssueFolder(NSString *path) {
     // At this point, the process is spawned and we're ready to create a scene to render in our app
     RBSProcessHandle* processHandle = [PrivClass(RBSProcessHandle) handleForPredicate:predicate error:nil];
     [manager registerProcessForAuditToken:processHandle.auditToken];
-#if TARGET_OS_SIMULATOR
-    // For the test that plays a game again after Close: who the launcher thinks is running
-    L2TrailAdd([NSString stringWithFormat:@"Launcher: it's %@", processHandle.identity]);
-    if ([manager respondsToSelector:NSSelectorFromString(@"allProcesses")]) L2TrailAdd([NSString stringWithFormat:@"Launcher: knows %@", [(NSObject *)manager valueForKey:@"allProcesses"]]);
-#endif
     UIApplicationSceneSpecification *specification = [UIApplicationSceneSpecification specification];
     
     void (^updateSceneSettings)(id) = ^void(UIMutableApplicationSceneSettings *settings) {
