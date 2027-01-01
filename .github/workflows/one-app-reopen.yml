@@ -2,7 +2,7 @@ name: One app, playing again after Close
 
 on:
   push:
-    branches: [claude/one-app, claude/one-app-try]
+    branches: [claude/one-app-try]   # what passes there goes on to claude/one-app
     paths: ['tests/reopen/**', 'engine/MultitaskSupport/**', 'engine/LiveProcess/**', 'engine/LiveContainer/**', 'engine/LiveContainerSwiftUI/Launcher2/**', '.github/workflows/one-app-reopen.yml']
 
 permissions:

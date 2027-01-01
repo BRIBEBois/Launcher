@@ -55,7 +55,8 @@ static OSStatus heard(void *from, AudioUnitRenderActionFlags *flags, const Audio
     uint32_t head = atomic_load_explicit(&slotHead, memory_order_relaxed);
     if (head - atomic_load_explicit(&slotTail, memory_order_acquire) >= Slots) return noErr;   // the film fell behind
     Slot *slot = &slots[head % Slots];
-    // It comes in the form the game sends or in the one the speaker takes, and only its size tells which
+    // iPhone hands it over in the form the speaker takes, whatever the game sends. Read as the game's, it's only noise. The
+    // game's own form is there in case that ever changes, and the size of a piece tells which one it is.
     bool out = fits(&output->out, data, frames, true), game = !out && fits(&output->form, data, frames, true);
     if (!game && !out) game = fits(&output->form, data, frames, false);
     const AudioStreamBasicDescription *form = out ? &output->out : &output->form;
