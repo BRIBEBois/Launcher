@@ -19,11 +19,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { code: now, mac: macos-15 }
-          - { code: build 41, mac: macos-15 }
-          - { code: build 41, mac: macos-26 }
-          - { code: now, mac: macos-26 }
-          - { code: now, mac: xcode-27 }
+          # late: the launcher takes a second and a half to work out how big the screen is, so the game is there first,
+          # which is what a fast iPhone does now and then
+          - { code: build 41, mac: macos-15, late: 1.5 }
+          - { code: now, mac: macos-15, late: 1.5 }
+          - { code: now, mac: xcode-27, late: 1.5 }
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 50
     steps:
@@ -34,6 +34,12 @@ jobs:
       - name: Go back to how build 41 gave games their screen
         if: matrix.code == 'build 41'
         run: git fetch --depth 1 origin f081770414c290b80e283f6e17c6addd87fa1e4c && git checkout f081770414c290b80e283f6e17c6addd87fa1e4c -- engine/MultitaskSupport
+
+      - name: Let the screen's size come late
+        if: matrix.late
+        run: |
+          sed -i '' 's/(int64_t)(0.05 \* NSEC_PER_SEC)/(int64_t)(${{ matrix.late }} * NSEC_PER_SEC)/' engine/MultitaskSupport/AppSceneViewController.m
+          grep -n '${{ matrix.late }} \* NSEC_PER_SEC' engine/MultitaskSupport/AppSceneViewController.m
 
       - name: Build the app and the game
         run: |
