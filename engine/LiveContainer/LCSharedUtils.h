@@ -21,6 +21,8 @@
 + (void)moveSharedAppFolderBack;
 + (NSBundle*)findBundleWithBundleId:(NSString*)bundleId isSharedAppOut:(bool*)isSharedAppOut;
 + (void)dumpPreferenceToPath:(NSString*)plistLocationTo dataUUID:(NSString*)dataUUID;
+/// Where a game stored inside keeps its files. See GameFolders.swift.
++ (NSString*)gameFolder:(NSString*)name inDocuments:(NSString*)docs;
 + (NSString*)findDefaultContainerWithBundleId:(NSString*)bundleId;
 + (NSArray<NSString*>*)lcUnorderedUrlSchemes;
 + (NSArray<NSString*>*)lcUrlSchemes;

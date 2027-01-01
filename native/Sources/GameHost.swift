@@ -300,6 +300,9 @@ extension AppStore {
             switch done {
             case .failure(let error): show(error.localizedDescription, seconds: 11)
             case .success:
+                var came = UserDefaults.standard.dictionary(forKey: Self.cameKey) ?? [:]
+                came[game.key] = Date().timeIntervalSince1970
+                UserDefaults.standard.set(came, forKey: Self.cameKey)
                 show("\(game.title) has \(what) now. Open it to carry on from there.", seconds: 8)
                 if let id = games.first(where: { $0.hosted == game.key })?.id {
                     await checkSaves([id], played: true)
@@ -308,6 +311,9 @@ extension AppStore {
             }
         }
     }
+
+    /// When files from another copy of each game were added.
+    static let cameKey = "Launcher2FilesCame"
 
     private var saveSources: [SaveSource] {
         guard let host else { return [] }

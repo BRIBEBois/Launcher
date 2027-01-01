@@ -70,7 +70,7 @@ enum SaveReader {
     static func candidates(in folder: URL, seconds: Double = 3, limit: Int = 30_000) -> [Found] {
         let keys: [URLResourceKey] = [.isDirectoryKey, .isRegularFileKey, .contentModificationDateKey, .fileSizeKey]
         guard let walker = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: keys,
-                                                          options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return [] }
+                                                          options: [.skipsPackageDescendants]) else { return [] }
         let stop = Date().addingTimeInterval(seconds)
         let base = folder.standardizedFileURL.resolvingSymlinksInPath().path
         var out: [Found] = []
@@ -79,6 +79,8 @@ enum SaveReader {
             seen += 1
             if seen > limit || (seen % 200 == 0 && Date() > stop) { break }
             guard let info = try? url.resourceValues(forKeys: Set(keys)) else { continue }
+            // By its name, because the folders nobody has to see in Files are marked hidden and do have saves in them
+            if url.lastPathComponent.hasPrefix(".") { walker.skipDescendants(); continue }
             if info.isDirectory == true {
                 if notFolders.contains(url.lastPathComponent.lowercased()) { walker.skipDescendants() }
                 continue

@@ -122,7 +122,7 @@ static NSString *L2IssueFolder(NSString *path) {
                 [grants addObject:@{@"name": name, @"path": path, @"bookmark": bookmark ?: NSData.data, @"token": token ?: @""}];
             };
             grant(@"game", bundle.bundlePath);
-            grant(@"saves", [docURL URLByAppendingPathComponent:[NSString stringWithFormat:@"Data/Application/%@", dataUUID]].path);
+            grant(@"saves", [LCSharedUtils gameFolder:dataUUID inDocuments:docURL.path]);
             grant(@"tweaks", [docURL URLByAppendingPathComponent:@"Tweaks"].path);
             userInfo[@"launcher2Grants"] = grants;
         }

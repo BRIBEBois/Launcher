@@ -21,6 +21,7 @@ struct LogicTests {
         saveImports()
         awards()
         bigGames()
+        gameFolders()
         totals()
         storage()
         changesByHand()

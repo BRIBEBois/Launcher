@@ -22,7 +22,9 @@ final class EngineHost: GameHost {
         guard store.host == nil else { return }
         FilePicker.inPlace = L2FixFilePicker()   // before anything can be picked
         sweep()
+        GameFolders.tidy(docs: LCPath.docPath)   // before anything looks at a game's folder
         await load()
+        GameFolders.neat(docs: LCPath.docPath)
         store.objectWillChange.send()
         store.host = self
         self.store = store
@@ -211,6 +213,7 @@ final class EngineHost: GameHost {
             model.apps.append(app)
             app.ensureContainer()
             if let oldBundle, oldBundle != bundle { carryOver(app, from: oldBundle, to: bundle) }
+            GameFolders.neat(docs: LCPath.docPath)
             progress(1)
             return describe(app)
         } catch {
@@ -253,6 +256,7 @@ final class EngineHost: GameHost {
         app.ensureContainer()
         guard let folder = app.uiSelectedContainer?.containerURL else { throw SaveTrouble("Its data folder is missing.") }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        GameFolders.neat(docs: LCPath.docPath)   // a game makes more folders once it runs
         return folder
     }
 

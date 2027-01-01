@@ -152,6 +152,7 @@ struct HostedGamePage: View {
     @State private var why: WholeApps.Why? = nil
     @State private var undo = false
     @State private var plan: SaveArchive.Plan? = nil
+    @State private var folder: URL? = nil
     @State private var asking = false
     @State private var undoing = false
 
@@ -195,6 +196,20 @@ struct HostedGamePage: View {
                 Text("Saves from another copy")
             } footer: {
                 Text("Played \(game.title) somewhere else? Open it here once first. Then in Files, hold the folder with the saves, tap Compress, and pick that zip here. The saves it has now are kept.")
+            }
+            if let folder {
+                Section {
+                    LabeledContent("Folder", value: folder.pathComponents.suffix(2).joined(separator: " › "))
+                    Button {
+                        if let link = GameFolders.link(folder) { UIApplication.shared.open(link) }
+                    } label: {
+                        Label("Open it in Files", systemImage: "folder")
+                    }
+                } header: {
+                    Text("Its files")
+                } footer: {
+                    Text(folderNote)
+                }
             }
             Section {
                 Toggle("Give it the whole app", isOn: $whole)
@@ -246,6 +261,7 @@ struct HostedGamePage: View {
         }
         .task {
             guard let root = try? store.host?.saves(for: game.key) else { return }
+            folder = root
             plan = await Task.detached { try? SaveArchive.plan(root) }.value
         }
         .confirmationDialog("Remove \(game.title)?", isPresented: $asking, titleVisibility: .visible) {
@@ -254,6 +270,12 @@ struct HostedGamePage: View {
         } message: {
             Text("With its saves kept, adding the game again picks up where you left off.")
         }
+    }
+
+    private var folderNote: String {
+        let card = store.games.first { $0.hosted == game.key }
+        return GameFolders.note(game.title, came: (UserDefaults.standard.dictionary(forKey: AppStore.cameKey)?[game.key] as? NSNumber)?.doubleValue,
+                                last: (card?.played ?? 0) / 1000, played: card.map { store.play.total($0.id) } ?? 0)
     }
 
     private var wholeNote: String {

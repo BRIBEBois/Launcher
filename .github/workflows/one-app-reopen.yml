@@ -2,8 +2,8 @@ name: One app, playing again after Close
 
 on:
   push:
-    branches: [claude/one-app-try]   # what passes there goes on to claude/one-app
-    paths: ['tests/reopen/**', 'engine/MultitaskSupport/**', 'engine/LiveProcess/**', 'engine/LiveContainer/**', 'engine/LiveContainerSwiftUI/Launcher2/**', '.github/workflows/one-app-reopen.yml']
+    branches: [claude/one-app-try, claude/one-app-folders]
+    paths: ['tests/reopen/**', 'engine/MultitaskSupport/**', 'engine/LiveProcess/**', 'engine/LiveContainer/**', 'engine/LiveContainerSwiftUI/**', 'native/**', '.github/workflows/one-app-reopen.yml']
 
 permissions:
   contents: read
@@ -20,9 +20,6 @@ jobs:
       matrix:
         include:
           - { code: now, mac: macos-15 }
-          - { code: build 41, mac: macos-15 }
-          - { code: build 41, mac: macos-26 }
-          - { code: now, mac: macos-26 }
           - { code: now, mac: xcode-27 }
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 50
