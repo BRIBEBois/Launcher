@@ -27,11 +27,12 @@ static void put(NSString *words, NSString *name) { [words writeToFile:path(name)
 - (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session options:(UISceneConnectionOptions *)options {
     NSString *given = NSProcessInfo.processInfo.environment[@"WAY"];
     if (given.length) {   // the script's own start, so nothing of the last time counts
-        for (NSString *old in @[@"done", @"error"]) [NSFileManager.defaultManager removeItemAtPath:path(old) error:nil];
+        for (NSString *old in @[@"done", @"error", @"up"]) [NSFileManager.defaultManager removeItemAtPath:path(old) error:nil];
         put(given, @"way");
         put(@"0", @"turn");
     }
     turn = word(@"turn").intValue;
+    put([NSString stringWithFormat:@"%d", turn], @"up");
     BOOL game = turn % 2 == 1;
     self.window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
     UIViewController *root = [UIViewController new];
@@ -71,6 +72,7 @@ static void put(NSString *words, NSString *name) { [words writeToFile:path(name)
         }];
     }
     if ([way containsString:@"now"]) end();
+    if ([way containsString:@"soon"]) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC / 20), dispatch_get_main_queue(), end);
 }
 @end
 int main(int argc, char *argv[]) { @autoreleasepool { return UIApplicationMain(argc, argv, nil, @"App"); } }
