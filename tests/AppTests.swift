@@ -1327,7 +1327,7 @@ final class TestRunner: ObservableObject {
         expect(store.games.first { $0.id == shop.id }?.folderName == "Schedule I", "the game's folder wasn't kept")
         store.keep(Achievement(id: "rich", title: "Big Money", icon: "dollarsign.circle.fill", tier: .gold, game: shop.id,
                                rule: AchievementRule(kind: .save, save: SaveTarget(file: "Saves/SaveGame_1/Money.json", key: "OnlineBalance", number: 5000)), custom: true))
-        await wait(1)
+        for _ in 0..<40 where store.saveChecks["rich"] == nil { await wait(0.25) }   // a busy Mac takes a while to read it
         expect(store.play.unlocked["rich"] == nil && store.saveChecks["rich"]?.value == 1200, "watching the save: \(String(describing: store.saveChecks["rich"]))")
         writeMoney(6400, 4)
         await store.finishPlay([shop.id])
