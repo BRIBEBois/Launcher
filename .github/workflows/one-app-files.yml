@@ -37,8 +37,9 @@ jobs:
           $PB -c "Delete :UIFileSharingEnabled" F.app/Info.plist; $PB -c "Add :UIFileSharingEnabled bool true" F.app/Info.plist
           $PB -c "Delete :LSSupportsOpeningDocumentsInPlace" F.app/Info.plist; $PB -c "Add :LSSupportsOpeningDocumentsInPlace bool true" F.app/Info.plist
           codesign --force --sign - F.app
-          RT="$(xcrun simctl list runtimes | grep '^iOS' | awk '{print $NF}' | tail -1)"
-          DEV="$(xcrun simctl create F 'iPhone 17 Pro' "$RT")"; echo "$RT $DEV"
+          RT="$(xcrun simctl list runtimes | grep '^iOS' | grep -v -i 'iphone' | awk '{print $NF}' | tail -1)"
+          [ "${{ matrix.mac }}" = xcode-27 ] && RT="$(xcrun simctl list runtimes | grep '^iOS 27.0' | awk '{print $NF}' | head -1)"
+          DEV="$(xcrun simctl create F 'iPhone 17 Pro' "$RT")"; echo "$RT $DEV"; [ -n "$DEV" ] || exit 1
           xcrun simctl boot "$DEV"; xcrun simctl bootstatus "$DEV" -b > /dev/null
           xcrun simctl install "$DEV" F.app
           xcrun simctl launch --stdout="$PWD/out.txt" --stderr="$PWD/out.txt" "$DEV" io.github.bribebois.files; sleep 6; cat out.txt
