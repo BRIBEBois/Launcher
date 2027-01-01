@@ -22,7 +22,7 @@ struct OneApp: SwiftUI.App {
                 .onReceive(NotificationCenter.default.publisher(for: EngineHost.closed)) { _ in store.backFromInside() }
                 .onReceive(NotificationCenter.default.publisher(for: EngineHost.shown)) { _ in store.wentInside() }
                 .onReceive(NotificationCenter.default.publisher(for: EngineHost.stopped)) { note in
-                    guard let game = EngineHost.shared.lastWords(note), !EngineHost.shared.tryAgain(game.key, store) else { return }
+                    guard let game = EngineHost.shared.lastWords(note), game.ranOut || !EngineHost.shared.tryAgain(game.key, store) else { return }
                     store.stoppedInside(game)
                 }
                 .onReceive(NotificationCenter.default.publisher(for: EngineHost.recorded)) { note in

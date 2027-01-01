@@ -8,24 +8,28 @@ struct StrataMemorySettings: View {
         Form {
             Section {
                 row("Extra memory permission", on: status["hostMemory"] as? Bool == true)
-                row("The same for games in their own process", on: status["guestMemory"] as? Bool == true)
+                row("The same, for games beside it", on: status["guestMemory"] as? Bool == true)
                 row("The larger development limit", on: status["hostDebugMemory"] as? Bool == true)
-                row("The same for games in their own process", on: status["guestDebugMemory"] as? Bool == true)
-                row("Debugging permission (games inside need it)", on: LCUtils.strataCanDebug())
+                row("The same, for games beside it", on: status["guestDebugMemory"] as? Bool == true)
+                row("Permission to run games inside", on: LCUtils.strataCanDebug())
             } header: {
                 Text("What the signature allows")
             } footer: {
                 Text("The certificate Launcher 2 was signed with decides these. A development certificate has them all.")
             }
-            Section("Memory limit") {
-                LabeledContent("Launcher 2 itself", value: limit(used: number("usedMB"), left: number("availableMB")))
-                if let game = status["guestSample"] as? [String: Any], let name = game["guest"] as? String {
-                    LabeledContent(name, value: limit(used: megabytes(game["footprintBytes"]), left: megabytes(game["availableBytes"])))
+            Section {
+                LabeledContent("With the whole app", value: limit(used: number("usedMB"), left: number("availableMB")))
+                if let game = status["guestSample"] as? [String: Any], game["footprintBytes"] != nil {
+                    LabeledContent("Beside the launcher", value: limit(used: megabytes(game["footprintBytes"]), left: megabytes(game["availableBytes"])))
                 } else {
                     Text("Play a game stored inside for a few seconds, then come back to see its limit.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 LabeledContent("This iPhone has", value: "\(number("physicalMB") ?? 0) MB")
+            } header: {
+                Text("How much a game can use")
+            } footer: {
+                Text("iPhone decides this. A game gets more with “Give it the whole app” on, which is on its page under Games stored inside.")
             }
         }
         .navigationTitle("Memory and permissions")
@@ -44,9 +48,12 @@ struct StrataMemorySettings: View {
     }
 
     private func row(_ title: String, on: Bool) -> some View {
-        LabeledContent(title) {
-            Label(on ? "Yes" : "No", systemImage: on ? "checkmark.circle.fill" : "xmark.circle")
+        HStack {
+            Text(title)
+            Spacer(minLength: 12)
+            Image(systemName: on ? "checkmark.circle.fill" : "xmark.circle")
                 .foregroundStyle(on ? Color.green : Color.orange)
+                .accessibilityLabel(on ? "Yes" : "No")
         }
     }
 }

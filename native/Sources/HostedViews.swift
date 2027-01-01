@@ -149,6 +149,7 @@ struct HostedGamePage: View {
     @Environment(\.dismiss) private var dismiss
     let picked: HostedGame
     @State private var whole = false
+    @State private var why: WholeApps.Why? = nil
     @State private var undo = false
     @State private var plan: SaveArchive.Plan? = nil
     @State private var asking = false
@@ -197,9 +198,13 @@ struct HostedGamePage: View {
             }
             Section {
                 Toggle("Give it the whole app", isOn: $whole)
-                    .onChange(of: whole) { _, on in store.host?.setWholeApp(game.key, on) }
+                    .onChange(of: whole) { _, on in
+                        guard on != (why != nil) else { return }
+                        store.host?.setWholeApp(game.key, on)
+                        why = store.host?.wholeApp(game.key)
+                    }
             } footer: {
-                Text("Launcher 2 closes itself and becomes the game, and opens again when you next tap it. Try this if a big game runs out of memory.")
+                Text(wholeNote)
             }
             if let plan {
                 Section {
@@ -221,7 +226,11 @@ struct HostedGamePage: View {
         }
         .navigationTitle(game.title)
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear { whole = store.host?.wholeApp(game.key) ?? false; lookForUndo() }
+        .onAppear {
+            why = store.host?.wholeApp(game.key)
+            whole = why != nil
+            lookForUndo()
+        }
         .onChange(of: store.busy) { _, _ in lookForUndo() }
         .overlay {
             if let text = store.busy { BusyView(text: text) } else if let text = store.toast { ToastView(text: text) }
@@ -244,6 +253,15 @@ struct HostedGamePage: View {
             Button("Remove the game and its saves", role: .destructive) { remove(saves: true) }
         } message: {
             Text("With its saves kept, adding the game again picks up where you left off.")
+        }
+    }
+
+    private var wholeNote: String {
+        let what = "Launcher 2 closes itself and becomes the game, and opens again when you next tap it."
+        switch why {
+        case .known: return "On by itself, because \(game.title) needs more memory than it gets beside the launcher. \(what)"
+        case .ranOut: return "On by itself, because \(game.title) ran out of memory beside the launcher. \(what)"
+        default: return "Gives the game more memory. It turns on by itself for a game that needs it. \(what)"
         }
     }
 

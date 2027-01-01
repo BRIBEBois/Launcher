@@ -12,7 +12,13 @@ at "starting iOS $IOS on $DEV"
 lim 60 xcrun simctl boot "$DEV"
 lim 420 xcrun simctl bootstatus "$DEV" -b > /dev/null; at "started ($?)"
 lim 240 xcrun simctl install "$DEV" "$APP"; at "installed ($?)"
-SIMCTL_CHILD_ONLY=reopen lim 240 xcrun simctl launch --stdout="$OUT/console.log" --stderr="$OUT/console.log" "$DEV" "$BID"; at "launched ($?)"
+# The first start on a new simulator can take longer than it allows, so it gets a few
+for TRY in 1 2 3 4; do
+  SIMCTL_CHILD_ONLY=reopen lim 240 xcrun simctl launch --terminate-running-process --stdout="$OUT/console.log" --stderr="$OUT/console.log" "$DEV" "$BID" && { at "launched at try $TRY"; break; }
+  at "didn't launch at try $TRY"
+  lim 60 xcrun simctl spawn "$DEV" log show --last 2m --style compact --predicate 'eventMessage CONTAINS[c] "bribebois" AND (eventMessage CONTAINS[c] "fail" OR eventMessage CONTAINS[c] "terminat" OR eventMessage CONTAINS[c] "exit" OR eventMessage CONTAINS[c] "watchdog")' 2> /dev/null | cut -c1-360 | tail -14
+  sleep 5
+done
 DOCS="$(lim 60 xcrun simctl get_app_container "$DEV" "$BID" data)/Documents"
 SEEN=0; QUIET=$SECONDS; SHOTS=0; END=$((SECONDS + 420))
 while [ $SECONDS -lt $END ]; do

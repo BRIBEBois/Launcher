@@ -884,6 +884,16 @@ final class TestRunner: ObservableObject {
             expect(old.contains("250000") && !FileManager.default.fileExists(atPath: slot.appendingPathComponent("Rank.json").path), "\(way): the earlier save didn't come back: \(old)")
             try? FileManager.default.removeItem(at: before)
         } catch { expect(false, "\(way): adding a zip from iPhone failed: \(error.localizedDescription)") }
+        // A game that's known to need all the memory gets the whole app without anyone picking it, and says why
+        host.title = "Mario Kart World"
+        screen = .time(game.id)
+        await wait(0.6)
+        if let big = host.stored.first { screen = .inside(big) }
+        await wait(1.2)
+        expect(host.wholeApp("test.app") == .known && host.wholes.picked.isEmpty, "\(way): opening the page picked it by hand: \(host.wholes)")
+        scroll(1)
+        await wait(0.8)
+        await snap("inside-\(way)-whole-app")
         try? FileManager.default.removeItem(at: host.data)
         host.title = "Test"
         store.toast = nil
@@ -1540,8 +1550,9 @@ final class TestHost: GameHost {
         return data
     }
     func remove(_ key: String, saves: Bool) throws {}
-    func wholeApp(_ key: String) -> Bool { false }
-    func setWholeApp(_ key: String, _ on: Bool) {}
+    var wholes = WholeApps()
+    func wholeApp(_ key: String) -> WholeApps.Why? { wholes.why(key, title, more: true) }
+    func setWholeApp(_ key: String, _ on: Bool) { wholes.picked[key] = on }
     func setupPages() -> AnyView { AnyView(EmptyView()) }
 
     /// Two seconds of one colour, with its note beside it, like the engine leaves them.

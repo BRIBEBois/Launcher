@@ -28,6 +28,8 @@ void StrataStartProcessMemoryDiagnostics(NSString *group, NSString *guestName, N
     NSURL *latest = [directory URLByAppendingPathComponent:@"guest-memory.json"];
     NSURL *byPID = [directory URLByAppendingPathComponent:[NSString stringWithFormat:@"%d-memory.json", pid]];
     NSTimeInterval startedAt = NSDate.date.timeIntervalSince1970;
+    __block uint64_t before = 0, atRest = 0;
+    __block int seconds = 0;
     void (^sample)(void) = ^{
         @autoreleasepool {
             task_vm_info_data_t vm = {0};
@@ -38,6 +40,12 @@ void StrataStartProcessMemoryDiagnostics(NSString *group, NSString *guestName, N
 #else
             uint64_t available = os_proc_available_memory();
 #endif
+            // Looked at every second, and written down every five, or at once while it's growing or nearly out
+            uint64_t now = hasFootprint ? vm.phys_footprint : 0, grew = before && now > before ? now - before : 0;
+            BOOL moved = now > atRest + 200000000ull || atRest > now + 200000000ull;
+            before = now;
+            if (seconds++ % 5 && !moved && (available == 0 || available > 1500000000ull)) return;
+            atRest = now;
             struct kinfo_proc process = {0}; size_t processSize = sizeof(process); int mib[] = {CTL_KERN, KERN_PROC, KERN_PROC_PID, pid};
             BOOL attached = sysctl(mib, 4, &process, &processSize, NULL, 0) == 0 && (process.kp_proc.p_flag & P_TRACED);
             NSMutableDictionary *record = [@{@"schema":@1, @"pid":@(pid), @"guest":name, @"executionMode":executionMode ?: @"unknown",
@@ -45,6 +53,7 @@ void StrataStartProcessMemoryDiagnostics(NSString *group, NSString *guestName, N
                 @"increasedMemoryEntitlement":@(increased), @"debuggerAttached":@(attached), @"availableBytes":@(available),
                 @"availableReported":@(available > 0), @"footprintReported":@(hasFootprint)} mutableCopy];
             if (hasFootprint) record[@"footprintBytes"] = @(vm.phys_footprint);
+            record[@"grewBytes"] = @(grew);
             NSData *json = [NSJSONSerialization dataWithJSONObject:record options:NSJSONWritingPrettyPrinted error:nil];
             [json writeToURL:byPID options:NSDataWritingAtomic error:nil];
             [json writeToURL:latest options:NSDataWritingAtomic error:nil];
@@ -54,7 +63,7 @@ void StrataStartProcessMemoryDiagnostics(NSString *group, NSString *guestName, N
     static dispatch_source_t timer;
     if (timer) dispatch_source_cancel(timer);
     timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_global_queue(QOS_CLASS_UTILITY, 0));
-    dispatch_source_set_timer(timer, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC), 5 * NSEC_PER_SEC, NSEC_PER_SEC);
+    dispatch_source_set_timer(timer, dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), NSEC_PER_SEC, NSEC_PER_SEC / 5);
     dispatch_source_set_event_handler(timer, sample);
     dispatch_resume(timer);
 }

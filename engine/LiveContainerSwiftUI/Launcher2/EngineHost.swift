@@ -104,6 +104,7 @@ final class EngineHost: GameHost {
            let used = (sample["footprintBytes"] as? NSNumber)?.doubleValue, let left = (sample["availableBytes"] as? NSNumber)?.doubleValue {
             game.used = used
             game.left = left
+            game.grew = (sample["grewBytes"] as? NSNumber)?.doubleValue
         }
         // Without a reason, how far it got is the next best thing. Running out of memory has words of its own.
         let steps = L2TrailSteps().split(separator: "\n").map { line in
@@ -111,10 +112,16 @@ final class EngineHost: GameHost {
         }
         let crash = steps.last { $0.hasPrefix("Crashed") || $0.hasPrefix("The game gave up") }
         game.crashed = crash != nil
-        if game.reason.isEmpty, !game.shown, (game.left ?? .infinity) > 400_000_000 {
+        if game.reason.isEmpty, !game.shown, !game.ranOut {
             if let last = crash ?? steps.last(where: { !$0.hasPrefix("Launcher:") && !$0.hasPrefix("Memory:") }) {
                 game.reason = "It got as far as “\(last.prefix(120))”. Settings › Games stored inside › How the last game started has the rest."
             }
+        }
+        // One that ran out gets the whole app from now on
+        var all = wholes
+        if all.learn(game, more: wholeGivesMore(than: game)) {
+            wholes = all
+            game.moved = true
         }
         return game
     }
@@ -252,22 +259,45 @@ final class EngineHost: GameHost {
         if saves { for folder in app.uiContainers { try? FileManager.default.removeItem(at: folder.containerURL) } }
         model.apps.removeAll { $0 == app }
         model.hiddenApps.removeAll { $0 == app }
-        setWholeApp(key, false)
+        wholes.forget(key)
     }
 
     // MARK: Opening
 
-    private static let wholeKey = "Launcher2WholeApp"
+    private static let wholeKey = "Launcher2WholeApp"     // what was picked by hand, as builds before this one kept it
+    private static let ranOutKey = "Launcher2RanOut"
 
-    func wholeApp(_ key: String) -> Bool {
-        (UserDefaults.standard.dictionary(forKey: Self.wholeKey) as? [String: Bool])?[key] ?? false
+    private var wholes: WholeApps {
+        get {
+            let kept = UserDefaults.standard
+            return WholeApps(picked: kept.dictionary(forKey: Self.wholeKey) as? [String: Bool] ?? [:],
+                             ranOut: Set(kept.stringArray(forKey: Self.ranOutKey) ?? []))
+        }
+        set {
+            UserDefaults.standard.set(newValue.picked, forKey: Self.wholeKey)
+            UserDefaults.standard.set(newValue.ranOut.sorted(), forKey: Self.ranOutKey)
+        }
     }
 
-    func setWholeApp(_ key: String, _ on: Bool) {
-        var all = UserDefaults.standard.dictionary(forKey: Self.wholeKey) as? [String: Bool] ?? [:]
-        all[key] = on ? true : nil
-        UserDefaults.standard.set(all, forKey: Self.wholeKey)
+    /// Whether the whole app would give a game more memory than beside the launcher, going by what iPhone says each may use.
+    private func wholeGivesMore(than stopped: StoppedGame? = nil) -> Bool {
+        let status = LCUtils.strataMemoryStatus() as? [String: Any] ?? [:]
+        func number(_ value: Any?) -> Double { (value as? NSNumber)?.doubleValue ?? 0 }
+        let whole = (number(status["usedMB"]) + number(status["availableMB"])) * 1_048_576
+        guard whole > 0 else { return false }
+        var beside: Double?
+        if let used = stopped?.used, let left = stopped?.left { beside = used + left }
+        else if let sample = status["guestSample"] as? [String: Any], sample["executionMode"] as? String == "guestExtension" {
+            beside = number(sample["footprintBytes"]) + number(sample["availableBytes"])
+        }
+        return WholeApps.gives(whole: whole, beside: beside)
     }
+
+    func wholeApp(_ key: String) -> WholeApps.Why? {
+        wholes.why(key, stored.first { $0.key == key }?.title ?? "", more: wholeGivesMore())
+    }
+
+    func setWholeApp(_ key: String, _ on: Bool) { wholes.picked[key] = on }
 
     /// The game that was opened last, when, and whether that was its second try.
     private var last: (key: String, at: Date, again: Bool)?
@@ -275,7 +305,7 @@ final class EngineHost: GameHost {
 
     /// A game that ends by itself while it's only just starting gets one more try, without bothering anyone with it.
     func tryAgain(_ key: String, _ store: AppStore) -> Bool {
-        guard let last, last.key == key, !last.again, Date().timeIntervalSince(last.at) < 8, !wholeApp(key),
+        guard let last, last.key == key, !last.again, Date().timeIntervalSince(last.at) < 8, wholeApp(key) == nil,
               UIApplication.shared.applicationState == .active, let game = store.games.first(where: { $0.hosted == key }) else { return false }
         Task {
             // Nothing of the first try may be left
@@ -299,7 +329,7 @@ final class EngineHost: GameHost {
         if let folder = app.uiSelectedContainer?.folderName, MultitaskManager.isUsing(container: folder),
            MultitaskDockManager.shared.bringMultitaskViewToFront(uuid: folder) { return }
         if let first = needs().first(where: { $0.id != "group" }) { throw SaveTrouble(first.title + ". Open Settings › Games stored inside.") }
-        try await app.runApp(multitask: wholeApp(key) ? false : nil, forceJIT: false)
+        try await app.runApp(multitask: wholeApp(key) != nil ? false : nil, forceJIT: false)
     }
 
     func close(_ key: String) async throws {

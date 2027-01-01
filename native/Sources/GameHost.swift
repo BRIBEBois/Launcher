@@ -15,28 +15,6 @@ struct HostedGame: Identifiable, Equatable {
     var id: String { key }
 }
 
-/// A game that ended without being closed.
-struct StoppedGame {
-    var key: String
-    var shown: Bool             // it had been on screen
-    var reason: String          // what iPhone or the engine said, if anything
-    var used: Double? = nil     // memory it had taken, in bytes
-    var left: Double? = nil     // what iPhone would still have given it
-    var crashed = false         // the engine noted where it went wrong
-
-    func words(_ title: String) -> String {
-        if !reason.isEmpty { return "\(title) didn't start. \(reason)" }
-        let what = shown ? "\(title) stopped by itself." : "\(title) stopped while it was starting."
-        if crashed, (left ?? .infinity) > 400_000_000 {
-            return what + " It crashed. Settings › Games stored inside › How the last game started shows where."
-        }
-        guard let used, let left else { return what }
-        let gigabytes = String(format: "%.1f GB", used / 1_073_741_824)
-        return left < 400_000_000 ? what + " It had used \(gigabytes) and was almost out of memory. Try “Give it the whole app” on its page under Games stored inside."
-                                  : what + " It had used \(gigabytes) and had more to spare, so memory wasn't the reason."
-    }
-}
-
 /// Something to set up before games can run inside.
 struct HostNeed: Identifiable, Equatable {
     var id: String
@@ -71,7 +49,8 @@ protocol GameHost: AnyObject {
     /// Takes a game out, with or without its saves.
     func remove(_ key: String, saves: Bool) throws
     /// Whether a game takes over the whole app while it runs, instead of running beside the launcher.
-    func wholeApp(_ key: String) -> Bool
+    /// Whether a game gets the whole app instead of a place beside the launcher, and why. Nil means it runs beside it.
+    func wholeApp(_ key: String) -> WholeApps.Why?
     func setWholeApp(_ key: String, _ on: Bool)
     /// The engine's own pages: the certificate and memory.
     func setupPages() -> AnyView
@@ -218,7 +197,8 @@ extension AppStore {
                 show(replaced.version == new.version ? "\(new.title) was put in again. Its saves are still there."
                                                      : "\(new.title) went from \(replaced.version) to \(new.version). Its saves are still there.", seconds: 8)
             } else {
-                show("\(new.title) is stored inside Launcher 2. Keep the installed copy until you've played this one for a while.", seconds: 9)
+                let big = host.wholeApp(new.key) == .known ? " It needs a lot of memory, so it gets the whole app: the launcher closes while you play it." : ""
+                show("\(new.title) is stored inside Launcher 2.\(big) Keep the installed copy until you've played this one for a while.", seconds: big.isEmpty ? 9 : 13)
             }
         } catch is CancellationError {
             busy = nil

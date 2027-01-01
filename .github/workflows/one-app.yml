@@ -22,8 +22,8 @@ jobs:
         run: |
           swiftc -swift-version 5 -parse-as-library native/Shared/Signal.swift native/Sources/PlayLog.swift \
             native/Sources/Achievements.swift native/Sources/SaveReader.swift native/Sources/Hosted.swift \
-            native/Sources/SaveArchive.swift native/Sources/SaveImport.swift native/Sources/Awards.swift \
-            tests/LogicTests.swift tests/SaveTests.swift tests/ImportTests.swift tests/AwardTests.swift -o logic
+            native/Sources/SaveArchive.swift native/Sources/SaveImport.swift native/Sources/Awards.swift native/Sources/BigGames.swift \
+            tests/LogicTests.swift tests/SaveTests.swift tests/ImportTests.swift tests/AwardTests.swift tests/BigGameTests.swift -o logic
           TZ=America/New_York ./logic
 
   build:

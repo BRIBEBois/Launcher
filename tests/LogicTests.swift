@@ -20,6 +20,7 @@ struct LogicTests {
         saveBackups()
         saveImports()
         awards()
+        bigGames()
         totals()
         storage()
         changesByHand()
