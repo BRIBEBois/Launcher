@@ -205,6 +205,7 @@ enum Paths {
 
     static var state: URL { folder.appendingPathComponent("state.json") }
     static var play: URL { folder.appendingPathComponent("play.json") }
+    static var awards: URL { folder.appendingPathComponent("awards.json") }   // what's known about each game's own achievements
     static var hosted: URL { folder.appendingPathComponent("hosted", isDirectory: true) }   // times written down by the engine
     static var replaced: URL { folder.appendingPathComponent("replaced", isDirectory: true) }   // saves from before a restore
     static var saves: URL { folder.appendingPathComponent("saves", isDirectory: true) }

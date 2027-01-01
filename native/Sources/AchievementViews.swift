@@ -17,20 +17,34 @@ struct AchievementIcon: View {
     let tier: Tier
     let on: Bool
     var size: CGFloat = 44
+    var picture: String? = nil   // the game's own, when it has one
+    @State private var loaded: UIImage? = nil
 
     var body: some View {
         ZStack {
             Circle()
                 .fill(on ? tier.color : Color.secondary.opacity(0.16))
-            if on {
-                Circle().strokeBorder(Color.white.opacity(0.35), lineWidth: 1)
+            if let loaded {
+                Image(uiImage: loaded)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: size, height: size)
+                    .saturation(on ? 1 : 0)
+                    .opacity(on ? 1 : 0.45)
+                    .clipShape(Circle())
+                Circle().strokeBorder(on ? tier.color : Color.secondary.opacity(0.3), lineWidth: on ? 2 : 1)
+            } else {
+                if on {
+                    Circle().strokeBorder(Color.white.opacity(0.35), lineWidth: 1)
+                }
+                Image(systemName: icon)
+                    .font(.system(size: size * 0.42, weight: .semibold))
+                    .foregroundStyle(on ? Color.black.opacity(0.75) : Color.secondary)
             }
-            Image(systemName: icon)
-                .font(.system(size: size * 0.42, weight: .semibold))
-                .foregroundStyle(on ? Color.black.opacity(0.75) : Color.secondary)
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)
+        .task(id: picture) { loaded = await AwardPictures.get(picture) }
     }
 }
 
@@ -42,7 +56,7 @@ struct AchievementRow: View {
     var body: some View {
         let unlock = store.play.unlocked[item.id]
         HStack(alignment: .top, spacing: 14) {
-            AchievementIcon(icon: item.icon, tier: item.tier, on: unlock != nil)
+            AchievementIcon(icon: item.icon, tier: item.tier, on: unlock != nil, picture: item.picture)
             VStack(alignment: .leading, spacing: 3) {
                 Text(item.title)
                     .font(.headline)
@@ -181,6 +195,7 @@ struct AchievementsPage: View {
         let done = items.filter { store.play.unlocked[$0.id] != nil }.count
         return DisclosureGroup {
             ForEach(items) { AchievementRow(item: $0) }
+            AwardNote(game: game)
         } label: {
             HStack(spacing: 12) {
                 GameThumb(id: game.id, size: 36)
@@ -219,7 +234,7 @@ struct UnlockBanner: View {
                     store.page = .achievements
                 } label: {
                     HStack(spacing: 13) {
-                        AchievementIcon(icon: first.icon, tier: first.tier, on: true, size: 42)
+                        AchievementIcon(icon: first.icon, tier: first.tier, on: true, size: 42, picture: first.picture)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(items.count > 1 ? "\(items.count) achievements unlocked" : "Achievement unlocked")
                                 .font(.system(size: 12, weight: .semibold, design: store.look.design))

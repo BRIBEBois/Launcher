@@ -118,6 +118,7 @@ extension AppStore {
 
     /// A game inside was closed or put away, and the launcher is showing again.
     func backFromInside() {
+        awardWatch?.cancel()
         withAnimation(.easeOut(duration: 0.3)) { launching = nil }
         lookWhatsOpen()
         comeBack()   // adds the time up, then copies the saves
@@ -125,6 +126,7 @@ extension AppStore {
 
     /// The game has the screen. The launcher goes back to its usual self behind it, ready for when it's back.
     func wentInside() {
+        if let id = launching?.id { watchAwards(id) }
         Task { [weak self] in
             try? await Task.sleep(nanoseconds: 700_000_000)
             if let self, self.host?.showing == true { self.launching = nil }
@@ -210,6 +212,8 @@ extension AppStore {
             busy = nil
             card(for: new)
             saveNow()
+            let added = games.first { $0.hosted == new.key }?.id
+            Task { if let added { await setUpAwards([added]) } }   // its achievements, without anyone having to look for them
             if let replaced {
                 show(replaced.version == new.version ? "\(new.title) was put in again. Its saves are still there."
                                                      : "\(new.title) went from \(replaced.version) to \(new.version). Its saves are still there.", seconds: 8)

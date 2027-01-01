@@ -13,6 +13,7 @@ import json, sys
 rs = [r for r in json.load(sys.stdin)["runtimes"] if r.get("platform") == "iOS" and r.get("isAvailable") and int(r["version"].split(".")[0]) >= 26]
 rs.sort(key=lambda r: [int(x) for x in r["version"].split(".")])
 print(rs[-1]["identifier"] if rs else "")')
+if [ -n "${IOS:-}" ]; then RUNTIME="$(xcrun simctl list runtimes | grep "^iOS $IOS " | awk '{print $NF}' | head -1)"; fi   # a version of its own
 echo "runtime: $RUNTIME"
 if [ -z "$RUNTIME" ]; then xcrun simctl list runtimes; exit 1; fi
 

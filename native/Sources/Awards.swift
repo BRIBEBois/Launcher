@@ -57,6 +57,8 @@ struct GameAward: Codable, Equatable, Identifiable {
     var note: String
     var icon: String? = nil             // a picture of it, online
     var share: Double? = nil            // how many players have it, in percent
+    var secret: Bool? = nil             // the game doesn't say what it's for until you have it
+    var made: Bool? = nil               // a goal from the save, not one of the game's own
     var clues: [AwardClue]? = nil       // each has to be true in turn, in the same file. nil when the save doesn't show it
 }
 
@@ -71,6 +73,7 @@ struct AwardSet: Codable, Equatable {
     var got: [String] = []              // the ones the game itself has said were reached
     var begun: [String] = []            // the first of two clues was seen: the achievement and the file
     var looked: Double = 0              // when it was last looked up, seconds since 1970
+    var byHand: Bool? = nil             // its save was looked at by hand, so nothing is guessed from numbers
 
     /// The ones the launcher can tell.
     var listed: [GameAward] { awards.filter { speaks || $0.clues != nil || got.contains($0.id) } }
@@ -86,12 +89,14 @@ enum Awards {
     }
 
     /// The launcher's own kind of achievement, for the lists and for unlocking.
-    static func achievements(_ set: AwardSet, game: String) -> [Achievement] {
+    static func achievements(_ set: AwardSet, game: String, has: (String) -> Bool = { _ in false }) -> [Achievement] {
         set.listed.map { award in
             let goal = award.clues?.count == 1 && award.clues?[0].test == .atLeast ? award.clues![0].number : 1
             let share = award.share ?? 30
-            return Achievement(id: id(game, award.id), title: award.title, icon: symbol(award), tier: share >= 40 ? .bronze : share >= 12 ? .silver : .gold,
-                               game: game, rule: AchievementRule(kind: .own, amount: max(goal, 1)), note: award.note, picture: award.icon)
+            let mine = id(game, award.id)
+            let secret = award.secret == true && !has(mine) || award.note.isEmpty
+            return Achievement(id: mine, title: award.title, icon: symbol(award), tier: share >= 40 ? .bronze : share >= 12 ? .silver : .gold,
+                               game: game, rule: AchievementRule(kind: .own, amount: max(goal, 1)), note: secret ? "A secret until you get it" : award.note, picture: award.icon)
         }
     }
 
@@ -205,7 +210,7 @@ enum Awards {
             }
         }
         // A number to reach, like "Attain a net worth of $100,000"
-        for i in set.awards.indices where set.awards[i].clues == nil {
+        for i in set.awards.indices where set.awards[i].clues == nil && set.byHand != true {
             guard let goal = goal(of: set.awards[i]) else { continue }
             var fits: [(AwardClue, Int)] = []
             for file in files {
@@ -230,13 +235,14 @@ enum Awards {
     }
 
     private static let conditions = ["in one", "in a single", "single", "without", "within", "under", "in a row", "less than", "fewer", "second", "minute", "hour", "before",
-                                     "while", "using", "only", "difficulty", "hard", "at once", "same time", "no more", "exactly", "consecutive", "combo", "streak", "%", "percent", "each", "every", "co-op", "online"]
+                                     "while", "using", "only", "difficulty", "hard", "at once", "same time", "no more", "exactly", "consecutive", "combo", "streak", "percent", "each", "every", "co-op", "online"]
     private static let sums: [String: Double] = ["k": 1_000, "thousand": 1_000, "m": 1_000_000, "million": 1_000_000, "billion": 1_000_000_000]
 
     /// The one number an achievement asks for, and the words around it. nil when there's more to it than that.
     static func goal(of award: GameAward) -> (number: Double, words: Swift.Set<String>)? {
         let text = award.note.lowercased()
-        guard !text.isEmpty, !conditions.contains(where: text.contains) else { return nil }
+        let spaced = " " + text   // at the start of a word, so "reach" isn't "each"
+        guard !text.isEmpty, !conditions.contains(where: { spaced.contains(" " + $0) }), !text.contains("%") else { return nil }
         let pattern = try! NSRegularExpression(pattern: "([0-9][0-9,]*(?:\\.[0-9]+)?)\\s*(k|m|thousand|million|billion)?\\b")
         let hits = pattern.matches(in: text, range: NSRange(text.startIndex..., in: text))
         guard hits.count == 1, let hit = hits.first, let digits = Range(hit.range(at: 1), in: text),
@@ -293,7 +299,7 @@ enum Awards {
                 guard let kind = worth.first(where: { $0.word == plainName }), used.insert(kind.word).inserted else { continue }
                 for (step, number) in ladder(now).enumerated() {
                     out.append(GameAward(id: "\(kind.word)-\(Int(number))", title: kind.name + " " + PlayText.number(number),
-                                         note: "Get \(kind.name.lowercased()) to \(kind.icon)\(PlayText.number(number))", share: [50, 30, 20, 5][step],
+                                         note: "Get \(kind.name.lowercased()) to \(kind.icon)\(PlayText.number(number))", share: [50, 30, 20, 5][step], made: true,
                                          clues: [AwardClue(file: pattern(file.path), key: value.key, number: number)]))
                 }
                 if used.count >= 5 { return out }
@@ -323,7 +329,7 @@ enum Awards {
         func quest(_ name: String) -> [AwardClue] { [AwardClue(file: "Quests.json", key: "Quests/\(name)/State", test: .equals, number: 2, skip: tutorial)] }
         // Saves/…/SaveGame_1. Its TutorialProgress folder holds a small save of its own, which never counts.
         return AwardSet(source: .steam, name: "Schedule I", app: 3164500, awards: [
-            GameAward(id: "COMPLETE_PROLOGUE", title: "Left in the Dust", note: "Finish the prologue", share: 70.9, clues: [
+            GameAward(id: "COMPLETE_PROLOGUE", title: "Left in the Dust", note: "Finish the prologue", share: 70.8, clues: [
                 AwardClue(file: "SaveGame_*/Metadata.json", key: "PlayTutorial", test: .equals, text: "true"),
                 AwardClue(file: "SaveGame_*/Metadata.json", key: "PlayTutorial", test: .equals, text: "false")]),
             GameAward(id: "RV_DESTROYED", title: "Welcome to Hyland Point", note: "Run into an unexpected setback", share: 95.8, clues: quest("Welcome to Hyland Point")),
@@ -340,8 +346,67 @@ enum Awards {
             GameAward(id: "LONG_ARM_OF_THE_LAW", title: "The Long Arm of the Law", note: "Get arrested", share: 74.1),
             GameAward(id: "INDIAN_DEALER", title: "Indian Dealer", note: "Sell something to a customer, then pickpocket it back", share: 37.7),
             GameAward(id: "URBAN_ARTIST", title: "Urban Artist", note: "Spray 25 surfaces in one save", share: 6.5),
-            GameAward(id: "FINISHING_THE_JOB", title: "Finishing the Job", note: "Defeat the Benzies family", share: 10, clues: quest("Finishing the Job"))
-        ])
+            GameAward(id: "FINISHING_THE_JOB", title: "Finishing the Job", note: "Defeat the Benzies family", share: 11.2, secret: true, clues: quest("Finishing the Job"))
+        ], byHand: true)
+    }
+
+    // MARK: What Steam answers
+
+    private struct Answer: Decodable {
+        struct Response: Decodable { let achievements: [Entry]? }
+        struct Entry: Decodable {
+            let internal_name: String?, localized_name: String?, localized_desc: String?, icon: String?
+            let hidden: Bool?, archived: Bool?
+            let player_percent_unlocked: String?
+        }
+        let response: Response
+    }
+
+    /// Where Steam lists a game's achievements. It needs no account.
+    static func steamList(_ app: Int) -> URL? { URL(string: "https://api.steampowered.com/IPlayerService/GetGameAchievements/v1/?appid=\(app)&language=english") }
+
+    /// The list in Steam's answer. nil when it isn't one.
+    static func read(_ data: Data, app: Int, name: String, now: Double = Date().timeIntervalSince1970) -> AwardSet? {
+        guard let answer = try? JSONDecoder().decode(Answer.self, from: data) else { return nil }
+        let awards = (answer.response.achievements ?? []).compactMap { entry -> GameAward? in
+            guard let id = entry.internal_name, !id.isEmpty, entry.archived != true,
+                  let title = entry.localized_name?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty else { return nil }
+            let picture = entry.icon.flatMap { $0.isEmpty ? nil : $0.hasPrefix("https://") ? $0 : "https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps/\(app)/\($0)" }
+            return GameAward(id: id, title: title, note: entry.localized_desc?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "", icon: picture,
+                             share: entry.player_percent_unlocked.flatMap(Double.init), secret: entry.hidden == true ? true : nil)
+        }
+        return AwardSet(source: awards.isEmpty ? .none : .steam, name: name, app: app, awards: awards, looked: now)
+    }
+
+    // MARK: All of it together
+
+    struct Look {
+        var set: AwardSet
+        var checks: [String: SaveCheck] = [:]   // by the launcher's id for it
+    }
+
+    /// Everything a game's folder says right now. With `learn`, it also works out which values show which achievement, and
+    /// sets goals from the save when there's nothing else to show.
+    /// `since` leaves out logs that haven't changed from then on.
+    static func look(_ old: AwardSet, game: String, in folder: URL, learn: Bool, since: Double = 0) -> Look {
+        var set = old
+        if learn, set.awards.isEmpty || set.awards.contains(where: { $0.clues == nil }) {
+            let scan = SaveReader.scan(folder)
+            match(&set, with: scan)
+            if set.listed.isEmpty {
+                let goals = goals(from: scan)
+                if !goals.isEmpty { set.awards += goals; if set.source == .none { set.source = .save } }
+            }
+        }
+        if !set.awards.isEmpty {
+            let heard = listen(set.awards, in: folder, since: since)
+            if !heard.isEmpty { set.speaks = true }
+            for id in heard.sorted() where !set.got.contains(id) { set.got.append(id) }
+        }
+        var look = Look(set: set)
+        for (id, check) in Self.check(&look.set, in: folder) { look.checks[Self.id(game, id)] = check }
+        for id in set.got { look.checks[Self.id(game, id)] = SaveCheck(value: nil, text: "", met: true) }
+        return look
     }
 
     /// Puts what Steam says beside what's already known, matched by title. Clues, and what was reached, stay.
@@ -354,6 +419,7 @@ enum Awards {
                 let was = out.awards[i]
                 out.awards[i].icon = award.icon ?? was.icon
                 out.awards[i].share = award.share ?? was.share
+                out.awards[i].secret = award.secret
                 if was.id != award.id {
                     // The game's own name for it is the one its log uses, so what's stored under the other one moves over
                     out.awards[i].id = award.id

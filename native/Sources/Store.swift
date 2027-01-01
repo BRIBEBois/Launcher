@@ -29,6 +29,10 @@ final class AppStore: ObservableObject {
     @Published var page: PlayPage? = nil                 // the playtime page, when it's open
     @Published var unlockedNow: [Achievement] = []       // just unlocked, showing at the top
     @Published var askAbout: PlaySession? = nil          // a long estimate to check with you
+    @Published var awards: [String: AwardSet] = [:] { didSet { if awards != oldValue { saveAwards() } } }   // each game's own achievements, by game
+    var awardsBusy: Set<String> = []       // games whose achievements are being looked up
+    var awardsRead: [String: Double] = [:] // when each game's folder was last gone through for them
+    var awardWatch: Task<Void, Never>?     // looks for new ones while a game is in front
     @Published var saveChecks: [String: SaveCheck] = [:]  // what watched save values say, by achievement
     var host: GameHost? = nil                            // keeps and runs games inside; none in the installed-games version
     @Published var stillOpen: Set<String> = []           // games inside that are open now, by their folder's name
@@ -141,6 +145,7 @@ final class AppStore: ObservableObject {
         if let data = try? Data(contentsOf: Paths.play), let saved = try? JSONDecoder().decode(PlayLog.self, from: data) {
             play = saved
         }
+        if let data = try? Data(contentsOf: Paths.awards), let saved = try? JSONDecoder().decode([String: AwardSet].self, from: data) { awards = saved }
         guard let data = try? Data(contentsOf: Paths.state),
               let saved = try? JSONDecoder().decode(SavedState.self, from: data) else { return }
         games = saved.games
@@ -181,9 +186,15 @@ final class AppStore: ObservableObject {
         if let data = try? JSONEncoder().encode(play) { try? data.write(to: Paths.play, options: .atomic) }
     }
 
-    /// Shows achievements at the top of the screen for a few seconds.
+    private func saveAwards() {
+        guard !loading, let data = try? JSONEncoder().encode(awards) else { return }
+        try? data.write(to: Paths.awards, options: .atomic)
+    }
+
+    /// Shows achievements at the top of the screen for a few seconds, over the game when one is in front.
     func showUnlocked(_ list: [Achievement]) {
         guard !list.isEmpty else { return }
+        if host?.showing == true { OverGame.show(list, self) }
         if settings.haptics { UINotificationFeedbackGenerator().notificationOccurred(.success) }
         withAnimation(.spring(response: 0.5, dampingFraction: 0.8)) { unlockedNow = list }
         unlockTask?.cancel()

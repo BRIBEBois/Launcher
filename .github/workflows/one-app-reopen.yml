@@ -57,7 +57,7 @@ jobs:
         run: |
           mkdir -p results
           sed -i '' 's/^for TYPE in .*; do$/for TYPE in "iPhone 17 Pro Max"; do/' tests/run-tests.sh
-          ONLY=reopen BID=io.github.bribebois.launcher2.one bash tests/run-tests.sh derived/Build/Products/Debug-iphonesimulator/LiveContainer.app results || true
+          IOS=27.0 ONLY=reopen BID=io.github.bribebois.launcher2.one bash tests/run-tests.sh derived/Build/Products/Debug-iphonesimulator/LiveContainer.app results || true
           ls ~/Library/Logs/DiagnosticReports | tail -20
           for f in $(ls -t ~/Library/Logs/DiagnosticReports/* | head -3); do echo "== $f"; head -c 6000 "$f"; done
           grep -q 'Every start worked' results/progress-*.log

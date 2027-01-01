@@ -24,6 +24,7 @@ final class EngineHost: GameHost {
         await load()
         store.objectWillChange.send()
         store.host = self
+        Task { await store.setUpAwards() }   // games that were added before the launcher could find their achievements
         if store.savesDue { await store.keepSaves() }   // the last game had taken over the whole app
         // Why the last game couldn't start, when it had taken over the whole app
         if let error = UserDefaults.standard.string(forKey: "error") {

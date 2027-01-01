@@ -19,6 +19,7 @@ struct LogicTests {
         hosted()
         saveBackups()
         saveImports()
+        awards()
         totals()
         storage()
         changesByHand()

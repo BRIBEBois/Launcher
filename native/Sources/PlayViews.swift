@@ -360,11 +360,12 @@ struct GameTimePage: View {
                     }
                 }
             }
-            if store.games.contains(where: { $0.id == gameID }) {
+            if let game = store.games.first(where: { $0.id == gameID }) {
                 Section("Achievements") {
                     ForEach(store.achievements.filter { $0.game == gameID }) { item in
                         AchievementRow(item: item)
                     }
+                    AwardNote(game: game)
                 }
             }
             Section {

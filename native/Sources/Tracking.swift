@@ -6,9 +6,10 @@ import UserNotifications
 // When a game opens and closes, adding up the time, and unlocking achievements. The sums are in PlayLog.
 
 extension AppStore {
-    /// Every achievement: the built-in ones for this library, then your own.
+    /// Every achievement: the ones games have of their own, the built-in ones for this library, then yours.
     var achievements: [Achievement] {
-        Achievement.builtIn(games.map { (id: $0.id, title: $0.title) }) + play.custom
+        let own = games.flatMap { game in awards[game.id].map { Awards.achievements($0, game: game.id, has: { play.unlocked[$0] != nil }) } ?? [] }
+        return own + Achievement.builtIn(games.map { (id: $0.id, title: $0.title) }) + play.custom
     }
 
     func title(of id: String?) -> String? {
@@ -169,6 +170,7 @@ extension AppStore {
         if !ids.isEmpty { await checkSaves(ids, played: true) }
         await celebrate()
         await FocusMailbox.cancelPops()
+        if !ids.isEmpty { await setUpAwards(ids) }   // in case there was no internet when it was added
     }
 
     /// How long the game in askAbout was really played, in minutes. nil when it wasn't.
@@ -309,7 +311,10 @@ extension AppStore {
         games[i].folder = bookmark
         games[i].folderName = url.lastPathComponent
         saveNow()
-        Task { await checkSaves([id], played: true) }
+        Task {
+            await checkSaves([id], played: true)
+            await setUpAwards([id])
+        }
     }
 
     func unlinkFolder(_ id: String) {
@@ -321,6 +326,7 @@ extension AppStore {
 
     /// Looks at the values your achievements watch. After playing it also notes what changed, for making new ones.
     func checkSaves(_ ids: Set<String>? = nil, played: Bool) async {
+        await checkAwards(ids, learn: played)
         let watched = play.custom.filter { $0.rule.kind == .save }
         var jobs: [GameFolder.Job] = []
         for game in games {
