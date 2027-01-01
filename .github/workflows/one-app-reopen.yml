@@ -3,7 +3,7 @@ name: One app, playing again after Close
 on:
   push:
     branches: [claude/one-app-try, claude/one-app-folders]
-    paths: ['tests/reopen/**', 'engine/MultitaskSupport/**', 'engine/LiveProcess/**', 'engine/LiveContainer/**', 'engine/LiveContainerSwiftUI/Launcher2/**', '.github/workflows/one-app-reopen.yml']
+    paths: ['tests/reopen/**', 'engine/MultitaskSupport/**', 'engine/LiveProcess/**', 'engine/LiveContainer/**', 'engine/LiveContainerSwiftUI/**', 'native/**', '.github/workflows/one-app-reopen.yml']
 
 permissions:
   contents: read
