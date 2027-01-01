@@ -275,7 +275,7 @@ struct HostedGamePage: View {
     private var folderNote: String {
         let card = store.games.first { $0.hosted == game.key }
         return GameFolders.note(game.title, came: (UserDefaults.standard.dictionary(forKey: AppStore.cameKey)?[game.key] as? NSNumber)?.doubleValue,
-                                last: (card?.played ?? 0) / 1000, played: card.map { store.log.total($0.id) } ?? 0)
+                                last: (card?.played ?? 0) / 1000, played: card.map { store.play.total($0.id) } ?? 0)
     }
 
     private var wholeNote: String {
