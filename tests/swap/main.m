@@ -27,7 +27,7 @@ static void put(NSString *words, NSString *name) { [words writeToFile:path(name)
 - (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session options:(UISceneConnectionOptions *)options {
     NSString *given = NSProcessInfo.processInfo.environment[@"WAY"];
     if (given.length) {   // the script's own start, so nothing of the last time counts
-        for (NSString *old in @[@"done", @"error", @"up"]) [NSFileManager.defaultManager removeItemAtPath:path(old) error:nil];
+        for (NSString *old in @[@"done", @"error", @"up", @"states"]) [NSFileManager.defaultManager removeItemAtPath:path(old) error:nil];
         put(given, @"way");
         put(@"0", @"turn");
     }
@@ -43,6 +43,20 @@ static void put(NSString *words, NSString *name) { [words writeToFile:path(name)
     [root.view addSubview:cover];
     [self.window makeKeyAndVisible];
     [UIView animateWithDuration:0.3 delay:0.3 options:0 animations:^{ self->cover.alpha = 0; } completion:nil];
+    // What iPhone thinks of the new one, and ways to get it to look again
+    NSString *way = word(@"way");
+    void (^note)(NSString *) = ^(NSString *when) {
+        NSString *now = [NSString stringWithFormat:@"%d %@: screen %ld, app %ld; ", self->turn, when, (long)scene.activationState, (long)UIApplication.sharedApplication.applicationState];
+        put([word(@"states") stringByAppendingString:now], @"states");
+    };
+    note(@"start");
+    for (NSNumber *after in @[@0.3, @1, @2]) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, after.doubleValue * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ note([after stringValue]); });
+    if (turn > 0 && [way containsString:@"again"]) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC / 10), dispatch_get_main_queue(), ^{
+        [[NSClassFromString(@"LSApplicationWorkspace") defaultWorkspace] openApplicationWithBundleIdentifier:NSBundle.mainBundle.bundleIdentifier configuration:[NSClassFromString(@"_LSOpenConfiguration") new] completionHandler:^(BOOL worked, NSError *error) { note(worked ? @"asked again, yes" : @"asked again, no"); }];
+    });
+    if (turn > 0 && [way containsString:@"wake"]) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC / 10), dispatch_get_main_queue(), ^{
+        [UIApplication.sharedApplication activateSceneSessionForRequest:[UISceneSessionActivationRequest requestWithSession:session] errorHandler:^(NSError *error) { note([@"wake: " stringByAppendingString:error.localizedDescription]); }];
+    });
     if (turn >= 2) { dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ put(@"1", @"done"); }); return; }
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ [self leave]; });
 }
