@@ -254,26 +254,146 @@ static int passed, checked;
     [self wait:1.5];
 }
 
-static double tone;
+static double tone, toneStep;
+static BOOL toneWhole, toneApart;   // whole numbers instead of fractions, and each side in a buffer of its own
 static OSStatus hum(void *ref, AudioUnitRenderActionFlags *flags, const AudioTimeStamp *time, UInt32 bus, UInt32 frames, AudioBufferList *data) {
-    for (UInt32 i = 0; i < frames; i++, tone += 2 * M_PI * 440 / 44100) {
-        for (UInt32 n = 0; n < data->mNumberBuffers; n++) ((float *)data->mBuffers[n].mData)[i] = 0.05f * sin(tone);
+    for (UInt32 i = 0; i < frames; i++, tone += toneStep) {
+        float now = 0.05f * sin(tone);
+        for (UInt32 n = 0; n < data->mNumberBuffers; n++) for (UInt32 side = 0; side < (toneApart ? 1 : 2); side++) {
+            UInt32 at = toneApart ? i : i * 2 + side;
+            if (toneWhole) ((SInt16 *)data->mBuffers[n].mData)[at] = (SInt16)lrintf(now * 32767);
+            else ((float *)data->mBuffers[n].mData)[at] = now;
+        }
     }
     return noErr;
 }
 
 /// A tone through the same kind of output games use. It's started the way a game does it, so this also tries the part
 /// that remembers a game's outputs (L2FilmInit).
-- (AudioUnit)startSound {
+- (AudioUnit)startSound:(double)rate whole:(BOOL)whole apart:(BOOL)apart {
     AudioComponentDescription want = { kAudioUnitType_Output, kAudioUnitSubType_RemoteIO, kAudioUnitManufacturer_Apple, 0, 0 };
     AudioUnit unit = NULL;
     AudioComponent kind = AudioComponentFindNext(NULL, &want);
     if (!kind || AudioComponentInstanceNew(kind, &unit) != noErr) return NULL;
-    AudioStreamBasicDescription form = { 44100, kAudioFormatLinearPCM, kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked | kAudioFormatFlagIsNonInterleaved, 4, 1, 4, 2, 32, 0 };
+    toneStep = 2 * M_PI * 440 / rate; toneWhole = whole; toneApart = apart;
+    UInt32 one = whole ? 2 : 4, frame = apart ? one : one * 2;
+    AudioStreamBasicDescription form = { rate, kAudioFormatLinearPCM, (whole ? kAudioFormatFlagIsSignedInteger : kAudioFormatFlagIsFloat) | kAudioFormatFlagIsPacked | (apart ? kAudioFormatFlagIsNonInterleaved : 0),
+        frame, 1, frame, 2, one * 8, 0 };
     AURenderCallbackStruct call = { hum, NULL };
     AudioUnitSetProperty(unit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Input, 0, &form, sizeof(form));
     AudioUnitSetProperty(unit, kAudioUnitProperty_SetRenderCallback, kAudioUnitScope_Input, 0, &call, sizeof(call));
     return AudioUnitInitialize(unit) == noErr && AudioOutputUnitStart(unit) == noErr ? unit : NULL;
+}
+
+- (AudioUnit)startSound { return [self startSound:44100 whole:NO apart:YES]; }
+
+// What iPhone hands to someone listening in
+static struct { UInt32 buffers, sides, bytes, frames, pieces; double sent, off, worst; uint64_t start; double next; } listened;
+static OSStatus listenIn(void *ref, AudioUnitRenderActionFlags *flags, const AudioTimeStamp *time, UInt32 bus, UInt32 frames, AudioBufferList *data) {
+    if (!(*flags & kAudioUnitRenderAction_PostRender) || bus != 0) return noErr;
+    listened.buffers = data->mNumberBuffers; listened.sides = data->mBuffers[0].mNumberChannels; listened.bytes = data->mBuffers[0].mDataByteSize; listened.frames = frames;
+    if (!listened.start) listened.start = time->mHostTime;
+    listened.pieces++;
+    listened.sent = CMTimeGetSeconds(CMClockMakeHostTimeFromSystemUnits(time->mHostTime)) - CMTimeGetSeconds(CMClockMakeHostTimeFromSystemUnits(listened.start));
+    double off = fabs(listened.sent - listened.next / (toneStep > 0 ? 2 * M_PI * 440 / toneStep : 1));
+    listened.worst = MAX(listened.worst, off);
+    listened.next += frames;
+    return noErr;
+}
+
+static NSString *formName(AudioStreamBasicDescription f) {
+    return [NSString stringWithFormat:@"%.0f Hz, %u sides, %u bits, %@%@", f.mSampleRate, (unsigned)f.mChannelsPerFrame, (unsigned)f.mBitsPerChannel, f.mFormatFlags & kAudioFormatFlagIsFloat ? @"fractions" : @"whole numbers",
+        f.mFormatFlags & kAudioFormatFlagIsNonInterleaved ? @", apart" : @""];
+}
+
+/// How much of a film's sound isn't the tone that was played, in pieces of a fiftieth of a second: the average, the worst
+/// one, and how many are more than a hundredth off.
+- (NSString *)purityOf:(NSURL *)file clean:(BOOL *)clean {
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+    AVURLAsset *film = [AVURLAsset assetWithURL:file];
+    AVAssetTrack *track = [film tracksWithMediaType:AVMediaTypeAudio].firstObject;
+#pragma clang diagnostic pop
+    *clean = NO;
+    AVAssetReader *reader = track ? [AVAssetReader assetReaderWithAsset:film error:nil] : nil;
+    if (!reader) return @"no sound";
+    AVAssetReaderTrackOutput *output = [AVAssetReaderTrackOutput assetReaderTrackOutputWithTrack:track outputSettings:@{AVFormatIDKey: @(kAudioFormatLinearPCM), AVSampleRateKey: @48000,
+        AVNumberOfChannelsKey: @1, AVLinearPCMBitDepthKey: @32, AVLinearPCMIsFloatKey: @YES, AVLinearPCMIsNonInterleaved: @NO, AVLinearPCMIsBigEndianKey: @NO}];
+    [reader addOutput:output];
+    [reader startReading];
+    NSMutableData *all = [NSMutableData new];
+    for (CMSampleBufferRef piece; (piece = [output copyNextSampleBuffer]); CFRelease(piece)) {
+        CMBlockBufferRef block = CMSampleBufferGetDataBuffer(piece);
+        size_t size = block ? CMBlockBufferGetDataLength(block) : 0, before = all.length;
+        all.length = before + size;
+        if (size) CMBlockBufferCopyDataBytes(block, 0, size, (char *)all.mutableBytes + before);
+    }
+    const float *x = all.bytes;
+    NSInteger count = all.length / 4, wide = 960, edge = 48000 * 2 / 5, bad = 0, seen = 0;
+    double sum = 0, worst = 0, loudness = 0;
+    for (NSInteger from = edge; from + wide < count - edge; from += wide, seen++) {
+        // The best fitting tone of 440 Hz, and what's left without it
+        double ss = 0, cc = 0, sc = 0, xs = 0, xc = 0, xx = 0;
+        for (NSInteger i = 0; i < wide; i++) {
+            double s = sin(2 * M_PI * 440 * i / 48000), c = cos(2 * M_PI * 440 * i / 48000), v = x[from + i];
+            ss += s * s; cc += c * c; sc += s * c; xs += v * s; xc += v * c; xx += v * v;
+        }
+        double det = ss * cc - sc * sc, a = (xs * cc - xc * sc) / det, b = (xc * ss - xs * sc) / det;
+        double left = xx > 1e-7 ? MAX(0, (xx - a * xs - b * xc) / xx) : 1;
+        sum += left; worst = MAX(worst, left); loudness += sqrt(a * a + b * b);
+        if (left > 0.01) bad++;
+    }
+    *clean = seen > 50 && bad * 50 <= seen;
+    return [NSString stringWithFormat:@"%.2f s, %.3f%% isn't the tone, %.1f%% in the worst piece, %ld of %ld pieces are off, loudness %.3f", count / 48000.0, seen ? sum / seen * 100 : 0, worst * 100, (long)bad, (long)seen, seen ? loudness / seen : 0];
+}
+
+/// Films a tone in every form games send their sound in, and listens to what's in the film.
+- (void)sounds {
+    L2FilmInit();
+    NSURL *folder = [[NSURL fileURLWithPath:NSTemporaryDirectory()] URLByAppendingPathComponent:@"sounds"];
+    [NSFileManager.defaultManager createDirectoryAtURL:folder withIntermediateDirectories:YES attributes:nil error:nil];
+    [self on:^{ ((GameView *)self->screen.view).plain = YES; }];
+    struct { double rate; BOOL whole, apart; } forms[] = { { 44100, NO, YES }, { 48000, NO, NO }, { 48000, YES, NO }, { 24000, YES, NO }, { 24000, NO, NO }, { 44100, YES, NO } };
+    for (int i = 0; i < 6; i++) {
+        NSString *name = [NSString stringWithFormat:@"%.0f Hz %@%@", forms[i].rate, forms[i].whole ? @"whole numbers" : @"fractions", forms[i].apart ? @" apart" : @""];
+        __block AudioUnit unit = NULL;
+        [self on:^{ unit = [self startSound:forms[i].rate whole:forms[i].whole apart:forms[i].apart]; }];
+        if (!unit) { [self log:[name stringByAppendingString:@": this machine has no sound"]]; continue; }
+        [self wait:0.7];
+        AudioStreamBasicDescription in = {0}, out = {0};
+        UInt32 size = sizeof(in);
+        AudioUnitGetProperty(unit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Input, 0, &in, &size);
+        size = sizeof(out);
+        AudioUnitGetProperty(unit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Output, 0, &out, &size);
+        memset(&listened, 0, sizeof(listened));
+        AudioUnitAddRenderNotify(unit, listenIn, NULL);
+        [self wait:1.5];
+        AudioUnitRemoveRenderNotify(unit, listenIn, NULL);
+        [self log:[NSString stringWithFormat:@"%@: the game sends %@; the output is %@", name, formName(in), formName(out)]];
+        [self log:[NSString stringWithFormat:@"%@: a listener gets %u buffers of %u sides, %u bytes for %u frames, %.0f frames a second, its times %.2f ms off at most", name, (unsigned)listened.buffers, (unsigned)listened.sides, (unsigned)listened.bytes,
+            (unsigned)listened.frames, listened.sent > 0 ? (listened.next - listened.frames) / listened.sent : 0, listened.worst * 1000]];
+        dispatch_semaphore_t done = dispatch_semaphore_create(0);
+        __block NSString *said = nil;
+        [self on:^{ [L2Film.shared startIn:folder game:@"test.app" title:@"Test" style:^{ return L2TVNormal; } started:^(BOOL ok) { dispatch_semaphore_signal(done); }]; }];
+        dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 6 * NSEC_PER_SEC));
+        [self wait:4];
+        [self on:^{ [L2Film.shared stop:^(NSString *note) { said = note; dispatch_semaphore_signal(done); }]; }];
+        dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 10 * NSEC_PER_SEC));
+        AudioOutputUnitStop(unit);
+        AudioComponentInstanceDispose(unit);
+        for (NSURL *file in [NSFileManager.defaultManager contentsOfDirectoryAtURL:folder includingPropertiesForKeys:nil options:0 error:nil]) {
+            if ([file.pathExtension isEqualToString:@"mp4"]) {
+                BOOL clean = NO;
+                NSString *found = [self purityOf:file clean:&clean];
+                [self log:[NSString stringWithFormat:@"%@: %@ %@", name, clean ? @"CLEAN" : @"DISTORTED", found]];
+                [self expect:clean or:[NSString stringWithFormat:@"%@: the film's sound is distorted: %@", name, found]];
+            }
+            [NSFileManager.defaultManager removeItemAtURL:file error:nil];
+        }
+        if (![said hasPrefix:@"Saved"]) [self expect:NO or:[NSString stringWithFormat:@"%@: the recording ended with: %@", name, said]];
+        if ([L2Film.shared respondsToSelector:NSSelectorFromString(@"soundNote")]) [self log:[NSString stringWithFormat:@"%@: %@", name, [L2Film.shared valueForKey:@"soundNote"]]];
+    }
+    [self on:^{ ((GameView *)self->screen.view).plain = NO; }];
 }
 
 /// Records a few seconds with and without a filter, then opens the films and looks at them.
@@ -441,11 +561,13 @@ static OSStatus hum(void *ref, AudioUnitRenderActionFlags *flags, const AudioTim
 - (void)run {
     [self wait:2];
     [self log:[NSString stringWithFormat:@"device %@, iOS %@", UIDevice.currentDevice.name, UIDevice.currentDevice.systemVersion]];
-    for (NSString *turned in @[@"sideways", @"upright"]) {
+    BOOL justSound = [NSProcessInfo.processInfo.environment[@"ONLY"] isEqualToString:@"sound"];
+    if (justSound) { [self turn:UIInterfaceOrientationMaskLandscapeRight name:@"sound"]; [self sounds]; }
+    for (NSString *turned in justSound ? @[] : @[@"sideways", @"upright"]) {
         BOOL upright = [turned isEqualToString:@"upright"];
         [self turn:upright ? UIInterfaceOrientationMaskPortrait : UIInterfaceOrientationMaskLandscapeRight name:turned];
         [self curtain];
-        if (!upright) [self films];
+        if (!upright) { [self films]; [self sounds]; }
         // The house can be dragged anywhere, so the menu has to fit from anywhere
         for (NSValue *spot in @[@(CGPointMake(0, 0)), @(CGPointMake(1, 0)), @(CGPointMake(0.5, 0.5)), @(CGPointMake(0, 1)), @(CGPointMake(1, 1)), @(CGPointMake(0, 0.3))]) {
             [self on:^{ [self place:spot.CGPointValue]; [self->menu open]; }];
@@ -494,11 +616,11 @@ static OSStatus hum(void *ref, AudioUnitRenderActionFlags *flags, const AudioTim
         [self snap:@"normal"];
     }
     way = @"turning";
-    [self on:^{ self->menu.style = L2TVAnalog; [self->menu open]; }];
-    [self turn:UIInterfaceOrientationMaskLandscapeRight name:@"turning"];
-    [self on:^{ [self->menu keep]; }];
+    if (!justSound) [self on:^{ self->menu.style = L2TVAnalog; [self->menu open]; }];
+    if (!justSound) [self turn:UIInterfaceOrientationMaskLandscapeRight name:@"turning"];
+    if (!justSound) [self on:^{ [self->menu keep]; }];
     [self wait:0.6];
-    [self on:^{
+    if (!justSound) [self on:^{
         [self expect:!self->menu.isOpen or:@"the menu stayed open in the wrong place after the phone was turned"];
         [self expect:CGRectEqualToRect(self->menu.glass.frame, self.window.bounds) or:@"the filter didn't turn with the phone"];
     }];

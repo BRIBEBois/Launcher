@@ -1,0 +1,59 @@
+name: One app, sound in recordings
+
+on:
+  push:
+    branches: [claude/one-app-try]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: one-app-sound-${{ github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  # Films a tone in every form games send their sound in, and listens to what's in the film. "before" is build 41's film.
+  sound:
+    strategy:
+      fail-fast: false
+      matrix:
+        film: [before, after]
+        mac: [macos-15, macos-26]
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build the test app
+        run: |
+          set -euo pipefail
+          XC="$(ls -d /Applications/Xcode_2[6-9]*.app 2>/dev/null | grep -v -i -E 'beta|release_candidate' | sort -V | tail -1 || true)"
+          sudo xcode-select -s "$XC/Contents/Developer"
+          xcodebuild -version
+          if [ "${{ matrix.film }}" = before ]; then
+            git fetch -q --depth 1 origin f081770414c290b80e283f6e17c6addd87fa1e4c
+            git checkout -q FETCH_HEAD -- engine/LiveContainer/Tweaks/L2Film.m engine/LiveContainer/Tweaks/L2Film.h
+          fi
+          SDK="$(xcrun --sdk iphonesimulator --show-sdk-path)"
+          ARCH="$(uname -m)"
+          mkdir -p build/Test.app
+          git submodule update --init --depth 1 engine/litehook
+          xcrun --sdk iphonesimulator clang -fobjc-arc -fmodules -Wall -target "$ARCH-apple-ios26.0-simulator" -isysroot "$SDK" -dynamiclib -install_name @rpath/libL2.dylib \
+            -Iengine/LiveContainer/Tweaks -Iengine/litehook/src -Iengine/litehook/external/include engine/LiveContainer/Tweaks/{L2Screen,L2Film,L2Curtain}.m engine/litehook/src/litehook.c \
+            -framework UIKit -framework QuartzCore -framework Metal -framework AVFoundation -framework AudioToolbox -framework CoreMedia -framework CoreVideo -framework CoreAudio \
+            -o build/Test.app/libL2.dylib
+          codesign --force --sign - build/Test.app/libL2.dylib
+          xcrun --sdk iphonesimulator clang -fobjc-arc -fmodules -Wall -target "$ARCH-apple-ios26.0-simulator" -isysroot "$SDK" \
+            -Iengine/LiveContainer/Tweaks tests/tv/main.m -Lbuild/Test.app -lL2 -Wl,-rpath,@executable_path -framework UIKit -framework QuartzCore -framework Metal \
+            -framework AVFoundation -framework AudioToolbox -framework CoreMedia -framework CoreVideo -framework CoreAudio -o build/Test.app/Test
+          cp native/Info.plist build/Test.app/Info.plist
+          /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier io.github.bribebois.launcher2.tv" -c "Set :CFBundleExecutable Test" -c "Set :CFBundleDisplayName Tests" \
+            -c "Delete :CFBundleSupportedPlatforms" -c "Add :CFBundleSupportedPlatforms array" -c "Add :CFBundleSupportedPlatforms:0 string iPhoneSimulator" \
+            -c "Add :UIDeviceFamily array" -c "Add :UIDeviceFamily:0 integer 1" build/Test.app/Info.plist
+          codesign --force --sign - build/Test.app
+
+      - name: Try it
+        run: |
+          mkdir -p results
+          sed -i '' 's/^for TYPE in .*; do$/for TYPE in "iPhone 17 Pro Max"; do/' tests/run-tests.sh
+          BID=io.github.bribebois.launcher2.tv ONLY=sound bash tests/run-tests.sh build/Test.app results

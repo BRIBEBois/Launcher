@@ -4,6 +4,7 @@
 #import <QuartzCore/CAMetalLayer.h>
 #import <UIKit/UIKit.h>
 #import <dlfcn.h>
+#import <mach/mach_time.h>
 #import <objc/message.h>
 #import <objc/runtime.h>
 #import <os/lock.h>
@@ -20,17 +21,25 @@ static _Atomic(bool) filming;
 // mustn't wait for anything, so the pieces go into a ring that the film empties a few times a second.
 
 enum { Slots = 256, SlotFrames = 4096, Outputs = 8 };
-typedef struct { AudioUnit unit; AudioStreamBasicDescription form; uint64_t began; } Output;
-typedef struct { uint64_t host; UInt32 frames; float sound[SlotFrames * 2]; } Slot;
+typedef struct { AudioUnit unit; AudioStreamBasicDescription form, out; uint64_t began; } Output;   // what the game sends, and what goes on to the speaker
+typedef struct { uint64_t host; UInt32 frames; bool out; float sound[SlotFrames * 2]; } Slot;
 static Output outputs[Outputs];
 static uint64_t outputsBegun;
 static os_unfair_lock outputLock = OS_UNFAIR_LOCK_INIT;
 static Slot *slots;
 static _Atomic(uint32_t) slotHead, slotTail;
 static Output * _Atomic speaker;
+static _Atomic(bool) strange;       // sound came in a form that isn't known here, and was left out
+
+/// Whether sound that looks like this can be in that form.
+static bool fits(const AudioStreamBasicDescription *form, const AudioBufferList *data, UInt32 frames, bool exactly) {
+    bool apart = form->mFormatFlags & kAudioFormatFlagIsNonInterleaved;
+    return form->mBytesPerFrame && data->mNumberBuffers == (apart ? form->mChannelsPerFrame : 1) && data->mBuffers[0].mNumberChannels == (apart ? 1 : form->mChannelsPerFrame)
+        && (exactly ? data->mBuffers[0].mDataByteSize == frames * form->mBytesPerFrame : data->mBuffers[0].mDataByteSize > frames * form->mBytesPerFrame);
+}
 
 static float sample(const AudioStreamBasicDescription *form, const void *data, UInt32 bytes, UInt32 at) {
-    if (bytes == 4 && form->mFormatFlags & kAudioFormatFlagIsFloat) return ((const float *)data)[at];
+    if (form->mFormatFlags & kAudioFormatFlagIsFloat) return bytes == 4 ? ((const float *)data)[at] : bytes == 8 ? (float)((const double *)data)[at] : 0;
     if (bytes == 4) {
         UInt32 part = (form->mFormatFlags & kLinearPCMFormatFlagsSampleFractionMask) >> kLinearPCMFormatFlagsSampleFractionShift;   // 8.24 numbers
         return ((const SInt32 *)data)[at] / (float)(1u << (part ? part : 31));
@@ -46,16 +55,22 @@ static OSStatus heard(void *from, AudioUnitRenderActionFlags *flags, const Audio
     uint32_t head = atomic_load_explicit(&slotHead, memory_order_relaxed);
     if (head - atomic_load_explicit(&slotTail, memory_order_acquire) >= Slots) return noErr;   // the film fell behind
     Slot *slot = &slots[head % Slots];
+    // It comes in the form the game sends or in the one the speaker takes, and only its size tells which
+    bool game = fits(&output->form, data, frames, true), out = !game && fits(&output->out, data, frames, true);
+    if (!game && !out) game = fits(&output->form, data, frames, false);
+    const AudioStreamBasicDescription *form = out ? &output->out : &output->form;
     frames = MIN(frames, SlotFrames);
-    slot->host = time->mHostTime;
+    slot->host = time->mFlags & kAudioTimeStampHostTimeValid ? time->mHostTime : mach_absolute_time();
     slot->frames = frames;
+    slot->out = out;
     AudioBuffer left = data->mBuffers[0], right = data->mBuffers[data->mNumberBuffers > 1 ? 1 : 0];
-    UInt32 channels = MAX(left.mNumberChannels, 1), bytes = left.mDataByteSize / channels / frames;
-    BOOL silent = (*flags & kAudioUnitRenderAction_OutputIsSilence) || !left.mData || !right.mData || (bytes != 2 && bytes != 4);
+    UInt32 channels = MAX(left.mNumberChannels, 1), bytes = form->mBitsPerChannel / 8, other = data->mNumberBuffers == 1 && channels > 1 ? 1 : 0;
+    BOOL silent = !(game || out) || (*flags & kAudioUnitRenderAction_OutputIsSilence) || !left.mData || !right.mData;
     for (UInt32 i = 0; i < frames; i++) {
-        slot->sound[i * 2] = silent ? 0 : sample(&output->form, left.mData, bytes, i * channels);
-        slot->sound[i * 2 + 1] = silent ? 0 : sample(&output->form, right.mData, bytes, i * channels + (data->mNumberBuffers == 1 && channels > 1 ? 1 : 0));
+        slot->sound[i * 2] = silent ? 0 : sample(form, left.mData, bytes, i * channels);
+        slot->sound[i * 2 + 1] = silent ? 0 : sample(form, right.mData, bytes, i * channels + other);
     }
+    if (!(game || out)) atomic_store_explicit(&strange, true, memory_order_relaxed);
     atomic_store_explicit(&slotHead, head + 1, memory_order_release);
     return noErr;
 }
@@ -105,7 +120,9 @@ static void listen(void) {
         if (AudioUnitGetProperty(outputs[i].unit, kAudioOutputUnitProperty_IsRunning, kAudioUnitScope_Global, 0, &playing, &size) == noErr && playing) newest = &outputs[i];
     }
     if (newest) {
-        UInt32 size = sizeof(newest->form);
+        UInt32 size = sizeof(newest->out);
+        if (AudioUnitGetProperty(newest->unit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Output, 0, &newest->out, &size) != noErr) newest->out = (AudioStreamBasicDescription){0};
+        size = sizeof(newest->form);
         if (AudioUnitGetProperty(newest->unit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Input, 0, &newest->form, &size) != noErr
             || AudioUnitAddRenderNotify(newest->unit, heard, newest) != noErr) newest = NULL;
     }
@@ -237,6 +254,9 @@ static void replace(Class owner, SEL call, IMP with, IMP *before) {
     AVAssetWriterInputPixelBufferAdaptor *adaptor;
     CMAudioFormatDescriptionRef soundForm;
     double rate;
+    CMTime soundNext;
+    int pieces[3];
+    NSString *soundNote;
     CFTypeRef screen;                 // the layer being filmed, only ever compared
     CMTime first, last;
     int taken, waiting, turn, made, drawn;
@@ -334,7 +354,11 @@ static void openUp(CALayer *layer, NSMutableArray<NSString *> *found) {
     writerError = gpuError = nil;
     for (int i = 0; i < Ways; i++) atomic_store(&met[i], 0);
     atomic_store(&others, false);
-    first = last = kCMTimeInvalid;
+    first = last = soundNext = kCMTimeInvalid;
+    rate = 0;
+    pieces[0] = pieces[1] = pieces[2] = 0;
+    soundNote = nil;
+    atomic_store(&strange, false);
     int now = ++turn;
     if (!slots) slots = calloc(Slots, sizeof(Slot));
     atomic_store(&slotTail, atomic_load(&slotHead));
@@ -392,15 +416,8 @@ static void openUp(CALayer *layer, NSMutableArray<NSString *> *found) {
         (id)kCVPixelBufferPixelFormatTypeKey: @(kCVPixelFormatType_32BGRA), (id)kCVPixelBufferWidthKey: @(w), (id)kCVPixelBufferHeightKey: @(h),
         (id)kCVPixelBufferMetalCompatibilityKey: @YES, (id)kCVPixelBufferIOSurfacePropertiesKey: @{}}];
     [writer addInput:pictures];
-    Output *from = atomic_load(&speaker);
-    if (from) {
-        rate = from->form.mSampleRate > 0 ? from->form.mSampleRate : 48000;
-        AudioStreamBasicDescription plain = { .mSampleRate = rate, .mFormatID = kAudioFormatLinearPCM, .mFormatFlags = kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked,
-            .mBytesPerPacket = 8, .mFramesPerPacket = 1, .mBytesPerFrame = 8, .mChannelsPerFrame = 2, .mBitsPerChannel = 32 };
-        if (soundForm) { CFRelease(soundForm); soundForm = NULL; }
-        CMAudioFormatDescriptionCreate(NULL, &plain, 0, NULL, 0, NULL, NULL, &soundForm);
-        sound = [AVAssetWriterInput assetWriterInputWithMediaType:AVMediaTypeAudio outputSettings:@{AVFormatIDKey: @(kAudioFormatMPEG4AAC),
-            AVSampleRateKey: @(rate >= 44100 && rate <= 48000 ? rate : 48000), AVNumberOfChannelsKey: @2, AVEncoderBitRateKey: @160000} sourceFormatHint:soundForm];
+    if (atomic_load(&speaker)) {
+        sound = [AVAssetWriterInput assetWriterInputWithMediaType:AVMediaTypeAudio outputSettings:@{AVFormatIDKey: @(kAudioFormatMPEG4AAC), AVSampleRateKey: @48000, AVNumberOfChannelsKey: @2, AVEncoderBitRateKey: @192000}];
         sound.expectsMediaDataInRealTime = YES;
         if ([writer canAddInput:sound]) [writer addInput:sound];
         else sound = nil;
@@ -523,24 +540,62 @@ static void openUp(CALayer *layer, NSMutableArray<NSString *> *found) {
     });
 }
 
-/// Moves the sound that's waiting into the film.
-- (void)empty {
+/// How many pieces of sound there are in a second of time. What the output says about itself goes, unless the clock shows
+/// that it's the other one of the two.
+- (BOOL)timeSound:(uint32_t)tail until:(uint32_t)head now:(BOOL)now {
+    if (rate > 0) return YES;
+    Output *from = atomic_load(&speaker);
+    if (!from) return NO;
+    Slot *begin = &slots[tail % Slots], *end = &slots[(head - 1) % Slots];
+    double frames = 0, seconds = head - tail > 1 ? CMTimeGetSeconds(CMTimeSubtract(CMClockMakeHostTimeFromSystemUnits(end->host), CMClockMakeHostTimeFromSystemUnits(begin->host))) : 0;
+    if (seconds < 0.3 && !now) return NO;
+    for (uint32_t i = tail; i + 1 < head; i++) frames += slots[i % Slots].frames;
+    double said = begin->out ? from->out.mSampleRate : from->form.mSampleRate, other = begin->out ? from->form.mSampleRate : from->out.mSampleRate, real = seconds > 0.1 ? frames / seconds : 0;
+    if (said <= 0) said = other > 0 ? other : 48000;
+    rate = real > 0 && other > 0 && fabs(other - real) < fabs(said - real) * 0.5 ? other : said;
+    AudioStreamBasicDescription plain = { .mSampleRate = rate, .mFormatID = kAudioFormatLinearPCM, .mFormatFlags = kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked,
+        .mBytesPerPacket = 8, .mFramesPerPacket = 1, .mBytesPerFrame = 8, .mChannelsPerFrame = 2, .mBitsPerChannel = 32 };
+    if (soundForm) { CFRelease(soundForm); soundForm = NULL; }
+    CMAudioFormatDescriptionCreate(NULL, &plain, 0, NULL, 0, NULL, NULL, &soundForm);
+    soundNote = [NSString stringWithFormat:@"%.0f Hz from the game, %.0f Hz to the speaker, heard %@ at %.0f a second, filmed as %.0f", from->form.mSampleRate, from->out.mSampleRate,
+        begin->out ? @"on its way to the speaker" : @"as the game sent it", real, rate];
+    return soundForm != NULL;
+}
+
+/// Moves the sound that's waiting into the film. Each piece goes right behind the one before it. iPhone's word on when a
+/// piece plays is off by a little every time, and a film that goes by it has a tiny hole or an overlap at every piece,
+/// which sounds like crackling. Only a real pause in the sound is kept as one.
+- (void)empty { [self empty:NO]; }
+- (void)empty:(BOOL)now {
     uint32_t head = atomic_load_explicit(&slotHead, memory_order_acquire), tail = atomic_load_explicit(&slotTail, memory_order_relaxed);
+    if (tail == head || (sound && ![self timeSound:tail until:head now:now])) return;
     for (; tail != head; tail++) {
         Slot *slot = &slots[tail % Slots];
         CMTime time = CMClockMakeHostTimeFromSystemUnits(slot->host);
         if (!sound || writer.status != AVAssetWriterStatusWriting || CMTimeCompare(time, first) < 0) continue;
         if (!sound.readyForMoreMediaData) break;
+        double late = CMTIME_IS_VALID(soundNext) ? CMTimeGetSeconds(CMTimeSubtract(time, soundNext)) : 0;
+        if (late < -0.25) { pieces[2]++; continue; }   // more sound than time
+        if (CMTIME_IS_INVALID(soundNext) || late > 0.08) {
+            soundNext = CMTimeConvertScale(time, (int32_t)lround(rate), kCMTimeRoundingMethod_RoundHalfAwayFromZero);
+            pieces[1]++;
+        }
+        pieces[0]++;
         size_t size = slot->frames * 2 * sizeof(float);
         CMBlockBufferRef block = NULL;
         CMSampleBufferRef piece = NULL;
         if (CMBlockBufferCreateWithMemoryBlock(NULL, NULL, size, NULL, NULL, 0, size, kCMBlockBufferAssureMemoryNowFlag, &block) == noErr
             && CMBlockBufferReplaceDataBytes(slot->sound, block, 0, size) == noErr
-            && CMAudioSampleBufferCreateReadyWithPacketDescriptions(NULL, block, soundForm, slot->frames, time, NULL, &piece) == noErr) [sound appendSampleBuffer:piece];
+            && CMAudioSampleBufferCreateReadyWithPacketDescriptions(NULL, block, soundForm, slot->frames, soundNext, NULL, &piece) == noErr) [sound appendSampleBuffer:piece];
+        soundNext = CMTimeAdd(soundNext, CMTimeMake(slot->frames, (int32_t)lround(rate)));
         if (piece) CFRelease(piece);
         if (block) CFRelease(block);
     }
     atomic_store_explicit(&slotTail, tail, memory_order_release);
+}
+
+- (NSString *)soundNote {
+    return [NSString stringWithFormat:@"%@; %d pieces, %d pauses, %d too many%@", soundNote ?: @"no sound came", pieces[0], MAX(0, pieces[1] - 1), pieces[2], atomic_load(&strange) ? @", in an unknown form" : @""];
 }
 
 - (void)stop:(void (^)(NSString *))done {
@@ -550,8 +605,8 @@ static void openUp(CALayer *layer, NSMutableArray<NSString *> *found) {
     // The pictures that are still being drawn get in first
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 60 * NSEC_PER_MSEC), writing, ^{
         if (self->emptying) { dispatch_source_cancel(self->emptying); self->emptying = nil; }
+        [self empty:YES];
         stopListening();
-        [self empty];
         self->turn++;
         AVAssetWriter *closing = self->writer;
         NSURL *made = self->file;
