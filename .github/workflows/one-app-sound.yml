@@ -3,6 +3,7 @@ name: One app, sound in recordings
 on:
   push:
     branches: [claude/one-app-try]
+    paths: ['engine/LiveContainer/Tweaks/L2Film.*', 'tests/tv/**']
 
 permissions:
   contents: read
