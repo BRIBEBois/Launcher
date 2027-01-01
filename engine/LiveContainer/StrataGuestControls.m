@@ -848,6 +848,10 @@ void StrataStartGuestControlsWithIdentity(NSString *group, NSString *appName, BO
         }
         [controls showHome];
         [controls showMemory];
+#if TARGET_OS_SIMULATOR
+        // For the reopening test, which can't press anything
+        [NSNotificationCenter.defaultCenter addObserverForName:@"L2TestHome" object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) { [controls request:@"minimize"]; }];
+#endif
     });
 }
 
