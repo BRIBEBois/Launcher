@@ -33,12 +33,20 @@ while [ $SECONDS -lt $END ]; do
     done
     touch "$DOCS/signed"
   fi
-  if [ ! -f "$OUT/beside.png" ] && grep -q '^Beside the launcher its memory bar' "$DOCS/progress.log" 2> /dev/null; then lim 40 xcrun simctl io "$DEV" screenshot "$OUT/beside.png" > /dev/null 2>&1; fi
-  # The launcher has turned into the game, so the game's own folder is all there is to go by
-  BAR="$DOCS/Games/Small game/Documents/bar.txt"
-  if [ -f "$DOCS/whole" ] && [ -f "$BAR" ]; then
-    sleep 3; echo "With the whole app its memory bar says: $(cat "$BAR")" | tee -a "$DOCS/progress.log"
-    lim 40 xcrun simctl io "$DEV" screenshot "$OUT/whole.png" > /dev/null 2>&1; at "finished"; break
+  # What the game wrote about the memory bar over it, wherever this iPhone keeps the game's own files
+  bar() { find "$DOCS" ~/Library/Developer/CoreSimulator/Devices/"$DEV"/data/Containers -name bar.txt -newer "$1" 2> /dev/null | head -1; }
+  if [ ! -f "$DOCS/looked" ] && grep -q '^Look at its memory bar' "$DOCS/progress.log" 2> /dev/null; then
+    for N in $(seq 16); do BAR="$(bar "$DOCS/progress.log")"; [ -n "$BAR" ] && grep -q GB "$BAR" && break; sleep 0.5; done
+    lim 40 xcrun simctl io "$DEV" screenshot "$OUT/beside.png" > /dev/null 2>&1
+    echo "Beside the launcher its memory bar says: $([ -n "$BAR" ] && cat "$BAR" || echo nothing) (${BAR#*Containers/})" | tee "$OUT/beside.txt"; touch "$DOCS/looked"
+  fi
+  # The launcher has turned into the game, so the game's own files are all there is to go by
+  if [ -f "$DOCS/whole" ]; then
+    BAR="$(bar "$DOCS/whole")"
+    if [ -n "$BAR" ] && grep -q GB "$BAR"; then
+      sleep 2; echo "With the whole app its memory bar says: $(cat "$BAR") (${BAR#*Containers/})" | tee "$OUT/whole.txt"
+      lim 40 xcrun simctl io "$DEV" screenshot "$OUT/whole.png" > /dev/null 2>&1; at "finished"; break
+    fi
   fi
   [ -f "$DOCS/done" ] && { at "finished"; break; }
   if [ $((SECONDS - QUIET)) -gt 60 ]; then
@@ -55,4 +63,4 @@ lim 90 xcrun simctl spawn "$DEV" log show --last 6m --style compact --predicate 
 for f in "$OUT"/quiet-*.png "$OUT"/beside.png "$OUT"/whole.png; do [ -f "$f" ] && sips -s format jpeg -s formatOptions 50 -Z 900 "$f" --out "$f.jpg" > /dev/null 2>&1 && echo "PICTURE $(basename "$f" .png) $(base64 -i "$f.jpg" | tr -d '\n')"; done
 lim 60 xcrun simctl shutdown "$DEV"
 grep -q 'Every start worked' "$OUT/progress.log" && grep -q '^0 of 6 were sent to the background' "$OUT/progress.log" && grep -q 'and the game runs' "$OUT/progress.log" && grep -q 'moved to a folder with its name' "$OUT/progress.log" \
-  && grep -q '^Beside the launcher its memory bar says: .* GB   Peak ' "$OUT/progress.log" && grep -q '^With the whole app its memory bar says: .* GB   Peak ' "$OUT/progress.log"
+  && grep -q ' GB   Peak ' "$OUT/beside.txt" && grep -q ' GB   Peak ' "$OUT/whole.txt"

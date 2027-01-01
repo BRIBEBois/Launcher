@@ -63,8 +63,15 @@
 /// What the launcher's memory bar over this game says, for the test to read.
 - (void)bar {
     NSString *words = @"no bar";
-    for (UIView *each in self.window.subviews) if ([each isKindOfClass:NSClassFromString(@"L2MemoryView") ?: NSNull.class]) words = [each valueForKey:@"words"];
-    [words writeToFile:[NSHomeDirectory() stringByAppendingPathComponent:@"Documents/bar.txt"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    NSMutableArray *seen = [NSMutableArray new];
+    for (UIView *each in self.window.subviews) {
+        [seen addObject:NSStringFromClass(each.class)];
+        if ([each isKindOfClass:NSClassFromString(@"L2MemoryView") ?: NSNull.class]) words = [each valueForKey:@"words"];
+    }
+    NSString *file = [NSHomeDirectory() stringByAppendingPathComponent:@"Documents/bar.txt"];
+    NSError *error = nil;
+    [words writeToFile:file atomically:YES encoding:NSUTF8StringEncoding error:&error];
+    if (self.frames % 180 == 0) NSLog(@"GAME bar “%@” over %@, %@ %@", words, [seen componentsJoinedByString:@" "], error.localizedDescription ?: @"written to", file);
 }
 - (void)draw {
     if (self.frames++ % 60 == 0) NSLog(@"GAME frame %d, state %ld", self.frames, (long)UIApplication.sharedApplication.applicationState);
