@@ -563,6 +563,20 @@ static NSString *formName(AudioStreamBasicDescription f) {
     [self snap:@"curtain"];
     [self on:^{ [game dismissViewControllerAnimated:NO completion:nil]; }];
     [self wait:0.5];
+    // And the one before the launcher starts itself again as a game: black first, and then it always goes on
+    __block int went = 0;
+    __block NSDate *asked = nil;
+    __block double took = 0;
+    [self on:^{ asked = [NSDate date]; }];
+    [L2Curtain closeThen:^{ went++; took = -asked.timeIntervalSinceNow; }];   // from another thread, as the launcher may
+    [self wait:1];
+    [self on:^{
+        UIView *cover = self.window.subviews.lastObject;
+        [self expect:went == 1 && took > 0.2 && took < 0.8 or:[NSString stringWithFormat:@"it went on %d times, after %.2f s", went, took]];
+        [self expect:[cover isKindOfClass:L2Curtain.class] && cover.alpha == 1 && CGRectEqualToRect(cover.frame, self.window.bounds) or:@"the screen isn't black before the app starts again"];
+        [self expect:[self.window hitTest:CGPointMake(200, 200) withEvent:nil] == cover or:@"something under the black can still be pressed"];
+        [cover removeFromSuperview];
+    }];
 }
 
 /// How much memory the game uses, at the top of its screen.

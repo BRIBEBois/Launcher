@@ -35,8 +35,13 @@ static const double Fall = 0.24, Dark = 0.1, Rise = 0.35;
         UIWindow *top = nil;
         for (UIWindow *window in scene.windows) if (!window.hidden && window.alpha > 0 && (!top || window.windowLevel >= top.windowLevel)) top = window;
         if (!top) continue;
-        L2Curtain *curtain = [self over:top];
-        curtain.userInteractionEnabled = YES;   // nothing under it can be pressed any more
+        L2Curtain *curtain = [[self alloc] initWithFrame:top.bounds];   // also takes every press from here on
+        curtain.backgroundColor = UIColor.blackColor;
+        curtain.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        curtain.layer.zPosition = 2000;
+        curtain.alpha = 0;
+        [top addSubview:curtain];
+        [UIView animateWithDuration:Fall delay:0 options:UIViewAnimationOptionCurveEaseIn animations:^{ curtain.alpha = 1; } completion:nil];
         covered = YES;
     }
     // By the clock and not by the animation, so nothing on screen can keep it from going on
