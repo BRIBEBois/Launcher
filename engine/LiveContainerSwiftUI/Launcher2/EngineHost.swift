@@ -101,6 +101,7 @@ final class EngineHost: GameHost {
     func lastWords(_ note: Notification) -> StoppedGame? {
         guard let info = note.userInfo, let key = info["key"] as? String, !key.isEmpty else { return nil }
         var game = StoppedGame(key: key, shown: info["shown"] as? Bool ?? false, reason: info["reason"] as? String ?? "")
+        if let last, last.key == key, Date().timeIntervalSince(last.at) > 30 { ran.insert(key) }
         // The game writes down its memory every few seconds, so the last note shows whether it had run out
         if let sample = (LCUtils.strataMemoryStatus() as? [String: Any])?["guestSample"] as? [String: Any],
            (sample["pid"] as? NSNumber)?.intValue == (info["pid"] as? NSNumber)?.intValue,
@@ -316,7 +317,8 @@ final class EngineHost: GameHost {
     private var trying = false
     /// Off in the reopening test, which has to see a start fail.
     var helps = true
-    /// The games that have run since the launcher itself started.
+    /// The games that have run, and ended or been closed, since the launcher itself started. One that only failed to
+    /// start isn't among them: starting the launcher over wouldn't help it.
     private var ran: Set<String> = []
     private var forThis: String?   // the game that the launcher started itself again for
 
@@ -339,6 +341,7 @@ final class EngineHost: GameHost {
     }
 
     private static let nextKey = "Launcher2OpenNext"
+    private static let overKey = "Launcher2StartedOver"
     private static let freshKey = "Launcher2FreshStarts"   // the build in which playing again only worked after starting over
 
     private var build: String { Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?" }
@@ -350,20 +353,24 @@ final class EngineHost: GameHost {
     func startOver(_ key: String, _ store: AppStore) -> Bool {
         if forThis == key, let last, Date().timeIntervalSince(last.at) < 8 { UserDefaults.standard.removeObject(forKey: Self.freshKey) }   // it didn't help
         guard helps, let last, last.key == key, last.again, ran.contains(key), Date().timeIntervalSince(last.at) < 8, wholeApp(key) == nil,
-              UIApplication.shared.applicationState == .active, alone(with: key) else { return false }
+              UIApplication.shared.applicationState == .active, alone(with: key), restart(into: key, store) else { return false }
         UserDefaults.standard.set(build, forKey: Self.freshKey)
-        restart(into: key, store)
         return true
     }
 
-    func restart(into key: String, _ store: AppStore?) {
+    /// Never twice in a row, whatever goes wrong: a launcher that keeps starting over can't be used.
+    @discardableResult
+    func restart(into key: String, _ store: AppStore?) -> Bool {
+        let kept = UserDefaults.standard, now = Date().timeIntervalSince1970
+        guard abs(now - kept.double(forKey: Self.overKey)) > 20 else { return false }
+        kept.set(now, forKey: Self.overKey)
         L2TrailAdd("Launcher: starting over to open it again")
         store?.saveNow()
-        let kept = UserDefaults.standard
-        kept.set(["key": key, "at": Date().timeIntervalSince1970], forKey: Self.nextKey)
+        kept.set(["key": key, "at": now], forKey: Self.nextKey)
         for name in ["selected", "selectedContainer", "launchAppUrlScheme"] { kept.removeObject(forKey: name) }
         kept.synchronize()
         LCSharedUtils.launchToGuestApp(withClassicMode: 0)
+        return true
     }
 
     /// The game this start of the launcher was for, if it was for one.
@@ -385,21 +392,20 @@ final class EngineHost: GameHost {
            MultitaskDockManager.shared.bringMultitaskViewToFront(uuid: folder) { return }
         if let first = needs().first(where: { $0.id != "group" }) { throw SaveTrouble(first.title + ". Open Settings › Games stored inside.") }
         let whole = wholeApp(key) != nil
-        let again = ran.contains(key)
+        if let last, last.key == key, Date().timeIntervalSince(last.at) > 30 { ran.insert(key) }   // closed from its own menu, say
         last = (key, Date(), trying)
         trying = false
         // Where playing again has only ever worked after starting over, that's done right away
-        if again, !whole, UserDefaults.standard.string(forKey: Self.freshKey) == build, alone(with: key) {
-            restart(into: key, store)
+        if ran.contains(key), !whole, UserDefaults.standard.string(forKey: Self.freshKey) == build, alone(with: key), restart(into: key, store) {
             try? await Task.sleep(nanoseconds: 4_000_000_000)
         }
-        ran.insert(key)
         try await app.runApp(multitask: whole ? false : nil, forceJIT: false)
     }
 
     func close(_ key: String) async throws {
         guard let folder = try app(key).uiSelectedContainer?.folderName else { return }
         guard MultitaskManager.isUsing(container: folder) else { return }
+        ran.insert(key)
         MultitaskDockManager.shared.closeAppFromControls(uuid: folder)
         // It's asked to end first, and made to after three seconds
         for _ in 0..<60 {
