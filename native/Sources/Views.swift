@@ -438,11 +438,86 @@ struct ArtView: View {
 struct InfoPanel: View {
     @EnvironmentObject var store: AppStore
     let wide: Bool
-    @State private var closing: Game? = nil
 
     var body: some View {
         let look = store.look
         if let game = store.selectedGame {
+            let asking = store.closing == game.id || store.shutting == game.id
+            ZStack {
+                if asking {
+                    closingRow(game, look: look).transition(.opacity.combined(with: .scale(scale: 0.96)))
+                } else {
+                    details(game, look: look).transition(.opacity.combined(with: .scale(scale: 0.96)))
+                }
+            }
+            .animation(.spring(duration: 0.3, bounce: 0.12), value: asking)
+        }
+    }
+
+    /// Asked right where Close was pressed, in place of the buttons, so nothing pops up over the game's tile.
+    private func closingRow(_ game: Game, look: Look) -> some View {
+        let words = VStack(alignment: wide ? .leading : .center, spacing: wide ? 3 : 8) {
+            Text(store.shutting == nil ? "Close \(game.title)?" : "Closing \(game.title)")
+                .font(.system(size: wide ? 22 : 24, weight: .bold, design: look.design))
+                .foregroundStyle(look.ink)
+                .lineLimit(wide ? 1 : 2)
+                .minimumScaleFactor(0.7)
+                .multilineTextAlignment(wide ? .leading : .center)
+                .probe("title")
+            Text("Unsaved progress will be lost")
+                .font(.system(size: 13, weight: .medium, design: look.design))
+                .foregroundStyle(look.ink.opacity(0.55))
+                .lineLimit(1)
+                .probe("subtitle")
+        }
+        let answers = HStack(spacing: 12) {
+            Button {
+                store.closeInside(game)
+            } label: {
+                ZStack {
+                    Text("Close game").opacity(store.shutting == nil ? 1 : 0)
+                    if store.shutting != nil { ProgressView().tint(Color.white) }
+                }
+                .font(.system(size: 16, weight: .bold, design: look.design))
+                .lineLimit(1)
+                .fixedSize()
+                .padding(.horizontal, 24)
+                .padding(.vertical, 12)
+                .background(Capsule().fill(Color(red: 0.80, green: 0.18, blue: 0.22)))
+                .foregroundStyle(Color.white)
+            }
+            .probe("closeYes")
+            if store.shutting == nil {
+                Button {
+                    store.closing = nil
+                } label: {
+                    Text("Keep open")
+                        .font(.system(size: 16, weight: .semibold, design: look.design))
+                        .lineLimit(1)
+                        .fixedSize()
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 12)
+                        .background(Capsule().fill(look.ink.opacity(0.1)))
+                        .foregroundStyle(look.ink.opacity(0.85))
+                }
+                .probe("closeNo")
+            }
+        }
+        .disabled(store.shutting != nil)
+        return Group {
+            if wide {
+                HStack(spacing: 22) { words; answers }
+                    .frame(maxWidth: 680)
+                    .padding(.horizontal, 28)
+            } else {
+                VStack(spacing: 8) { words; answers.padding(.top, 6) }
+                    .padding(.horizontal, 24)
+            }
+        }
+    }
+
+    private func details(_ game: Game, look: Look) -> some View {
+        Group {
             if wide {
                 // Sideways the details sit together under the middle card, like the upright layout
                 HStack(spacing: 22) {
@@ -492,7 +567,7 @@ struct InfoPanel: View {
             .probe("play")
             if store.isOpen(game) {
                 Button {
-                    closing = game
+                    store.askToClose(game)
                 } label: {
                     Label("Close", systemImage: "xmark")
                         .font(.system(size: 16, weight: .semibold, design: look.design))
@@ -517,12 +592,6 @@ struct InfoPanel: View {
             }
             .accessibilityLabel("Game options")
             .probe("options")
-        }
-        .alert("Close \(closing?.title ?? "the game")?", isPresented: Binding(get: { closing != nil }, set: { if !$0 { closing = nil } }), presenting: closing) { game in
-            Button("Close the game", role: .destructive) { store.closeInside(game) }
-            Button("Keep it open", role: .cancel) {}
-        } message: { _ in
-            Text("Anything you haven't saved in the game is lost.")
         }
     }
 

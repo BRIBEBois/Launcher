@@ -4,6 +4,7 @@
 #import <QuartzCore/CAMetalLayer.h>
 #import <UIKit/UIKit.h>
 #import <dlfcn.h>
+#import <objc/message.h>
 #import <objc/runtime.h>
 #import <os/lock.h>
 #import <simd/simd.h>
@@ -122,6 +123,8 @@ static void stopListening(void) {
 #pragma mark - Pictures
 // A game asks Metal to show each finished picture. A copy for the film goes onto the game's own queue right after the
 // game's work, with the TV filter drawn into it. The game's work itself is left alone: it may still be busy drawing.
+// Some games show their pictures in a way that can't be seen there. Those are met where the game gets each empty picture,
+// and copied the moment iPhone has shown them.
 
 typedef struct {
     vector_float4 red, green, blue;   // how much of each colour, then what's added
@@ -191,13 +194,29 @@ kernel void film(texture2d<float, access::sample> from [[texture(0)]], texture2d
 
 @interface L2Film ()
 - (void)take:(id<CAMetalDrawable>)picture from:(id<MTLCommandBuffer>)work;
+- (void)takeOnceShown:(id<CAMetalDrawable>)picture;
 @end
+
+enum { ByWork, ByLayer, ByLink, Ways };
+static _Atomic(int) met[Ways];       // pictures seen in each way since the recording started
+static _Atomic(bool) others;         // nothing came by the first way, so the other two count
 
 static void take(id work, id picture) { if (atomic_load(&filming)) [L2Film.shared take:picture from:work]; }
 static void (*showBefore)(id, SEL, id), (*showAtBefore)(id, SEL, id, CFTimeInterval), (*showAfterBefore)(id, SEL, id, CFTimeInterval);
 static void showNow(id work, SEL call, id picture) { take(work, picture); showBefore(work, call, picture); }
 static void showAt(id work, SEL call, id picture, CFTimeInterval time) { take(work, picture); showAtBefore(work, call, picture, time); }
 static void showAfter(id work, SEL call, id picture, CFTimeInterval time) { take(work, picture); showAfterBefore(work, call, picture, time); }
+
+static id (*nextBefore)(id, SEL), (*linkBefore)(id, SEL);
+static void gotEmpty(id picture, int way) {
+    static char key;
+    if (!picture || !atomic_load(&filming) || objc_getAssociatedObject(picture, &key)) return;
+    objc_setAssociatedObject(picture, &key, @YES, OBJC_ASSOCIATION_RETAIN);
+    atomic_fetch_add(&met[way], 1);
+    if (atomic_load(&others)) [L2Film.shared takeOnceShown:picture];
+}
+static id nextPicture(id layer, SEL call) { id picture = nextBefore(layer, call); gotEmpty(picture, ByLayer); return picture; }
+static id linkPicture(id update, SEL call) { id picture = linkBefore(update, call); gotEmpty(picture, ByLink); return picture; }
 
 static void replace(Class owner, SEL call, IMP with, IMP *before) {
     Method method = class_getInstanceMethod(owner, call);
@@ -220,7 +239,11 @@ static void replace(Class owner, SEL call, IMP with, IMP *before) {
     double rate;
     CFTypeRef screen;                 // the layer being filmed, only ever compared
     CMTime first, last;
-    int taken, waiting, turn;
+    int taken, waiting, turn, made, drawn;
+    id<MTLCommandQueue> own;
+    NSString *surfaces;
+    NSError *writerError, *gpuError;
+    BOOL stuck;                       // the film couldn't be set up, and trying again for every picture won't help
     NSURL *file;
     NSString *key, *title;
     NSDate *began;
@@ -254,7 +277,9 @@ static void replace(Class owner, SEL call, IMP with, IMP *before) {
 - (BOOL)prepare {
     if (pipe) return YES;
     gpu = MTLCreateSystemDefaultDevice();
-    id<MTLLibrary> library = [gpu newLibraryWithSource:program options:nil error:nil];
+    MTLCompileOptions *options = [MTLCompileOptions new];
+    options.languageVersion = MTLLanguageVersion2_4;   // or it goes by what the game was built for, which can be too old
+    id<MTLLibrary> library = [gpu newLibraryWithSource:program options:options error:nil];
     id<MTLFunction> film = [library newFunctionWithName:@"film"];
     pipe = film ? [gpu newComputePipelineStateWithFunction:film error:nil] : nil;
     if (!pipe || CVMetalTextureCacheCreate(NULL, NULL, gpu, NULL, &cache) != kCVReturnSuccess) { pipe = nil; return NO; }
@@ -263,12 +288,33 @@ static void replace(Class owner, SEL call, IMP with, IMP *before) {
     replace(work, @selector(presentDrawable:), (IMP)showNow, (IMP *)&showBefore);
     replace(work, @selector(presentDrawable:atTime:), (IMP)showAt, (IMP *)&showAtBefore);
     replace(work, @selector(presentDrawable:afterMinimumDuration:), (IMP)showAfter, (IMP *)&showAfterBefore);
+    replace(CAMetalLayer.class, @selector(nextDrawable), (IMP)nextPicture, (IMP *)&nextBefore);
+    Class link = NSClassFromString(@"CAMetalDisplayLinkUpdate");
+    if (link) replace(link, @selector(drawable), (IMP)linkPicture, (IMP *)&linkBefore);
+    own = [gpu newCommandQueue];
     return showBefore != NULL;
+}
+
+/// What the game draws on. Most games keep their pictures closed to anything but the screen, which is opened up here.
+static void openUp(CALayer *layer, NSMutableArray<NSString *> *found) {
+    if ([layer isKindOfClass:CAMetalLayer.class]) {
+        CAMetalLayer *metal = (CAMetalLayer *)layer;
+        [found addObject:[NSString stringWithFormat:@"%@ %.0fx%.0f, format %lu%@", layer.class, metal.drawableSize.width, metal.drawableSize.height, (unsigned long)metal.pixelFormat, metal.framebufferOnly ? @", closed" : @""]];
+        metal.framebufferOnly = NO;
+    } else if ([NSStringFromClass(layer.class) containsString:@"EAGL"]) [found addObject:NSStringFromClass(layer.class)];
+    for (CALayer *inner in layer.sublayers) openUp(inner, found);
+}
+
+- (NSString *)whatHappened {
+    NSString *writing = !writer && !writerError ? @"no film" : writerError || writer.error ? [NSString stringWithFormat:@"film error %ld", (long)(writerError ?: writer.error).code] : @"film open";
+    return [NSString stringWithFormat:@"pictures %d/%d/%d, %@, made %d, drawn %d, kept %d%@, on %@", met[ByWork], met[ByLayer], met[ByLink], writing, made, drawn, taken,
+            gpuError ? [NSString stringWithFormat:@", graphics error %ld", (long)gpuError.code] : @"", surfaces.length ? surfaces : @"nothing it knows"];
 }
 
 - (void)startIn:(NSURL *)folder game:(NSString *)newKey title:(NSString *)newTitle style:(L2TVStyle (^)(void))newStyle started:(void (^)(BOOL))newStarted {
     if (self.running) return;
-    if (![self prepare]) { newStarted(NO); return; }
+    _trouble = nil;
+    if (![self prepare]) { _trouble = @"iPhone's graphics couldn't be set up for it"; newStarted(NO); return; }
     // Whatever a game that ended in the middle of a recording left behind can't be played
     for (NSURL *old in [NSFileManager.defaultManager contentsOfDirectoryAtURL:folder includingPropertiesForKeys:nil options:0 error:nil]) {
         if ([old.pathExtension isEqualToString:@"unfinished"]) [NSFileManager.defaultManager removeItemAtURL:old error:nil];
@@ -283,22 +329,35 @@ static void replace(Class owner, SEL call, IMP with, IMP *before) {
     screen = NULL;
     writer = nil;
     sound = nil;
-    taken = waiting = 0;
+    taken = waiting = made = drawn = 0;
+    stuck = NO;
+    writerError = gpuError = nil;
+    for (int i = 0; i < Ways; i++) atomic_store(&met[i], 0);
+    atomic_store(&others, false);
     first = last = kCMTimeInvalid;
     int now = ++turn;
     if (!slots) slots = calloc(Slots, sizeof(Slot));
     atomic_store(&slotTail, atomic_load(&slotHead));
     [lock unlock];
+    NSMutableArray<NSString *> *found = [NSMutableArray new];
+    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+        if ([scene isKindOfClass:UIWindowScene.class]) for (UIWindow *window in ((UIWindowScene *)scene).windows) openUp(window.layer, found);
+    }
+    surfaces = [found componentsJoinedByString:@"; "];
     listen();
     atomic_store(&filming, true);
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 1800 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 500 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+        if (now == self->turn && atomic_load(&met[ByWork]) == 0) atomic_store(&others, true);
+    });
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 4 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
         if (now != self->turn || !self->started) return;
         atomic_store(&filming, false);
         stopListening();
         void (^tell)(BOOL) = self->started;
         self->started = nil;
+        self->_trouble = [self whatHappened];
         dispatch_async(self->writing, ^{
-            [self->writer cancelWriting];
+            if (self->writer.status == AVAssetWriterStatusWriting) [self->writer cancelWriting];
             self->writer = nil;
             [NSFileManager.defaultManager removeItemAtURL:self->file error:nil];
         });
@@ -308,12 +367,22 @@ static void replace(Class owner, SEL call, IMP with, IMP *before) {
 
 /// Sets the film up for the size of the first picture, no more than 1920 across.
 - (BOOL)openFor:(id<MTLTexture>)picture {
+    if ([self openFor:picture codec:AVVideoCodecTypeHEVC]) return YES;
+    writerError = writer.error ?: writerError;
+    [NSFileManager.defaultManager removeItemAtURL:file error:nil];
+    if ([self openFor:picture codec:AVVideoCodecTypeH264]) return YES;
+    writerError = writer.error ?: writerError;
+    stuck = YES;
+    return NO;
+}
+
+- (BOOL)openFor:(id<MTLTexture>)picture codec:(AVVideoCodecType)codec {
     double most = MAX(picture.width, picture.height), scale = MIN(1, 1920 / most);
     int w = (int)round(picture.width * scale / 2) * 2, h = (int)round(picture.height * scale / 2) * 2;
     NSError *error = nil;
     writer = [[AVAssetWriter alloc] initWithURL:file fileType:AVFileTypeMPEG4 error:&error];
-    if (!writer) return NO;
-    NSMutableDictionary *settings = @{AVVideoCodecKey: AVVideoCodecTypeHEVC, AVVideoWidthKey: @(w), AVVideoHeightKey: @(h),
+    if (!writer) { writerError = error; return NO; }
+    NSMutableDictionary *settings = @{AVVideoCodecKey: codec, AVVideoWidthKey: @(w), AVVideoHeightKey: @(h),
         AVVideoColorPropertiesKey: @{AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2, AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2, AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2},
         AVVideoCompressionPropertiesKey: @{AVVideoAverageBitRateKey: @(w * h * 6.0), AVVideoExpectedSourceFrameRateKey: @60, AVVideoMaxKeyFrameIntervalDurationKey: @2}}.mutableCopy;
     if (![writer canApplyOutputSettings:settings forMediaType:AVMediaTypeVideo]) settings[AVVideoCodecKey] = AVVideoCodecTypeH264;
@@ -341,14 +410,38 @@ static void replace(Class owner, SEL call, IMP with, IMP *before) {
 
 /// On the game's own drawing thread, so it does as little as it can.
 - (void)take:(id<CAMetalDrawable>)picture from:(id<MTLCommandBuffer>)work {
-    if (![picture respondsToSelector:@selector(texture)] || ![picture respondsToSelector:@selector(layer)]) return;
+    if (![self canRead:picture]) return;
+    atomic_fetch_add(&met[ByWork], 1);
+    id<MTLCommandBuffer> after = [self copyOf:picture on:work.commandQueue keep:nil];
+    if (after) [work addScheduledHandler:^(id<MTLCommandBuffer> scheduled) { [after commit]; }];
+}
+
+/// An empty picture the game is about to draw. iPhone says when it has been on screen, and by then it's finished.
+- (void)takeOnceShown:(id<CAMetalDrawable>)picture {
+    if (![self canRead:picture]) return;
+    SEL tell = sel_registerName("addPresentedHandler:");
+    if ([picture respondsToSelector:tell]) {
+        // The handler gets the picture handed to it. Keeping it here as well would keep both forever if it's never shown.
+        ((void (*)(id, SEL, id))objc_msgSend)(picture, tell, ^(id shown) { [[self copyOf:shown on:self->own keep:shown] commit]; });
+    } else dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 40 * NSEC_PER_MSEC), writing, ^{ [[self copyOf:picture on:self->own keep:picture] commit]; });
+}
+
+- (BOOL)canRead:(id<CAMetalDrawable>)picture {
+    if (![picture respondsToSelector:@selector(texture)] || ![picture respondsToSelector:@selector(layer)]) return NO;
+    id<MTLTexture> from = picture.texture;
+    if (!from || from.textureType != MTLTextureType2D || from.width < 200 || from.height < 200) return NO;
+    if (!from.framebufferOnly) return YES;
+    picture.layer.framebufferOnly = NO;   // the next one can be read
+    return NO;
+}
+
+/// The work that puts one picture into the film, ready to be committed.
+- (id<MTLCommandBuffer>)copyOf:(id<CAMetalDrawable>)picture on:(id<MTLCommandQueue>)queue keep:(id)kept {
     CAMetalLayer *layer = picture.layer;
     id<MTLTexture> from = picture.texture;
-    if (!from || from.textureType != MTLTextureType2D || from.width < 200 || from.height < 200) return;
-    if (from.framebufferOnly) { layer.framebufferOnly = NO; return; }   // the next one can be read
     CMTime now = CMClockGetTime(CMClockGetHostTimeClock());
     [lock lock];
-    BOOL wanted = atomic_load(&filming) && (!screen || screen == (__bridge CFTypeRef)layer) && waiting < 5
+    BOOL wanted = atomic_load(&filming) && !stuck && (!screen || screen == (__bridge CFTypeRef)layer) && waiting < 5
         && (CMTIME_IS_INVALID(last) || CMTimeGetSeconds(CMTimeSubtract(now, last)) > 0.012);
     if (wanted && !writer) {
         wanted = [self openFor:from];
@@ -363,19 +456,20 @@ static void replace(Class owner, SEL call, IMP with, IMP *before) {
     if (page) { last = now; waiting++; }
     CMTime start = first;
     [lock unlock];
-    if (!page) return;
+    if (!page) return nil;
+    made++;
 
     CVMetalTextureRef held = NULL;
     NSDictionary *use = @{(id)kCVMetalTextureUsage: @(MTLTextureUsageShaderWrite | MTLTextureUsageShaderRead)};
     CVMetalTextureCacheCreateTextureFromImage(NULL, cache, page, (__bridge CFDictionaryRef)use, MTLPixelFormatBGRA8Unorm, CVPixelBufferGetWidth(page), CVPixelBufferGetHeight(page), 0, &held);
     id<MTLTexture> to = held ? CVMetalTextureGetTexture(held) : nil;
-    id<MTLCommandBuffer> after = to ? [work.commandQueue commandBuffer] : nil;
+    id<MTLCommandBuffer> after = to ? [queue commandBuffer] : nil;
     id<MTLComputeCommandEncoder> copy = [after computeCommandEncoder];
     if (!copy) {
         if (held) CFRelease(held);
         CVPixelBufferRelease(page);
         [lock lock]; waiting--; [lock unlock];
-        return;
+        return nil;
     }
     L2TVLook l = L2TVLookFor(style ? style() : L2TVNormal);
     float grey[3] = {0.2126f, 0.7152f, 0.0722f}, c = l.colour;
@@ -401,7 +495,10 @@ static void replace(Class owner, SEL call, IMP with, IMP *before) {
     int mine = turn;
     [after addCompletedHandler:^(id<MTLCommandBuffer> finished) {
         CFRelease(held);
+        (void)kept;   // so the game doesn't get this picture back while it's being copied
+        if (finished.error) self->gpuError = finished.error;
         dispatch_async(self->writing, ^{
+            self->drawn++;
             [self->lock lock]; self->waiting--; [self->lock unlock];
             if (mine == self->turn && self->writer.status == AVAssetWriterStatusWriting && self->pictures.readyForMoreMediaData && [self->adaptor appendPixelBuffer:page withPresentationTime:now]) {
                 if (self->taken++ == 0) [self running:mine];
@@ -409,7 +506,7 @@ static void replace(Class owner, SEL call, IMP with, IMP *before) {
             CVPixelBufferRelease(page);
         });
     }];
-    [work addScheduledHandler:^(id<MTLCommandBuffer> scheduled) { [after commit]; }];
+    return after;
 }
 
 /// The first picture is in, so it works.

@@ -719,6 +719,29 @@ final class TestRunner: ObservableObject {
         }
         await snap("inside-\(way)-open")
         await openingStrip(store, long, way: way)
+        for look in Look.all {
+            store.apply(look)
+            store.askToClose(long)
+            await wait(0.6)
+            if let window, let yes = probes["closeYes"], let no = probes["closeNo"], let title = probes["title"], let card = probes["card"] {
+                let safe = window.bounds.inset(by: window.safeAreaInsets)
+                for (name, place) in [("Close game", yes), ("Keep open", no)] {
+                    expect(safe.contains(place) && place.height >= 42, "\(device) \(way) \(look.id): \(name) is off the screen or too small: \(place)")
+                    expect(!place.intersects(title) && !place.intersects(card), "\(device) \(way) \(look.id): \(name) covers something")
+                }
+                expect(!yes.intersects(no) && probes["play"] == nil, "\(device) \(way) \(look.id): the answers aren't clear of each other, or Play is still there")
+            } else {
+                expect(false, "\(device) \(way) \(look.id): Close doesn't ask first")
+            }
+            if look.id == "console" { await snap("inside-\(way)-closing") }
+            store.closing = nil
+            await wait(0.4)
+            expect(probes["close"] != nil && probes["play"] != nil && probes["closeYes"] == nil, "\(device) \(way) \(look.id): Keep open didn't bring the buttons back")
+        }
+        store.apply(Look.named("console"))
+        await wait(0.3)
+        store.askToClose(long)
+        await wait(0.4)
         store.closeInside(store.games[i])
         await wait(0.8)
         expect(probes["close"] == nil && store.busy == nil, "\(device) \(way): the close button stayed after the game closed")

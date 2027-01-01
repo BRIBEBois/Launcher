@@ -37,13 +37,14 @@ final class Pad {
         on(pad.leftShoulder) { $0.jump(toFirst: true) }
         on(pad.rightShoulder) { $0.jump(toFirst: false) }
         on(pad.buttonA) { store in
-            if store.editing == nil && store.launching == nil { store.playSelected() }
+            if store.editing == nil && store.launching == nil && store.closing == nil { store.playSelected() }
         }
         on(pad.buttonY) { store in
             if let g = store.selectedGame { store.editing = g }
         }
         on(pad.buttonB) { store in
             store.editing = nil
+            store.closing = nil
         }
     }
 

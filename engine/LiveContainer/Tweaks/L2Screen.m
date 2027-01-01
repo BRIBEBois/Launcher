@@ -554,7 +554,7 @@ static const CGFloat gap = 8, room = 12;
     [line removeFromSuperview];
     UILabel *label = [UILabel new];
     label.text = words;
-    label.numberOfLines = 3;
+    label.numberOfLines = 6;
     label.textAlignment = NSTextAlignmentCenter;
     label.textColor = UIColor.whiteColor;
     label.font = [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];

@@ -85,7 +85,7 @@ extension AppStore {
             show("\(game.title) is stored inside the one-app version of Launcher 2, so it can't open from here.", seconds: 8)
             return
         }
-        guard launching == nil else { return }
+        guard launching == nil, shutting == nil else { return }
         let id = game.id
         let title = game.title
         // Its time comes from the engine, so nothing is noted as opened here
@@ -139,17 +139,28 @@ extension AppStore {
 
     func isOpen(_ game: Game) -> Bool { game.hosted.map(stillOpen.contains) ?? false }
 
+    /// Asks first, because a game that's closed loses what wasn't saved. Left alone, the question goes away.
+    func askToClose(_ game: Game) {
+        guard shutting == nil else { return }
+        closing = game.id
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 10_000_000_000)
+            if self?.closing == game.id { self?.closing = nil }
+        }
+    }
+
     /// Shuts a game down for good. Playing it again starts it from the beginning.
     func closeInside(_ game: Game) {
-        guard let host, let key = game.hosted, busy == nil else { return }
+        guard let host, let key = game.hosted, busy == nil, shutting == nil else { return }
         let title = game.title
-        busy = "Closing \(title)…"
+        shutting = game.id
+        closing = nil
         Task { [weak self] in
             var trouble: Error? = nil
             do { try await host.close(key) } catch { trouble = error }
             guard let self else { return }
-            self.busy = nil
             self.lookWhatsOpen()
+            self.shutting = nil
             if let trouble { self.show("\(title) didn't close. \(trouble.localizedDescription)", seconds: 8) }
         }
     }

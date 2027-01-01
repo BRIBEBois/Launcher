@@ -133,21 +133,23 @@ static NSString *const L2HomeOff = @"Launcher2HomeButtonOff", *const L2HomeSpot 
     [self.menu open];
 }
 #pragma mark - Recording
-/// The game films itself, so there's nothing for iPhone to ask. A game that draws in some other way needs iPhone's own
-/// recorder, which does ask.
+/// The game films itself, so there's nothing for iPhone to ask. If that doesn't work it says why, and leaves it there:
+/// iPhone's own recorder puts a page of its own over the game first.
 - (void)record {
     __weak typeof(self) weakSelf = self;
     if (L2Film.shared.running) {
         [L2Film.shared stop:^(NSString *note) { [weakSelf recorder:@"idle" note:note]; }];
         return;
     }
-    NSURL *folder = self.menu.recording ? nil : L2RecordingsFolder();
-    if (!folder) { [self recordScreen]; return; }
+    if (self.menu.recording) { [self recordScreen]; return; }   // a recording the launcher is making
+    NSURL *folder = L2RecordingsFolder();
+    if (!folder) { [self.menu say:@"Recordings can't be kept, because Launcher 2 was signed without its shared folder."]; return; }
     NSString *key = [self.currentKey componentsSeparatedByString:@":"].lastObject;
     [L2Film.shared startIn:folder game:key ?: @"" title:self.appName style:^{ return weakSelf.menu.style; } started:^(BOOL works) {
-        L2TrailAdd(works ? @"Recording: filming the game itself" : @"Recording: the game can't film itself, so iPhone's recorder is next");
+        NSString *trouble = L2Film.shared.trouble;
+        L2TrailAdd(works ? @"Recording: filming the game itself" : [@"Recording: didn't start: " stringByAppendingString:trouble ?: @"?"]);
         if (works) [weakSelf recorder:@"recording" note:nil];
-        else [weakSelf recordScreen];
+        else [weakSelf.menu say:[NSString stringWithFormat:@"This game couldn't be recorded. %@", trouble ?: @""]];
     }];
 }
 /// The launcher asks when the game runs beside it, because iPhone only lets a whole app ask.

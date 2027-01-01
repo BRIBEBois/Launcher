@@ -8,6 +8,8 @@ NS_ASSUME_NONNULL_BEGIN
 @interface L2Film : NSObject
 @property(class, nonatomic, readonly) L2Film *shared;
 @property(nonatomic, readonly) BOOL running;
+/// Why the last recording couldn't start, for whoever has to find out.
+@property(nonatomic, readonly, nullable) NSString *trouble;
 /// `style` says which TV filter is on, frame by frame, so the film looks like the screen does.
 /// `started` hears NO if the game draws in a way that can't be filmed.
 - (void)startIn:(NSURL *)folder game:(NSString *)key title:(NSString *)title style:(L2TVStyle (^)(void))style started:(void (^)(BOOL works))started;

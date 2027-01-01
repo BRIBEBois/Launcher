@@ -9,6 +9,8 @@
 #import "L2Screen.h"
 
 @interface GameView : UIView
+@property(nonatomic) BOOL paused;
+@property(nonatomic) BOOL quietly;  // shows its pictures without asking through its work, as some games do
 @property(nonatomic) BOOL plain;   // draws one colour straight into the picture, which most games' screens are set up for
 @end
 @implementation GameView {
@@ -20,6 +22,8 @@
     CGSize drawn;
 }
 + (Class)layerClass { return CAMetalLayer.class; }
+- (BOOL)paused { return link.paused; }
+- (void)setPaused:(BOOL)on { link.paused = on; }
 - (BOOL)plain { return plain; }
 - (void)setPlain:(BOOL)on { plain = on; ((CAMetalLayer *)self.layer).framebufferOnly = on; }
 
@@ -95,7 +99,8 @@
         pass.colorAttachments[0].storeAction = MTLStoreActionStore;
         pass.colorAttachments[0].clearColor = MTLClearColorMake(1, 0.5, 0, 1);
         [[work renderCommandEncoderWithDescriptor:pass] endEncoding];
-        [work presentDrawable:next];
+        if (self.quietly) [work addScheduledHandler:^(id<MTLCommandBuffer> done) { [next present]; }];
+        else [work presentDrawable:next];
         [work commit];
         return;
     }
@@ -288,11 +293,11 @@ static OSStatus hum(void *ref, AudioUnitRenderActionFlags *flags, const AudioTim
     if (tone == heard) { loud = NO; [self log:@"the sound output never asks for anything"]; }
     NSURL *folder = [[NSURL fileURLWithPath:NSTemporaryDirectory()] URLByAppendingPathComponent:@"films"];
     [NSFileManager.defaultManager createDirectoryAtURL:folder withIntermediateDirectories:YES attributes:nil error:nil];
-    for (NSNumber *style in @[@(L2TVNormal), @(L2TVArcade), @(L2TVTape), @(L2TVPocket), @-1, @(-1 - L2TVArcade), @(-1 - L2TVPocket)]) {
-        BOOL plain = style.integerValue < 0;
-        L2TVStyle filter = plain ? (L2TVStyle)(-1 - style.integerValue) : (L2TVStyle)style.integerValue;
-        NSString *name = !plain ? L2TVName(filter) : filter == L2TVNormal ? @"One colour" : [@"One colour " stringByAppendingString:L2TVName(filter)];
-        [self on:^{ ((GameView *)self->screen.view).plain = plain; }];
+    for (NSNumber *style in @[@(L2TVNormal), @(L2TVArcade), @(L2TVTape), @(L2TVPocket), @-1, @(-1 - L2TVArcade), @(-1 - L2TVPocket), @-100]) {
+        BOOL plain = style.integerValue < 0, quietly = style.integerValue == -100;
+        L2TVStyle filter = quietly ? L2TVNormal : plain ? (L2TVStyle)(-1 - style.integerValue) : (L2TVStyle)style.integerValue;
+        NSString *name = quietly ? @"Shown quietly" : !plain ? L2TVName(filter) : filter == L2TVNormal ? @"One colour" : [@"One colour " stringByAppendingString:L2TVName(filter)];
+        [self on:^{ ((GameView *)self->screen.view).plain = plain; ((GameView *)self->screen.view).quietly = quietly; }];
         [self wait:0.3];
         dispatch_semaphore_t done = dispatch_semaphore_create(0);
         __block BOOL works = NO;
@@ -300,8 +305,8 @@ static OSStatus hum(void *ref, AudioUnitRenderActionFlags *flags, const AudioTim
         [self on:^{
             [L2Film.shared startIn:folder game:@"test.app" title:@"Test" style:^{ return filter; } started:^(BOOL ok) { works = ok; dispatch_semaphore_signal(done); }];
         }];
-        dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 4 * NSEC_PER_SEC));
-        [self expect:works or:[name stringByAppendingString:@": the recording didn't start"]];
+        dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 6 * NSEC_PER_SEC));
+        [self expect:works or:[NSString stringWithFormat:@"%@: the recording didn't start: %@", name, L2Film.shared.trouble]];
         [self wait:3];
         [self on:^{ [L2Film.shared stop:^(NSString *note) { said = note; dispatch_semaphore_signal(done); }]; }];
         dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 10 * NSEC_PER_SEC));
@@ -367,7 +372,17 @@ static OSStatus hum(void *ref, AudioUnitRenderActionFlags *flags, const AudioTim
         [NSFileManager.defaultManager removeItemAtURL:found[0] error:nil];
         [NSFileManager.defaultManager removeItemAtURL:note error:nil];
     }
-    [self on:^{ ((GameView *)self->screen.view).plain = NO; }];
+    // Nothing to film: it has to say why, and leave nothing behind
+    __block BOOL still = YES;
+    dispatch_semaphore_t told = dispatch_semaphore_create(0);
+    [self on:^{
+        ((GameView *)self->screen.view).paused = YES;
+        [L2Film.shared startIn:folder game:@"test.app" title:@"Test" style:^{ return L2TVNormal; } started:^(BOOL ok) { still = ok; dispatch_semaphore_signal(told); }];
+    }];
+    dispatch_semaphore_wait(told, dispatch_time(DISPATCH_TIME_NOW, 8 * NSEC_PER_SEC));
+    [self expect:!still && L2Film.shared.trouble.length && !L2Film.shared.running or:@"a recording with no pictures in it didn't say so"];
+    [self log:[@"no pictures: " stringByAppendingString:L2Film.shared.trouble ?: @"?"]];
+    [self on:^{ ((GameView *)self->screen.view).paused = NO; ((GameView *)self->screen.view).plain = NO; }];
     [self wait:0.5];
     [self expect:[NSFileManager.defaultManager contentsOfDirectoryAtURL:folder includingPropertiesForKeys:nil options:0 error:nil].count == 0 or:@"recording left files behind"];
 }

@@ -8,12 +8,15 @@ final class AppStore: ObservableObject {
     @Published var selection: String? = nil {
         didSet {
             guard oldValue != selection, !loading else { return }
+            closing = nil
             if settings.haptics { tick.selectionChanged() }
             scheduleSave()
         }
     }
     @Published var editing: Game? = nil
     @Published var launching: Game? = nil
+    @Published var closing: String? = nil    // the game it's asking about, in place of Play and Close
+    @Published var shutting: String? = nil   // the game that's closing right now
     @Published var toast: String? = nil
     @Published var busy: String? = nil
     @Published var artWorking: Set<String> = []      // games whose art is being looked for
@@ -230,6 +233,7 @@ final class AppStore: ObservableObject {
         toastTask?.cancel()
         withAnimation(.spring(duration: 0.38, bounce: 0.1)) {
             launching = game
+            closing = nil
             toast = nil   // whatever was said about the last game
         }
     }
