@@ -2,14 +2,14 @@ name: One app, inside a game
 
 on:
   push:
-    branches: [claude/one-app]
+    branches: [claude/one-app, claude/one-app-next]
     paths: ['engine/LiveContainer/Tweaks/L2Screen.*', 'engine/LiveContainer/Tweaks/L2Film.*', 'engine/LiveContainer/Tweaks/L2Curtain.*', 'engine/LiveContainer/Tweaks/L2Memory.*', 'native/Sources/Recordings.swift', 'native/Sources/FilmTurn.swift', 'native/Sources/Views.swift', 'native/Sources/GameAwards.swift', 'native/Sources/Awards.swift', 'native/Sources/HostedViews.swift', 'native/Sources/BigGames.swift', 'native/Sources/GameHost.swift', 'native/Sources/SaveImport.swift', 'tests/AppTests.swift', 'tests/tv/**', '.github/workflows/one-app-inside.yml']
 
 permissions:
   contents: read
 
 concurrency:
-  group: one-app-inside
+  group: one-app-inside-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
