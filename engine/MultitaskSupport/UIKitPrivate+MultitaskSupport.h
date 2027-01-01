@@ -94,6 +94,8 @@ extern const UIApplication *UIApp;
 
 /// Keeps a game's scene in the background while it's put away, whatever else updates it.
 void L2KeepSceneBack(FBScene *scene, BOOL back);
+/// Keeps a game's scene in front while the game is starting, whatever else updates it.
+void L2KeepSceneFront(FBScene *scene, BOOL front);
 
 @interface FBDisplayManager : NSObject
 + (instancetype)sharedInstance;

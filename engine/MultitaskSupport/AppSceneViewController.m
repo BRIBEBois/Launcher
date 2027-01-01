@@ -207,9 +207,15 @@ static NSString *L2IssueFolder(NSString *path) {
     NSString *key = [NSString stringWithFormat:@"%@:%@", shared ? @"shared" : @"local", self.bundleId];
     self.strataPlay = [[StrataPlayJournal alloc] initWithFolder:StrataPlayFolder() key:key name:name];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(strataHostLeft) name:UIApplicationDidEnterBackgroundNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(strataHostLeaving) name:UIApplicationWillResignActiveNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(strataHostReturned) name:UIApplicationDidBecomeActiveNotification object:nil];
 }
-- (void)strataHostLeft { self.strataPlayAway = YES; [self strataUpdatePlay]; }
+- (void)strataHostLeft {
+    self.strataPlayAway = YES;
+    [self strataUpdatePlay];
+}
+/// The player may be on the way out of the launcher, and the game goes along.
+- (void)strataHostLeaving { L2KeepSceneFront(self.presenter.scene, NO); }
 - (void)strataHostReturned { self.strataPlayAway = NO; [self strataUpdatePlay]; }
 - (void)strataSetPlayVisible:(BOOL)visible { self.strataPlayVisible = visible; [self strataUpdatePlay]; }
 - (void)strataUpdatePlay {
@@ -325,6 +331,7 @@ static NSString *L2IssueFolder(NSString *path) {
         self.presenter = [self.contentView valueForKey:@"_scenePresenter"];
         self.sceneID = self.presenter.identifier;
         FBScene *scene = self.presenter.scene;
+        [self keepInFront];
         [scene configureParameters:^(FBSMutableSceneParameters *parameters) {
             [parameters updateSettingsWithBlock:updateSceneSettings];
             [parameters updateClientSettingsWithBlock:updateSceneClientSettings];
@@ -399,6 +406,15 @@ static NSString *L2IssueFolder(NSString *path) {
     
     self.hostScene = self.view.window.windowScene;
     [self.hostScene _registerSettingsDiffActionArray:@[self] forKey:self.sceneID];
+}
+
+/// From its first moment until it has had time to start, a game that fills the screen is never sent to the background,
+/// unless the player goes somewhere else.
+- (void)keepInFront {
+    if (![(id)self.delegate respondsToSelector:@selector(immersiveRequested)] || !((DecoratedAppSceneViewController *)self.delegate).immersiveRequested) return;
+    if (UIApp.applicationState == UIApplicationStateBackground) return;
+    L2KeepSceneFront(self.presenter.scene, YES);
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 12 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ L2KeepSceneFront(self.presenter.scene, NO); });
 }
 
 /// Word about a run of the game that's over mustn't end the one that came after it.
@@ -568,6 +584,7 @@ static NSString *L2IssueFolder(NSString *path) {
     [self tellGame:resting ? @"away" : @"back"];
     FBScene *scene = self.presenter.scene;
     if (scene) {
+        L2KeepSceneFront(scene, NO);
         L2KeepSceneBack(scene, resting);
         [scene updateSettingsWithBlock:^(UIMutableApplicationSceneSettings *settings) {
             settings.foreground = !resting;

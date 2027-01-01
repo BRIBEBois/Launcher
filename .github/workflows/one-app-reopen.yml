@@ -18,8 +18,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        code: [now, build 29]   # the second shows whether the test sees the fault that it's for
-        mac: [macos-26, xcode-27]
+        include:
+          - { code: now, mac: macos-15 }
+          - { code: now, mac: macos-26 }
+          - { code: now, mac: xcode-27 }
+          - { code: build 29, mac: xcode-27 }   # shows whether the test sees the fault that it's for
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 50
     steps:
@@ -36,7 +39,7 @@ jobs:
           set -uo pipefail
           ls -d /Applications/Xcode*.app
           XC="$(ls -d /Applications/Xcode_27*.app 2>/dev/null | grep -v -i -E 'beta|release_candidate' | sort -V | tail -1 || true)"
-          [ "${{ matrix.mac }}" = macos-26 ] && XC="$(ls -d /Applications/Xcode_26*.app | grep -v -i -E 'beta|release_candidate' | sort -V | tail -1)"
+          [ "${{ matrix.mac }}" != xcode-27 ] && XC="$(ls -d /Applications/Xcode_26*.app | grep -v -i -E 'beta|release_candidate' | sort -V | tail -1)"
           [ -n "$XC" ] && sudo xcode-select -s "$XC/Contents/Developer"
           xcodebuild -version; xcrun simctl list runtimes
           SDK="$(xcrun --sdk iphonesimulator --show-sdk-path)"
@@ -69,7 +72,7 @@ jobs:
 
       - name: Try it
         timeout-minutes: 22
-        run: bash tests/reopen/run.sh derived/Build/Products/Debug-iphonesimulator/LiveContainer.app results ${{ matrix.mac == 'macos-26' && '26' || '27.0' }}
+        run: bash tests/reopen/run.sh derived/Build/Products/Debug-iphonesimulator/LiveContainer.app results ${{ matrix.mac == 'xcode-27' && '27.0' || '26' }}
 
       - name: Crash reports
         if: always()

@@ -7,6 +7,7 @@
 @import ObjectiveC;
 #import "utils.h"
 #import "UIKitPrivate+MultitaskSupport.h"
+#import "../LiveContainer/L2Trail.h"
 
 static BOOL LCHasRemoteSheetProviderSelector;
 
@@ -33,9 +34,16 @@ API_AVAILABLE(ios(17.0))
 - (void)hook__performUpdateWithoutActivation:(void (^)(UIMutableApplicationSceneSettings *settings, FBSSceneTransitionContext *context))updateBlock;
 @end
 
-static const void *L2SceneBack = &L2SceneBack;
+static const void *L2SceneBack = &L2SceneBack, *L2SceneFront = &L2SceneFront;
 void L2KeepSceneBack(FBScene *scene, BOOL back) {
     objc_setAssociatedObject(scene, L2SceneBack, back ? @YES : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
+// Moving a game's view to the full screen and turning it makes UIKit send the game to the background for a moment. A game
+// that's just starting can be holding files open then, and iOS ends a process that does so in the background without a word.
+// Played again, a game starts faster and gets to that point sooner.
+void L2KeepSceneFront(FBScene *scene, BOOL front) {
+    if (scene) objc_setAssociatedObject(scene, L2SceneFront, front ? @YES : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
 /// Hook to fix safe area scaling and orientation. We use superview's safeAreaInsets because self one tends to bug out with certain scaling, and also allows us to customize safe area while in PiP mode later on.
@@ -53,6 +61,16 @@ void hook_FBScene_performUpdateWithoutActivation(FBScene* self, SEL _cmd, void (
     id wrappedBlock = ^(UIMutableApplicationSceneSettings *settings, FBSSceneTransitionContext *context) {
         updateBlock(settings, context);
         if (objc_getAssociatedObject(self, L2SceneBack)) settings.foreground = NO;
+        else if (objc_getAssociatedObject(self, L2SceneFront)) {
+            if (!settings.foreground || settings.deactivationReasons) {
+#if TARGET_OS_SIMULATOR
+                L2TrailAdd([NSString stringWithFormat:@"Launcher: kept it in front (%d, %lu) %@", settings.foreground, (unsigned long)settings.deactivationReasons,
+                            [[NSThread.callStackSymbols subarrayWithRange:NSMakeRange(2, MIN(14, NSThread.callStackSymbols.count - 2))] componentsJoinedByString:@" / "]]);
+#endif
+                settings.foreground = YES;
+                settings.deactivationReasons = 0;
+            }
+        }
         CGAffineTransform transform = view.transform;
         UIEdgeInsets orig = view.superview.safeAreaInsets;
         if(LCHasRemoteSheetProviderSelector && UIInterfaceOrientationIsLandscape(settings.interfaceOrientation)) {
