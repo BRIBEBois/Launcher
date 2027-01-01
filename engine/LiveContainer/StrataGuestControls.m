@@ -6,6 +6,7 @@
 #import "Tweaks/L2Screen.h"
 #import "Tweaks/L2Film.h"
 #import "Tweaks/L2Recorder.h"
+#import "Tweaks/L2Curtain.h"
 #import "Tweaks/L2Memory.h"
 #import <UIKit/UIKit.h>
 #import <unistd.h>
@@ -284,7 +285,8 @@ static void L2Heard(CFNotificationCenterRef center, void *observer, CFNotificati
             [NSUserDefaults.lcUserDefaults removeObjectForKey:@"selected"];
             [NSUserDefaults.lcUserDefaults removeObjectForKey:@"selectedContainer"];
             [NSUserDefaults.lcUserDefaults removeObjectForKey:@"launchAppUrlScheme"];
-            [LCSharedUtils launchToGuestAppWithClassicMode:0];
+            [NSUserDefaults.lcUserDefaults setDouble:NSDate.date.timeIntervalSince1970 forKey:@"Launcher2FromGame"];   // the launcher comes up out of black
+            [L2Curtain closeThen:^{ [LCSharedUtils launchToGuestAppWithClassicMode:0]; }];
         }];
         return;
     }

@@ -373,7 +373,7 @@ final class EngineHost: GameHost {
         kept.set(["key": key, "at": now], forKey: Self.nextKey)
         for name in ["selected", "selectedContainer", "launchAppUrlScheme"] { kept.removeObject(forKey: name) }
         kept.synchronize()
-        LCSharedUtils.launchToGuestApp(withClassicMode: 0)
+        L2Curtain.close { LCSharedUtils.launchToGuestApp(withClassicMode: 0) }
         return true
     }
 
