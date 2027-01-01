@@ -1,0 +1,51 @@
+name: One app, a game opened twice
+
+on:
+  push:
+    branches: [claude/one-app]
+    paths: ['tests/twice/**', '.github/workflows/one-app-twice.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  twice:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build the test app and its extension
+        run: |
+          set -euo pipefail
+          ls -d /Applications/Xcode*.app
+          XC="$(ls -d /Applications/Xcode_2[6-9]*.app 2>/dev/null | grep -v -i -E 'beta|release_candidate' | sort -V | tail -1 || true)"
+          sudo xcode-select -s "$XC/Contents/Developer"
+          xcrun simctl list runtimes
+          SDK="$(xcrun --sdk iphonesimulator --show-sdk-path)"
+          ARCH="$(uname -m)"
+          A=build/Test.app; G=$A/PlugIns/Game.appex; mkdir -p $G
+          CC="xcrun --sdk iphonesimulator clang -fobjc-arc -fmodules -Wall -target $ARCH-apple-ios26.0-simulator -isysroot $SDK"
+          $CC tests/twice/game.m -fapplication-extension -e _NSExtensionMain -framework Foundation -o $G/Game
+          # The system's extension class isn't in the SDK's list of names, so it's looked up when the app starts
+          $CC tests/twice/app.m -framework UIKit -framework Foundation -Wl,-U,'_OBJC_CLASS_$_NSExtension' -o $A/Test
+          python3 - <<'PY'
+          import plistlib
+          live = plistlib.load(open('engine/LiveProcess/Info.plist', 'rb'))
+          base = dict(CFBundleShortVersionString='1', CFBundleVersion='1', MinimumOSVersion='26.0', UIDeviceFamily=[1], CFBundleSupportedPlatforms=['iPhoneSimulator'], CFBundleInfoDictionaryVersion='6.0')
+          plistlib.dump(dict(base, CFBundleIdentifier='io.github.bribebois.launcher2.twice', CFBundleExecutable='Test', CFBundleName='Twice', CFBundlePackageType='APPL', UILaunchScreen={}), open('build/Test.app/Info.plist', 'wb'))
+          ext = live['NSExtension']; ext['NSExtensionPrincipalClass'] = 'Game'
+          plistlib.dump(dict(base, CFBundleIdentifier='io.github.bribebois.launcher2.twice.Game', CFBundleExecutable='Game', CFBundleName='Game', CFBundleDisplayName='Game', CFBundlePackageType='XPC!', NSExtension=ext, XPCService=live['XPCService']), open('build/Test.app/PlugIns/Game.appex/Info.plist', 'wb'))
+          PY
+          codesign --force --sign - $G; codesign --force --sign - $A
+
+      - name: Try it
+        run: |
+          mkdir -p results
+          sed -i '' 's/^for TYPE in .*; do$/for TYPE in "iPhone 17 Pro Max"; do/' tests/run-tests.sh
+          BID=io.github.bribebois.launcher2.twice bash tests/run-tests.sh build/Test.app results || true
+          cat results/console-*.log | tail -40
