@@ -26,6 +26,13 @@ while [ $SECONDS -lt $END ]; do
     NOW=$(wc -l < "$DOCS/progress.log" | tr -d ' ')
     if [ "$NOW" -gt "$SEEN" ]; then sed -n "$((SEEN + 1)),${NOW}p" "$DOCS/progress.log" | cut -c1-220 | sed 's/^/   /'; SEEN=$NOW; QUIET=$SECONDS; fi
   fi
+  if [ ! -f "$DOCS/signed" ] && grep -q '^added ' "$DOCS/progress.log" 2> /dev/null; then
+    # The program of the game it stored, signed again the way this Mac wants it
+    find "$DOCS/Applications" -name Game -type f | while read -r FILE; do
+      cp "$FILE" "$OUT/Game" && codesign --force --sign - --identifier io.github.bribebois.reopen "$OUT/Game" && rm "$FILE" && cp "$OUT/Game" "$FILE" && chmod 755 "$FILE" && at "signed $(file -b "$FILE" | cut -c1-80)"
+    done
+    touch "$DOCS/signed"
+  fi
   [ -f "$DOCS/done" ] && { at "finished"; break; }
   if [ $((SECONDS - QUIET)) -gt 60 ]; then
     SHOTS=$((SHOTS + 1)); at "nothing new for a minute"; lim 40 xcrun simctl io "$DEV" screenshot "$OUT/quiet-$SHOTS.png" > /dev/null 2>&1; QUIET=$SECONDS
