@@ -357,7 +357,9 @@ static NSString *formName(AudioStreamBasicDescription f) {
     for (int i = 0; i < 6; i++) {
         NSString *name = [NSString stringWithFormat:@"%.0f Hz %@%@", forms[i].rate, forms[i].whole ? @"whole numbers" : @"fractions", forms[i].apart ? @" apart" : @""];
         __block AudioUnit unit = NULL;
-        [self on:^{ unit = [self startSound:forms[i].rate whole:forms[i].whole apart:forms[i].apart]; }];
+        double rate = forms[i].rate;
+        BOOL whole = forms[i].whole, apart = forms[i].apart;
+        [self on:^{ unit = [self startSound:rate whole:whole apart:apart]; }];
         if (!unit) { [self log:[name stringByAppendingString:@": this machine has no sound"]]; continue; }
         [self wait:0.7];
         AudioStreamBasicDescription in = {0}, out = {0};
