@@ -3,7 +3,7 @@ name: One app, inside a game
 on:
   push:
     branches: [claude/one-app]
-    paths: ['engine/LiveContainer/Tweaks/L2Screen.*', 'engine/LiveContainer/Tweaks/L2Film.*', 'native/Sources/Recordings.swift', 'native/Sources/FilmTurn.swift', 'native/Sources/Views.swift', 'tests/tv/**', '.github/workflows/one-app-inside.yml']
+    paths: ['engine/LiveContainer/Tweaks/L2Screen.*', 'engine/LiveContainer/Tweaks/L2Film.*', 'engine/LiveContainer/Tweaks/L2Curtain.*', 'native/Sources/Recordings.swift', 'native/Sources/FilmTurn.swift', 'native/Sources/Views.swift', 'tests/tv/**', '.github/workflows/one-app-inside.yml']
 
 permissions:
   contents: read
@@ -38,8 +38,15 @@ jobs:
           ARCH="$(uname -m)"
           mkdir -p build/Test.app
           if [ "${{ matrix.app }}" = tv ]; then
+            # Apart from the test's own program, like in the real app, because what a game calls is redirected from outside it
+            git submodule update --init --depth 1 engine/litehook
+            xcrun --sdk iphonesimulator clang -fobjc-arc -fmodules -Wall -target "$ARCH-apple-ios26.0-simulator" -isysroot "$SDK" -dynamiclib -install_name @rpath/libL2.dylib \
+              -Iengine/LiveContainer/Tweaks -Iengine/litehook/src -Iengine/litehook/external/include engine/LiveContainer/Tweaks/{L2Screen,L2Film,L2Curtain}.m engine/litehook/src/litehook.c \
+              -framework UIKit -framework QuartzCore -framework Metal -framework AVFoundation -framework AudioToolbox -framework CoreMedia -framework CoreVideo -framework CoreAudio \
+              -o build/Test.app/libL2.dylib
+            codesign --force --sign - build/Test.app/libL2.dylib
             xcrun --sdk iphonesimulator clang -fobjc-arc -fmodules -Wall -target "$ARCH-apple-ios26.0-simulator" -isysroot "$SDK" \
-              -Iengine/LiveContainer/Tweaks tests/tv/main.m engine/LiveContainer/Tweaks/L2Screen.m engine/LiveContainer/Tweaks/L2Film.m -framework UIKit -framework QuartzCore -framework Metal \
+              -Iengine/LiveContainer/Tweaks tests/tv/main.m -Lbuild/Test.app -lL2 -Wl,-rpath,@executable_path -framework UIKit -framework QuartzCore -framework Metal \
               -framework AVFoundation -framework AudioToolbox -framework CoreMedia -framework CoreVideo -framework CoreAudio -o build/Test.app/Test
           else
             SRC=$(ls native/Sources/*.swift native/Shared/*.swift | grep -v '/App.swift$')

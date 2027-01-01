@@ -8,6 +8,7 @@
 #import "../LiveContainer/Localization.h"
 #import "utils.h"
 #import "../LiveContainer/L2Trail.h"
+#import "../LiveContainer/Tweaks/L2Curtain.h"
 #import "../LiveContainer/Tweaks/L2Recorder.h"
 
 @interface DecoratedAppSceneViewController()
@@ -18,7 +19,7 @@
 @property(nonatomic) UIBarButtonItem *maximizeButton;
 @property(nonatomic) bool isAppTerminationRequested;
 @property(nonatomic) UIInterfaceOrientationMask guestOrientationMask;
-@property(nonatomic) UIView *curtain;         // black over the launcher while a game takes the screen
+@property(nonatomic) L2Curtain *curtain;      // over everything while a game takes the screen
 @property(nonatomic) UIStackView *starting;   // what's going on, until the game has something to show
 @end
 
@@ -138,11 +139,7 @@
     self.curtain = nil;
 }
 - (void)presentImmersiveFrom:(UIViewController *)presenter {
-    if (!self.immersiveRequested || self.immersivePresented || !self.appSceneVC.isAppRunning) {
-        if (!self.immersivePresented) [self dropCurtain];
-        return;
-    }
-    if (self.curtain && !self.curtain.opaque) return;   // asked twice: it's still fading to black
+    if (!self.immersiveRequested || self.immersivePresented || !self.appSceneVC.isAppRunning) return;
     // Switching from another full-screen app: iOS won't present over it, so keep its last frame on screen,
     // step it aside, then grow this app in over that frame (no flash, no failed switch).
     UIViewController *current = presenter.presentedViewController;
@@ -157,22 +154,10 @@
         }];
         return;
     }
-    // The launcher fades to black first, and the game comes up out of it
-    UIWindow *stage = presenter.view.window;
-    if (!self.curtain && stage) {
-        UIView *curtain = [[UIView alloc] initWithFrame:stage.bounds];
-        curtain.backgroundColor = UIColor.blackColor;
-        curtain.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-        curtain.alpha = 0;
-        curtain.opaque = NO;
-        [stage addSubview:curtain];
-        self.curtain = curtain;
-        [UIView animateWithDuration:0.24 delay:0 options:UIViewAnimationOptionCurveEaseIn animations:^{ curtain.alpha = 1; } completion:^(BOOL done) {
-            curtain.opaque = YES;
-            [self presentImmersiveFrom:presenter];
-        }];
-        return;
-    }
+    // The launcher fades to black, and the game comes up out of it, like a console. The game gets its screen straight away
+    // all the same: one that's still starting when its screen changes size can quit.
+    [self dropCurtain];
+    if (presenter.view.window) self.curtain = [L2Curtain over:presenter.view.window];
     self.immersivePresented = YES;
     self.wasShown = YES;
     self.appSceneVC.resting = NO;
@@ -190,10 +175,8 @@
     MultitaskDockManager.shared.immersiveGuestActive = YES;
     [NSNotificationCenter.defaultCenter postNotificationName:@"LiveBoardPauseController" object:nil];
     [self updateVerticalConstraints];
-    // Up out of black, like a console. The phone's turn from upright to sideways happens in the dark too.
-    self.view.alpha = 0;
     [presenter presentViewController:self animated:NO completion:^{
-        [UIView animateWithDuration:0.35 delay:0.08 options:UIViewAnimationOptionAllowUserInteraction animations:^{ self.view.alpha = 1; } completion:^(BOOL f) { [self dropCurtain]; }];
+        [self.curtain lift];
         [self setNeedsStatusBarAppearanceUpdate];
         [self setNeedsUpdateOfHomeIndicatorAutoHidden];
         [self setNeedsUpdateOfSupportedInterfaceOrientations];

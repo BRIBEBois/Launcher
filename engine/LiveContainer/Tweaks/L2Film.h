@@ -15,9 +15,7 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)stop:(void (^)(NSString * _Nullable note))done;
 @end
 
-/// Listens for the game starting its sound. Called before the game's own code runs.
+/// Remembers the sound outputs the game starts, so a recording can find them. Called before the game's own code runs.
 void L2FilmInit(void);
-/// A sound output that was just started.
-void L2FilmHear(AudioUnit unit);
 
 NS_ASSUME_NONNULL_END

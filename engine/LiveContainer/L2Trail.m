@@ -1,5 +1,6 @@
 #import "L2Trail.h"
 #import "LCSharedUtils.h"
+#import "utils.h"
 #import <UIKit/UIKit.h>
 #import <QuartzCore/CAMetalLayer.h>
 #import <execinfo.h>
@@ -137,6 +138,31 @@ static void note(NSString *name, NSString *words) {
     }];
 }
 
+static NSURL *attempt;
+static void gotGoing(void) {
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ if (attempt) [NSFileManager.defaultManager removeItemAtURL:attempt error:nil]; });
+}
+
+BOOL L2StartCarefully(NSString *game) {
+    // A game's process runs from the extension inside the launcher, which has a version of its own
+    NSString *app = NSUserDefaults.lcMainBundle.bundlePath;
+    if ([app.pathExtension isEqualToString:@"appex"]) app = app.stringByDeletingLastPathComponent.stringByDeletingLastPathComponent;
+    NSString *build = [NSDictionary dictionaryWithContentsOfFile:[app stringByAppendingPathComponent:@"Info.plist"]][@"CFBundleVersion"] ?: @"?";
+    NSString *trying = [build stringByAppendingString:@" trying"], *careful = [build stringByAppendingString:@" careful"];
+    NSURL *file = place(root(), [NSString stringWithFormat:@"start-%@.txt", [game stringByReplacingOccurrencesOfString:@"/" withString:@"-"]]);
+    NSString *before = [NSString stringWithContentsOfURL:file encoding:NSUTF8StringEncoding error:nil];
+    if ([before isEqualToString:careful] || [before isEqualToString:trying]) {
+        // It stays that way until the next version of the launcher
+        [careful writeToURL:file atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        L2TrailAdd(@"Its last start ended early, so this one leaves out the sound for recordings");
+        return YES;
+    }
+    if ([trying writeToURL:file atomically:YES encoding:NSUTF8StringEncoding error:nil]) attempt = file;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 10 * NSEC_PER_SEC), dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ gotGoing(); });
+    return NO;
+}
+
 static IMP drawableBefore;
 /// Notes the first picture, then takes itself out.
 static id drawable(id layer, SEL call) {
@@ -146,6 +172,7 @@ static id drawable(id layer, SEL call) {
     if (picture) given++;
     if (number == 1) L2TrailAdd(picture ? @"First picture drawn" : @"Asked to draw its first picture, and iPhone gave it no room to");
     if (number == 60) {
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ gotGoing(); });
         L2TrailAdd([NSString stringWithFormat:@"%d of the first 60 pictures drawn", (int)given]);
         method_setImplementation(class_getInstanceMethod(CAMetalLayer.class, @selector(nextDrawable)), drawableBefore);
     }

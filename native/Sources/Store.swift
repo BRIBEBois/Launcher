@@ -227,7 +227,11 @@ final class AppStore: ObservableObject {
     /// Shows the launch screen.
     func noteLaunch(_ game: Game) {
         launchedAt = Date()
-        withAnimation(.spring(duration: 0.38, bounce: 0.1)) { launching = game }
+        toastTask?.cancel()
+        withAnimation(.spring(duration: 0.38, bounce: 0.1)) {
+            launching = game
+            toast = nil   // whatever was said about the last game
+        }
     }
 
     func launch(_ game: Game) {

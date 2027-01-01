@@ -15,6 +15,10 @@ NSString *L2TrailSteps(void);
 /// The steps, then the end of what the game printed.
 NSString *L2TrailText(void);
 
+/// Whether the last start of this game ended before it got going. If so, this one leaves out what a game can do without.
+/// Called once, in the game's own process, before its code runs.
+BOOL L2StartCarefully(NSString *game);
+
 /// The step that means there's something to see.
 extern NSString *const L2TrailWindow;
 

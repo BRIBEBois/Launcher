@@ -3,22 +3,27 @@
 #import <Metal/Metal.h>
 #import <QuartzCore/CAMetalLayer.h>
 #import <UIKit/UIKit.h>
+#import <dlfcn.h>
 #import <objc/runtime.h>
+#import <os/lock.h>
 #import <simd/simd.h>
 #import <stdatomic.h>
+#import "../../litehook/src/litehook.h"
 #import "L2Film.h"
 
 static _Atomic(bool) filming;
 
 #pragma mark - Sound
-// Games send their sound to one output unit. iPhone hands each piece to `heard` after the game has filled it in, on a
-// thread that mustn't wait for anything, so the pieces go into a ring that the film empties a few times a second.
+// Games send their sound to one output unit. While the game starts, its outputs are only remembered and nothing is done to
+// them. During a recording iPhone hands each piece of sound to `heard` after the game has filled it in, on a thread that
+// mustn't wait for anything, so the pieces go into a ring that the film empties a few times a second.
 
 enum { Slots = 256, SlotFrames = 4096, Outputs = 8 };
-typedef struct { AudioUnit unit; AudioStreamBasicDescription form; _Atomic(uint64_t) last; } Output;
+typedef struct { AudioUnit unit; AudioStreamBasicDescription form; uint64_t began; } Output;
 typedef struct { uint64_t host; UInt32 frames; float sound[SlotFrames * 2]; } Slot;
 static Output outputs[Outputs];
-static _Atomic(int) outputCount;
+static uint64_t outputsBegun;
+static os_unfair_lock outputLock = OS_UNFAIR_LOCK_INIT;
 static Slot *slots;
 static _Atomic(uint32_t) slotHead, slotTail;
 static Output * _Atomic speaker;
@@ -36,7 +41,6 @@ static float sample(const AudioStreamBasicDescription *form, const void *data, U
 static OSStatus heard(void *from, AudioUnitRenderActionFlags *flags, const AudioTimeStamp *time, UInt32 bus, UInt32 frames, AudioBufferList *data) {
     Output *output = from;
     if (!(*flags & kAudioUnitRenderAction_PostRender) || bus != 0) return noErr;
-    atomic_store_explicit(&output->last, time->mHostTime, memory_order_relaxed);
     if (!atomic_load_explicit(&filming, memory_order_relaxed) || atomic_load(&speaker) != output || !slots || !data || !data->mNumberBuffers || !frames) return noErr;
     uint32_t head = atomic_load_explicit(&slotHead, memory_order_relaxed);
     if (head - atomic_load_explicit(&slotTail, memory_order_acquire) >= Slots) return noErr;   // the film fell behind
@@ -55,18 +59,64 @@ static OSStatus heard(void *from, AudioUnitRenderActionFlags *flags, const Audio
     return noErr;
 }
 
-void L2FilmHear(AudioUnit unit) {
-    int count = atomic_load(&outputCount);
-    Output *output = NULL;
-    for (int i = 0; i < count; i++) if (outputs[i].unit == unit) output = &outputs[i];
-    if (!output) {
-        output = &outputs[count % Outputs];
-        output->unit = unit;
-        if (count < Outputs) atomic_store(&outputCount, count + 1);
-    } else AudioUnitRemoveRenderNotify(unit, heard, output);
-    UInt32 size = sizeof(output->form);
-    AudioUnitGetProperty(unit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Input, 0, &output->form, &size);
-    AudioUnitAddRenderNotify(unit, heard, output);
+static OSStatus startSound(AudioUnit unit) {
+    os_unfair_lock_lock(&outputLock);
+    Output *place = NULL;
+    for (int i = 0; i < Outputs; i++) if (outputs[i].unit == unit) place = &outputs[i];
+    for (int i = 0; i < Outputs && !place; i++) if (!outputs[i].unit) place = &outputs[i];
+    if (place) {
+        place->unit = unit;
+        place->began = ++outputsBegun;
+    }
+    os_unfair_lock_unlock(&outputLock);
+    return AudioOutputUnitStart(unit);
+}
+
+static OSStatus dropSound(AudioComponentInstance unit) {
+    os_unfair_lock_lock(&outputLock);
+    for (int i = 0; i < Outputs; i++) if (outputs[i].unit == unit) {
+        if (atomic_load(&speaker) == &outputs[i]) atomic_store(&speaker, NULL);
+        outputs[i].unit = NULL;
+    }
+    os_unfair_lock_unlock(&outputLock);
+    return AudioComponentInstanceDispose(unit);
+}
+
+/// Only what the game brought itself. iPhone's own libraries are left alone.
+static bool partOfGame(const mach_header_u *image) {
+    Dl_info about;
+    if (!dladdr(image, &about) || !about.dli_fname) return false;
+    return !strstr(about.dli_fname, "/System/") && !strstr(about.dli_fname, "/usr/lib/");
+}
+
+void L2FilmInit(void) {
+    litehook_rebind_symbol(LITEHOOK_REBIND_GLOBAL, AudioOutputUnitStart, startSound, partOfGame);
+    litehook_rebind_symbol(LITEHOOK_REBIND_GLOBAL, AudioComponentInstanceDispose, dropSound, partOfGame);
+}
+
+/// Listens to the output the game started last, out of those that are playing.
+static void listen(void) {
+    os_unfair_lock_lock(&outputLock);
+    Output *newest = NULL;
+    for (int i = 0; i < Outputs; i++) {
+        UInt32 playing = 0, size = sizeof(playing);
+        if (!outputs[i].unit || (newest && newest->began > outputs[i].began)) continue;
+        if (AudioUnitGetProperty(outputs[i].unit, kAudioOutputUnitProperty_IsRunning, kAudioUnitScope_Global, 0, &playing, &size) == noErr && playing) newest = &outputs[i];
+    }
+    if (newest) {
+        UInt32 size = sizeof(newest->form);
+        if (AudioUnitGetProperty(newest->unit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Input, 0, &newest->form, &size) != noErr
+            || AudioUnitAddRenderNotify(newest->unit, heard, newest) != noErr) newest = NULL;
+    }
+    atomic_store(&speaker, newest);
+    os_unfair_lock_unlock(&outputLock);
+}
+
+static void stopListening(void) {
+    os_unfair_lock_lock(&outputLock);
+    Output *output = atomic_exchange(&speaker, NULL);
+    if (output && output->unit) AudioUnitRemoveRenderNotify(output->unit, heard, output);
+    os_unfair_lock_unlock(&outputLock);
 }
 
 #pragma mark - Pictures
@@ -236,18 +286,15 @@ static void replace(Class owner, SEL call, IMP with, IMP *before) {
     taken = waiting = 0;
     first = last = kCMTimeInvalid;
     int now = ++turn;
-    // The output that made a sound last is the one the game is using
     if (!slots) slots = calloc(Slots, sizeof(Slot));
     atomic_store(&slotTail, atomic_load(&slotHead));
-    Output *loudest = NULL;
-    for (int i = 0; i < atomic_load(&outputCount); i++) if (!loudest || outputs[i].last > loudest->last) loudest = &outputs[i];
-    if (loudest && loudest->last && CMTimeGetSeconds(CMTimeSubtract(CMClockGetTime(CMClockGetHostTimeClock()), CMClockMakeHostTimeFromSystemUnits(loudest->last))) > 2) loudest = NULL;
-    atomic_store(&speaker, loudest && loudest->last ? loudest : NULL);
     [lock unlock];
+    listen();
     atomic_store(&filming, true);
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 1800 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
         if (now != self->turn || !self->started) return;
         atomic_store(&filming, false);
+        stopListening();
         void (^tell)(BOOL) = self->started;
         self->started = nil;
         dispatch_async(self->writing, ^{
@@ -406,6 +453,7 @@ static void replace(Class owner, SEL call, IMP with, IMP *before) {
     // The pictures that are still being drawn get in first
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 60 * NSEC_PER_MSEC), writing, ^{
         if (self->emptying) { dispatch_source_cancel(self->emptying); self->emptying = nil; }
+        stopListening();
         [self empty];
         self->turn++;
         AVAssetWriter *closing = self->writer;

@@ -98,9 +98,13 @@ final class EngineHost: GameHost {
             game.left = left
         }
         // Without a reason, how far it got is the next best thing. Running out of memory has words of its own.
+        let steps = L2TrailSteps().split(separator: "\n").map { line in
+            line.dropFirst(2).first == ":" ? String(line.dropFirst(12)) : String(line)   // a crash has no time in front
+        }
+        let crash = steps.last { $0.hasPrefix("Crashed") || $0.hasPrefix("The game gave up") }
+        game.crashed = crash != nil
         if game.reason.isEmpty, !game.shown, (game.left ?? .infinity) > 400_000_000 {
-            let steps = L2TrailSteps().split(separator: "\n").map { String($0.dropFirst(12)) }
-            if let last = steps.last(where: { $0.hasPrefix("Crashed") }) ?? steps.last(where: { !$0.hasPrefix("Launcher:") && !$0.hasPrefix("Memory:") }) {
+            if let last = crash ?? steps.last(where: { !$0.hasPrefix("Launcher:") && !$0.hasPrefix("Memory:") }) {
                 game.reason = "It got as far as “\(last.prefix(120))”. Settings › Games stored inside › How the last game started has the rest."
             }
         }

@@ -4,6 +4,7 @@
 #import <Metal/Metal.h>
 #import <QuartzCore/CAMetalLayer.h>
 #import <UIKit/UIKit.h>
+#import "L2Curtain.h"
 #import "L2Film.h"
 #import "L2Screen.h"
 
@@ -105,6 +106,14 @@
     [work presentDrawable:next];
     [work commit];
 }
+@end
+
+/// A full screen that stays the way the phone is held.
+@interface PlainScreen : UIViewController
+@property(nonatomic) UIInterfaceOrientationMask way;
+@end
+@implementation PlainScreen
+- (UIInterfaceOrientationMask)supportedInterfaceOrientations { return self.way; }
 @end
 
 @interface GameScreen : UIViewController
@@ -248,25 +257,30 @@ static OSStatus hum(void *ref, AudioUnitRenderActionFlags *flags, const AudioTim
     return noErr;
 }
 
-/// A tone through the same kind of output games use.
-- (BOOL)startSound {
+/// A tone through the same kind of output games use. It's started the way a game does it, so this also tries the part
+/// that remembers a game's outputs (L2FilmInit).
+- (AudioUnit)startSound {
     AudioComponentDescription want = { kAudioUnitType_Output, kAudioUnitSubType_RemoteIO, kAudioUnitManufacturer_Apple, 0, 0 };
     AudioUnit unit = NULL;
     AudioComponent kind = AudioComponentFindNext(NULL, &want);
-    if (!kind || AudioComponentInstanceNew(kind, &unit) != noErr) return NO;
+    if (!kind || AudioComponentInstanceNew(kind, &unit) != noErr) return NULL;
     AudioStreamBasicDescription form = { 44100, kAudioFormatLinearPCM, kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked | kAudioFormatFlagIsNonInterleaved, 4, 1, 4, 2, 32, 0 };
     AURenderCallbackStruct call = { hum, NULL };
     AudioUnitSetProperty(unit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Input, 0, &form, sizeof(form));
     AudioUnitSetProperty(unit, kAudioUnitProperty_SetRenderCallback, kAudioUnitScope_Input, 0, &call, sizeof(call));
-    if (AudioUnitInitialize(unit) != noErr) return NO;
-    L2FilmHear(unit);
-    return AudioOutputUnitStart(unit) == noErr;
+    return AudioUnitInitialize(unit) == noErr && AudioOutputUnitStart(unit) == noErr ? unit : NULL;
 }
 
 /// Records a few seconds with and without a filter, then opens the films and looks at them.
 - (void)films {
     __block BOOL loud = NO;
-    [self on:^{ loud = [self startSound]; }];
+    L2FilmInit();
+    [self on:^{
+        loud = [self startSound] != NULL;
+        // Games also start outputs they soon throw away, and a recording mustn't go near one of those
+        AudioUnit gone = [self startSound];
+        if (gone) { AudioOutputUnitStop(gone); AudioComponentInstanceDispose(gone); }
+    }];
     [self log:loud ? @"sound is on" : @"this machine has no sound"];
     [self wait:1];
     double heard = tone;
@@ -358,12 +372,64 @@ static OSStatus hum(void *ref, AudioUnitRenderActionFlags *flags, const AudioTim
     [self expect:[NSFileManager.defaultManager contentsOfDirectoryAtURL:folder includingPropertiesForKeys:nil options:0 error:nil].count == 0 or:@"recording left files behind"];
 }
 
+/// The change from the launcher to a game, as a strip of frames.
+- (void)curtain {
+    __block NSMutableArray<UIImage *> *frames = [NSMutableArray new];
+    __block UIViewController *game = nil;
+    __block double asked = 0, there = 0;
+    __block CGSize size = CGSizeZero;
+    void (^take)(void) = ^{
+        [frames addObject:[[[UIGraphicsImageRenderer alloc] initWithSize:size] imageWithActions:^(UIGraphicsImageRendererContext *c) {
+            [self.window drawViewHierarchyInRect:(CGRect){CGPointZero, size} afterScreenUpdates:NO];
+        }]];
+    };
+    [self on:^{
+        size = CGSizeMake(self.window.bounds.size.width / 3, self.window.bounds.size.height / 3);
+        take();
+        PlainScreen *plain = [PlainScreen new];
+        plain.way = self->screen.way;
+        game = plain;
+        game.modalPresentationStyle = UIModalPresentationFullScreen;
+        game.view.backgroundColor = UIColor.blackColor;
+        UILabel *title = [[UILabel alloc] initWithFrame:game.view.bounds];
+        title.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        title.text = @"THE GAME";
+        title.textColor = UIColor.whiteColor;
+        title.font = [UIFont boldSystemFontOfSize:60];
+        title.textAlignment = NSTextAlignmentCenter;
+        [game.view addSubview:title];
+        asked = CACurrentMediaTime();
+        L2Curtain *curtain = [L2Curtain over:self.window];
+        [self->screen presentViewController:game animated:NO completion:^{ there = CACurrentMediaTime(); [curtain lift]; }];
+    }];
+    for (int i = 0; i < 7; i++) { [self wait:0.07]; [self on:take]; }
+    [self wait:0.8];
+    [self on:^{
+        take();
+        [self expect:there > 0 && there - asked < 0.2 or:[NSString stringWithFormat:@"the game's screen came %.2f seconds late", there - asked]];
+        for (UIView *view in self.window.subviews) [self expect:![view isKindOfClass:L2Curtain.class] or:@"the curtain is still there"];
+        UIGraphicsImageRenderer *strip = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(size.width * 3 + 8, size.height * 3 + 8)];
+        UIImageView *shown = [[UIImageView alloc] initWithFrame:game.view.bounds];
+        shown.image = [strip imageWithActions:^(UIGraphicsImageRendererContext *c) {
+            [frames enumerateObjectsUsingBlock:^(UIImage *frame, NSUInteger n, BOOL *stop) { [frame drawAtPoint:CGPointMake((n % 3) * (size.width + 4), (n / 3) * (size.height + 4))]; }];
+        }];
+        shown.backgroundColor = UIColor.darkGrayColor;
+        shown.contentMode = UIViewContentModeScaleAspectFit;
+        [game.view addSubview:shown];
+    }];
+    [self wait:0.3];
+    [self snap:@"curtain"];
+    [self on:^{ [game dismissViewControllerAnimated:NO completion:nil]; }];
+    [self wait:0.5];
+}
+
 - (void)run {
     [self wait:2];
     [self log:[NSString stringWithFormat:@"device %@, iOS %@", UIDevice.currentDevice.name, UIDevice.currentDevice.systemVersion]];
     for (NSString *turned in @[@"sideways", @"upright"]) {
         BOOL upright = [turned isEqualToString:@"upright"];
         [self turn:upright ? UIInterfaceOrientationMaskPortrait : UIInterfaceOrientationMaskLandscapeRight name:turned];
+        [self curtain];
         if (!upright) [self films];
         // The house can be dragged anywhere, so the menu has to fit from anywhere
         for (NSValue *spot in @[@(CGPointMake(0, 0)), @(CGPointMake(1, 0)), @(CGPointMake(0.5, 0.5)), @(CGPointMake(0, 1)), @(CGPointMake(1, 1)), @(CGPointMake(0, 0.3))]) {

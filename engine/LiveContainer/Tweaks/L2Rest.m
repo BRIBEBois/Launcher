@@ -5,7 +5,6 @@
 #import "../L2Trail.h"
 #import "../utils.h"
 #import "L2Film.h"
-#import "../../litehook/src/litehook.h"
 #import "Tweaks.h"
 
 // A game that's put away stays open behind the launcher, so it has to go quiet. The launcher tells iPhone that the game's
@@ -100,16 +99,6 @@ static void heard(CFNotificationCenterRef center, void *observer, CFNotification
         else if ([word isEqualToString:@"wake"]) wake();
         else if ([word isEqualToString:@"hush"]) hush();
     });
-}
-
-static OSStatus (*soundBefore)(AudioUnit) = AudioOutputUnitStart;
-static OSStatus soundStarted(AudioUnit unit) {
-    L2FilmHear(unit);
-    return soundBefore(unit);
-}
-
-void L2FilmInit(void) {
-    litehook_rebind_symbol(LITEHOOK_REBIND_GLOBAL, AudioOutputUnitStart, soundStarted, nil);
 }
 
 void L2RestInit(void) {

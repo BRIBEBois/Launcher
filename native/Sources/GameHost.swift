@@ -22,10 +22,14 @@ struct StoppedGame {
     var reason: String          // what iPhone or the engine said, if anything
     var used: Double? = nil     // memory it had taken, in bytes
     var left: Double? = nil     // what iPhone would still have given it
+    var crashed = false         // the engine noted where it went wrong
 
     func words(_ title: String) -> String {
         if !reason.isEmpty { return "\(title) didn't start. \(reason)" }
         let what = shown ? "\(title) stopped by itself." : "\(title) stopped while it was starting."
+        if crashed, (left ?? .infinity) > 400_000_000 {
+            return what + " It crashed. Settings › Games stored inside › How the last game started shows where."
+        }
         guard let used, let left else { return what }
         let gigabytes = String(format: "%.1f GB", used / 1_073_741_824)
         return left < 400_000_000 ? what + " It had used \(gigabytes) and was almost out of memory. Try “Give it the whole app” on its page under Games stored inside."
