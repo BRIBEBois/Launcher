@@ -50,40 +50,40 @@ static Run *begin(NSString *name) {
     say([NSString stringWithFormat:@"%@ runs as %d", name, run.pid]);
     return run;
 }
-static void wait(double seconds) { usleep((useconds_t)(seconds * 1e6)); }
+static void hold(double seconds) { usleep((useconds_t)(seconds * 1e6)); }
 
 static void check(void) {
     NSMutableArray *failed = [NSMutableArray array];
     // What the system's own call ends: the run it's asked on, or whichever started last
     Run *first = begin(@"First"), *second = begin(@"Second");
     say([NSString stringWithFormat:@"Two at once: %@, same object: %@", first.pid != second.pid ? @"yes" : @"NO", first.extension == second.extension ? @"YES" : @"no"]);
-    wait(1);
+    hold(1);
     [first.extension _kill:SIGTERM];
-    wait(1);
+    hold(1);
     say([NSString stringWithFormat:@"After asking the first to end: first %@, second %@", first.alive ? @"alive" : @"gone", second.alive ? @"alive" : @"gone"]);
     [second.extension _kill:SIGKILL];
     [first.extension _kill:SIGKILL];
-    wait(1);
+    hold(1);
     say([NSString stringWithFormat:@"After both: first %@, second %@", first.alive ? @"alive" : @"gone", second.alive ? @"alive" : @"gone"]);
 
     // Close, Play again a second later, and the first run's late SIGKILL, like builds 20 to 29
     for (int round = 1; round <= 3; round++) {
         Run *old = begin([NSString stringWithFormat:@"Round %d, old", round]);
-        wait(0.7);
+        hold(0.7);
         [old.extension _kill:SIGTERM];
-        wait(1);
+        hold(1);
         BOOL gone = !old.alive;
         Run *new = begin([NSString stringWithFormat:@"Round %d, new", round]);
-        wait(1);
+        hold(1);
         BOOL before = new.alive;
         [old.extension _kill:SIGKILL];
-        wait(1);
+        hold(1);
         say([NSString stringWithFormat:@"Round %d: old %@, new %@ before the late kill and %@ after it", round, gone ? @"gone" : @"STILL THERE", before ? @"alive" : @"GONE", new.alive ? @"alive" : @"GONE"]);
         if (!new.alive) [failed addObject:[NSString stringWithFormat:@"Round %d: the late kill ended the new run", round]];
         // By process number, which is what the launcher does now
         errno = 0;
         int answer = kill(new.pid, SIGKILL);
-        wait(0.5);
+        hold(0.5);
         say([NSString stringWithFormat:@"Round %d: ending the new one by its number: %d %s, %@", round, answer, answer ? strerror(errno) : "", new.alive ? @"STILL ALIVE" : @"gone"]);
     }
     say(failed.count ? [failed componentsJoinedByString:@"\n"] : @"The late kill left every new run alone");
@@ -95,6 +95,7 @@ static void check(void) {
 @property UIWindow *window;
 @end
 @implementation Delegate
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
 - (BOOL)application:(UIApplication *)app didFinishLaunchingWithOptions:(NSDictionary *)options {
     self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
     self.window.rootViewController = [UIViewController new];

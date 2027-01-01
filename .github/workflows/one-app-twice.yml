@@ -19,6 +19,14 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - name: What Steam answers about a game's achievements
+        if: matrix.os == 'macos-15'
+        run: |
+          for u in 'https://api.steampowered.com/IPlayerService/GetGameAchievements/v1/?appid=3164500&language=english' 'https://store.steampowered.com/api/storesearch/?term=Schedule%20I&l=english&cc=US' \
+                   'https://api.steampowered.com/IPlayerService/GetGameAchievements/v1/?appid=1145350&language=english'; do
+            echo "ASK $u"; curl -sS -m 20 -w '\nHTTP %{http_code}\n' "$u" | cut -c1-9000
+          done
+
       - name: Build the test app and its extension
         run: |
           set -euo pipefail
