@@ -63,13 +63,12 @@ jobs:
           ls "$APP" "$APP/PlugIns"
 
       - name: Try it
-        run: |
-          mkdir -p results
-          sed -i '' 's/^for TYPE in .*; do$/for TYPE in "iPhone 17 Pro Max"; do/' tests/run-tests.sh
-          IOS=27.0 ONLY=reopen BID=io.github.bribebois.launcher2.one bash tests/run-tests.sh derived/Build/Products/Debug-iphonesimulator/LiveContainer.app results || true
-          ls ~/Library/Logs/DiagnosticReports | tail -20
-          for f in $(find ~/Library/Logs/DiagnosticReports -newer results -name '*Live*' | head -3); do echo "== $f"; head -c 9000 "$f"; done
-          grep -q 'Every start worked' results/progress-*.log
+        timeout-minutes: 22
+        run: bash tests/reopen/run.sh derived/Build/Products/Debug-iphonesimulator/LiveContainer.app results 27.0
+
+      - name: Crash reports
+        if: always()
+        run: for f in $(find ~/Library/Logs/DiagnosticReports -newer results \( -name '*Live*' -o -name '*Game*' \) | head -3); do echo "== $f"; head -c 9000 "$f"; done
 
       - uses: actions/upload-artifact@v4
         if: always()

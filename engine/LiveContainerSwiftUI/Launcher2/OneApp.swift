@@ -22,7 +22,8 @@ struct OneApp: SwiftUI.App {
                 .onReceive(NotificationCenter.default.publisher(for: EngineHost.closed)) { _ in store.backFromInside() }
                 .onReceive(NotificationCenter.default.publisher(for: EngineHost.shown)) { _ in store.wentInside() }
                 .onReceive(NotificationCenter.default.publisher(for: EngineHost.stopped)) { note in
-                    if let game = EngineHost.shared.lastWords(note) { store.stoppedInside(game) }
+                    guard let game = EngineHost.shared.lastWords(note), !EngineHost.shared.tryAgain(game.key, store) else { return }
+                    store.stoppedInside(game)
                 }
                 .onReceive(NotificationCenter.default.publisher(for: EngineHost.recorded)) { note in
                     // In a game, its menu says so instead

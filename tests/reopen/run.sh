@@ -1,0 +1,37 @@
+#!/bin/bash
+# Installs the app on a test iPhone, starts its reopening test and prints what it says. Every step has a limit of its own,
+# because a simulator that was never used before can take its time. Usage: run.sh <app> <results folder> <iOS version>
+set -uo pipefail
+APP="$1"; OUT="$2"; IOS="$3"; BID=io.github.bribebois.launcher2.one
+mkdir -p "$OUT"
+at() { echo "[$((SECONDS / 60)):$(printf %02d $((SECONDS % 60)))] $*"; }
+lim() { perl -e 'alarm shift; exec @ARGV or exit 127' "$@"; }   # ends a command that takes too long
+RUNTIME="$(xcrun simctl list runtimes | grep "^iOS $IOS " | awk '{print $NF}' | head -1)"
+DEV=$(xcrun simctl create "Reopen" "iPhone 17 Pro Max" "$RUNTIME") || { echo "no such iPhone"; exit 1; }
+at "starting iOS $IOS on $DEV"
+lim 60 xcrun simctl boot "$DEV"
+lim 420 xcrun simctl bootstatus "$DEV" -b > /dev/null; at "started ($?)"
+lim 240 xcrun simctl install "$DEV" "$APP"; at "installed ($?)"
+SIMCTL_CHILD_ONLY=reopen lim 240 xcrun simctl launch --stdout="$OUT/console.log" --stderr="$OUT/console.log" "$DEV" "$BID"; at "launched ($?)"
+DOCS="$(lim 60 xcrun simctl get_app_container "$DEV" "$BID" data)/Documents"
+SEEN=0; QUIET=$SECONDS; SHOTS=0; END=$((SECONDS + 420))
+while [ $SECONDS -lt $END ]; do
+  if [ -f "$DOCS/progress.log" ]; then
+    NOW=$(wc -l < "$DOCS/progress.log" | tr -d ' ')
+    if [ "$NOW" -gt "$SEEN" ]; then sed -n "$((SEEN + 1)),${NOW}p" "$DOCS/progress.log" | cut -c1-220 | sed 's/^/   /'; SEEN=$NOW; QUIET=$SECONDS; fi
+  fi
+  [ -f "$DOCS/done" ] && { at "finished"; break; }
+  if [ $((SECONDS - QUIET)) -gt 60 ]; then
+    SHOTS=$((SHOTS + 1)); at "nothing new for a minute"; lim 40 xcrun simctl io "$DEV" screenshot "$OUT/quiet-$SHOTS.png" > /dev/null 2>&1; QUIET=$SECONDS
+    [ $SHOTS -ge 2 ] && break
+  fi
+  sleep 0.5
+done
+cp "$DOCS/progress.log" "$OUT/progress.log" 2> /dev/null
+echo "--- what the app printed"; grep -v '^REOPEN' "$OUT/console.log" 2> /dev/null | tail -60 | cut -c1-300
+echo "--- what the system said about the game"
+lim 90 xcrun simctl spawn "$DEV" log show --last 6m --style compact --predicate 'eventMessage CONTAINS[c] "LiveProcess" AND (process == "runningboardd" OR process == "SpringBoard" OR process == "pkd" OR process == "launchd_sim")' 2> /dev/null \
+  | grep -i -E 'terminat|exit|kill|invalidat|fault|error' | cut -c1-330 | tail -60
+for f in "$OUT"/quiet-*.png; do [ -f "$f" ] && sips -s format jpeg -s formatOptions 50 -Z 900 "$f" --out "$f.jpg" > /dev/null 2>&1 && echo "PICTURE $(basename "$f" .png) $(base64 -i "$f.jpg" | tr -d '\n')"; done
+lim 60 xcrun simctl shutdown "$DEV"
+grep -q 'Every start worked' "$OUT/progress.log"

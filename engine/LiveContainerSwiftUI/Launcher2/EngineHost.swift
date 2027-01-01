@@ -269,7 +269,31 @@ final class EngineHost: GameHost {
         UserDefaults.standard.set(all, forKey: Self.wholeKey)
     }
 
+    /// The game that was opened last, when, and whether that was its second try.
+    private var last: (key: String, at: Date, again: Bool)?
+    private var trying = false
+
+    /// A game that ends by itself while it's only just starting gets one more try, without bothering anyone with it.
+    func tryAgain(_ key: String, _ store: AppStore) -> Bool {
+        guard let last, last.key == key, !last.again, Date().timeIntervalSince(last.at) < 8, !wholeApp(key),
+              UIApplication.shared.applicationState == .active, let game = store.games.first(where: { $0.hosted == key }) else { return false }
+        Task {
+            // Nothing of the first try may be left
+            for _ in 0..<30 {
+                try? await Task.sleep(nanoseconds: 100_000_000)
+                if let folder = (try? app(key))?.uiSelectedContainer?.folderName, !MultitaskManager.isUsing(container: folder) { break }
+            }
+            try? await Task.sleep(nanoseconds: 700_000_000)
+            guard store.launching == nil, !showing else { return }
+            trying = true
+            store.openInside(game, key)
+        }
+        return true
+    }
+
     func open(_ key: String, progress: @escaping @MainActor (String) -> Void) async throws {
+        last = (key, Date(), trying)
+        trying = false
         let app = try app(key)
         // Already open beside the launcher: this brings it back to the front
         if let folder = app.uiSelectedContainer?.folderName, MultitaskManager.isUsing(container: folder),
