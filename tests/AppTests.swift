@@ -46,6 +46,8 @@ struct TestRoot: View {
         case .achievement(let item): AchievementEditor(item: item, isNew: true).id(item.id)
         case .browser(let game): NavigationStack { SaveBrowser(game: game) { _ in } }
         case .guide: NavigationStack { FocusGuide() }
+        case .inside(let game): NavigationStack { HostedGamePage(picked: game) }
+        case .time(let id): NavigationStack { GameTimePage(gameID: id) }
         }
     }
 }
@@ -69,7 +71,7 @@ struct PreviewScreen: View {
 
 @MainActor
 final class TestRunner: ObservableObject {
-    enum Screen: Equatable { case home, editor(Game), settings, preview, play(PlayPage), achievement(Achievement), browser(Game), guide }
+    enum Screen: Equatable { case home, editor(Game), settings, preview, play(PlayPage), achievement(Achievement), browser(Game), guide, inside(HostedGame), time(String) }
 
     @Published var screen: Screen = .home
     var probes: [String: CGRect] = [:]
@@ -776,9 +778,115 @@ final class TestRunner: ObservableObject {
         await wait(0.8)
         for film in films { try? film.remove() }
         expect(((try? FileManager.default.contentsOfDirectory(atPath: host.folder.path)) ?? ["?"]).isEmpty, "a deleted recording left something behind")
+        await awardTests(store, host, long, way: way)
         store.games[i].hosted = before
         store.host = nil
         await wait(0.3)
+    }
+
+    /// A game's own achievements: found by themselves, listed, unlocked from its save, and shown over the game. And saves
+    /// from another copy, brought in from a zip.
+    private func awardTests(_ store: AppStore, _ host: TestHost, _ game: Game, way: String) async {
+        log("\(way): a game's own achievements, and adding saves")
+        let kept = store.play
+        defer {
+            store.play = kept
+            store.awards = [:]
+            store.saveChecks = [:]
+            store.unlockedNow = []
+            screen = .home
+        }
+        host.title = "Schedule I"
+        let slot = host.data.appendingPathComponent("Documents/Saves/TempPlayer/SaveGame_1")
+        func write(_ name: String, _ text: String) {
+            let url = slot.appendingPathComponent(name)
+            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? text.write(to: url, atomically: true, encoding: .utf8)
+        }
+        write("Metadata.json", #"{"PlayTutorial":true}"#)
+        write("Money.json", #"{"OnlineBalance":0,"Networth":0}"#)
+        write("TutorialProgress/Money.json", #"{"Networth":9000000}"#)
+        store.awards = [:]
+        store.saveChecks = [:]
+        store.play = PlayLog()
+        await store.setUpAwards([game.id])
+        let set = store.awards[game.id]
+        log("found \(set?.awards.count ?? 0) achievements for \(set?.name ?? "nothing"), \(set?.listed.count ?? 0) listed, looked up online: \((set?.looked ?? 0) > 0)")
+        expect(set?.awards.count == 13 && set?.listed.count == 9, "\(way): the game's own achievements weren't set up: \(set?.awards.count ?? -1)")
+        expect(store.play.unlocked.isEmpty, "\(way): a new save unlocked \(store.play.unlocked.keys)")
+        expect(store.achievements.first?.game == game.id && store.achievements.first?.title == "Left in the Dust", "\(way): its own achievements don't come first")
+        if (set?.looked ?? 0) > 0 {
+            expect(set?.awards.allSatisfy { $0.icon != nil } == true, "\(way): an achievement has no picture")
+            let picture = await AwardPictures.get(set?.awards.first?.icon)
+            expect(picture != nil, "\(way): the picture at \(set?.awards.first?.icon ?? "?") didn't come")
+        } else { log("NOTE Steam didn't answer, so only what's built in was tested") }
+        // The prologue gets finished and money comes in while the game is in front
+        host.isShowing = true
+        store.watchAwards(game.id)
+        await wait(1)
+        write("Metadata.json", #"{"PlayTutorial":false}"#)
+        write("Money.json", #"{"OnlineBalance":900,"Networth":250000}"#)
+        await wait(7)
+        expect(Swift.Set(store.unlockedNow.map(\.title)) == ["Left in the Dust", "Businessman"] || store.play.unlocked.count == 2, "\(way): unlocked while playing: \(store.play.unlocked.keys)")
+        host.isShowing = false
+        store.awardWatch?.cancel()
+        store.unlockedNow = []
+        // The banner over a game, which is a screen on top of the launcher
+        let stage = UIViewController()
+        stage.view.backgroundColor = UIColor(red: 0.16, green: 0.3, blue: 0.22, alpha: 1)
+        stage.modalPresentationStyle = .fullScreen
+        window?.rootViewController?.present(stage, animated: false)
+        await wait(0.6)
+        OverGame.show(store.achievements.filter { $0.title == "Left in the Dust" }, store)
+        await wait(1)
+        await snap("inside-\(way)-over-a-game")
+        stage.dismiss(animated: false)
+        await wait(4.5)
+        screen = .time(game.id)
+        await wait(2)
+        await snap("inside-\(way)-own-achievements")
+        scroll(1)
+        await wait(0.8)
+        await snap("inside-\(way)-own-achievements-end")
+
+        // Another copy's saves
+        guard let hosted = host.stored.first else { return }
+        screen = .inside(hosted)
+        await wait(1.2)
+        await snap("inside-\(way)-add-saves")
+        let other = FileManager.default.temporaryDirectory.appendingPathComponent("other-" + UUID().uuidString)
+        let inside = other.appendingPathComponent("SaveGame_1")
+        try? FileManager.default.createDirectory(at: inside, withIntermediateDirectories: true)
+        for (name, text) in [("Metadata.json", #"{"PlayTutorial":false}"#), ("Money.json", #"{"OnlineBalance":12,"Networth":77}"#), ("Rank.json", #"{"Rank":4}"#)] {
+            try? text.write(to: inside.appendingPathComponent(name), atomically: true, encoding: .utf8)
+        }
+        // Zipped by iPhone itself, the way Files does it
+        let zip = FileManager.default.temporaryDirectory.appendingPathComponent("SaveGame_1-" + UUID().uuidString + ".zip")
+        var trouble: NSError? = nil
+        NSFileCoordinator().coordinate(readingItemAt: inside, options: .forUploading, error: &trouble) { made in try? FileManager.default.copyItem(at: made, to: zip) }
+        expect(trouble == nil && SaveImport.isZip(zip), "\(way): the test's zip wasn't made")
+        let work = Task { await store.addSaves(zip, to: hosted) }
+        await wait(1.5)
+        await snap("inside-\(way)-add-saves-question")
+        if let question = FilePicker.topController() as? UIAlertController {
+            expect(question.title == "Add “SaveGame_1” to Schedule I?", "\(way): it asks “\(question.title ?? "")”")
+            question.dismiss(animated: false)
+            work.cancel()
+        } else { expect(false, "\(way): adding saves didn't ask first") }
+        do {
+            let root = host.data, before = store.beforeUpdate("test.app")
+            let plan = try SaveImport.look(zip, into: root)
+            try SaveImport.add(zip, plan, into: root, game: SaveSource(bundle: "test.game", title: "Schedule I", root: root), before: before)
+            let money = try String(contentsOf: slot.appendingPathComponent("Money.json"), encoding: .utf8)
+            expect(money.contains("77") && FileManager.default.fileExists(atPath: slot.appendingPathComponent("Rank.json").path), "\(way): the other copy's save isn't there: \(money)")
+            await store.undoSaves(hosted)
+            let old = try String(contentsOf: slot.appendingPathComponent("Money.json"), encoding: .utf8)
+            expect(old.contains("250000") && !FileManager.default.fileExists(atPath: slot.appendingPathComponent("Rank.json").path), "\(way): the earlier save didn't come back: \(old)")
+            try? FileManager.default.removeItem(at: before)
+        } catch { expect(false, "\(way): adding a zip from iPhone failed: \(error.localizedDescription)") }
+        try? FileManager.default.removeItem(at: host.data)
+        host.title = "Test"
+        store.toast = nil
     }
 
     /// The moment Play is pressed, as a strip of frames, so a tile that jumps or shows up twice can be seen.
@@ -1408,13 +1516,16 @@ final class TestRunner: ObservableObject {
 @MainActor
 final class TestHost: GameHost {
     var isOpen = false
+    var isShowing = false
+    var title = "Test"
+    let data = FileManager.default.temporaryDirectory.appendingPathComponent("data-" + UUID().uuidString)
     let folder: URL = {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("recordings-" + UUID().uuidString)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         return folder
     }()
 
-    var stored: [HostedGame] { [HostedGame(key: "test.app", bundle: "test.game", title: "Test", version: "1.0", running: isOpen)] }
+    var stored: [HostedGame] { [HostedGame(key: "test.app", bundle: "test.game", title: title, version: "1.0", running: isOpen)] }
     func needs() -> [HostNeed] { [] }
     func load() async {}
     func add(_ ipa: URL, over key: String?, same: @escaping @MainActor (HostedGame) async -> Bool,
@@ -1423,8 +1534,11 @@ final class TestHost: GameHost {
     func open(_ key: String, progress: @escaping @MainActor (String) -> Void) async throws { isOpen = true }
     func close(_ key: String) async throws { isOpen = false }
     var recordings: URL? { folder }
-    var showing: Bool { false }
-    func saves(for key: String) throws -> URL { folder }
+    var showing: Bool { isShowing }
+    func saves(for key: String) throws -> URL {
+        try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
+        return data
+    }
     func remove(_ key: String, saves: Bool) throws {}
     func wholeApp(_ key: String) -> Bool { false }
     func setWholeApp(_ key: String, _ on: Bool) {}

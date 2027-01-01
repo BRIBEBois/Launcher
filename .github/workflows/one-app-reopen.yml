@@ -15,12 +15,20 @@ concurrency:
 jobs:
   # The whole app on a test iPhone with iOS 27, where it adds a small game, plays it, closes it and plays it again
   reopen:
+    strategy:
+      fail-fast: false
+      matrix:
+        code: [now, build 29]   # the second shows whether the test sees the fault it's for
     runs-on: xcode-27
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@v5
         with:
           submodules: true
+
+      - name: Go back to how build 29 closed games
+        if: matrix.code == 'build 29'
+        run: git fetch --depth 1 origin dfcc1d42228009a80e078b4da97bfeff1b9f43b7 && git checkout dfcc1d42228009a80e078b4da97bfeff1b9f43b7 -- engine/MultitaskSupport
 
       - name: Build the app and the game
         run: |
@@ -39,6 +47,7 @@ jobs:
             grep -E "error:|fatal|Undefined symbol|ld: " xcodebuild.log | sort -u | cut -c1-500 | head -80; tail -20 xcodebuild.log | cut -c1-300; exit 1
           fi
           APP=derived/Build/Products/Debug-iphonesimulator/LiveContainer.app
+          rm -rf "$APP"/PlugIns/{FocusSignal,JITHelper,ShareExtension}.appex   # not needed here, and the simulator wants the first one elsewhere
           mkdir -p Payload/Game.app
           $CC tests/reopen/game.m -Wl,-headerpad,0x4000 -framework UIKit -framework Metal -framework QuartzCore -framework AVFoundation -o Payload/Game.app/Game
           python3 - <<'PY'
@@ -59,13 +68,13 @@ jobs:
           sed -i '' 's/^for TYPE in .*; do$/for TYPE in "iPhone 17 Pro Max"; do/' tests/run-tests.sh
           IOS=27.0 ONLY=reopen BID=io.github.bribebois.launcher2.one bash tests/run-tests.sh derived/Build/Products/Debug-iphonesimulator/LiveContainer.app results || true
           ls ~/Library/Logs/DiagnosticReports | tail -20
-          for f in $(ls -t ~/Library/Logs/DiagnosticReports/* | head -3); do echo "== $f"; head -c 6000 "$f"; done
+          for f in $(find ~/Library/Logs/DiagnosticReports -newer results -name '*Live*' | head -3); do echo "== $f"; head -c 9000 "$f"; done
           grep -q 'Every start worked' results/progress-*.log
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: reopen
+          name: reopen-${{ matrix.code }}
           path: |
             results
             xcodebuild.log

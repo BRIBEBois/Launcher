@@ -3,7 +3,7 @@ name: One app, inside a game
 on:
   push:
     branches: [claude/one-app]
-    paths: ['engine/LiveContainer/Tweaks/L2Screen.*', 'engine/LiveContainer/Tweaks/L2Film.*', 'engine/LiveContainer/Tweaks/L2Curtain.*', 'native/Sources/Recordings.swift', 'native/Sources/FilmTurn.swift', 'native/Sources/Views.swift', 'tests/tv/**', '.github/workflows/one-app-inside.yml']
+    paths: ['engine/LiveContainer/Tweaks/L2Screen.*', 'engine/LiveContainer/Tweaks/L2Film.*', 'engine/LiveContainer/Tweaks/L2Curtain.*', 'native/Sources/Recordings.swift', 'native/Sources/FilmTurn.swift', 'native/Sources/Views.swift', 'native/Sources/GameAwards.swift', 'native/Sources/Awards.swift', 'native/Sources/HostedViews.swift', 'native/Sources/SaveImport.swift', 'tests/AppTests.swift', 'tests/tv/**', '.github/workflows/one-app-inside.yml']
 
 permissions:
   contents: read

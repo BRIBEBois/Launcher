@@ -160,12 +160,14 @@ static NSString *L2IssueFolder(NSString *path) {
     
     __weak typeof(self) weakSelf = self;
     [_extension setRequestCancellationBlock:^(NSUUID *uuid, NSError *error) {
+        if (![weakSelf isMine:uuid]) return;
         L2TrailAdd([NSString stringWithFormat:@"Launcher: the game was called off (%@)", error.localizedDescription ?: @"no reason given"]);
         [weakSelf recordStrataJITExit:error.localizedDescription ?: @"Guest extension cancelled."];
         [weakSelf appTerminationCleanUp];
         [weakSelf.delegate appSceneVC:weakSelf didInitializeWithError:error];
     }];
     [_extension setRequestInterruptionBlock:^(NSUUID *uuid) {
+        if (![weakSelf isMine:uuid]) return;
         [weakSelf recordStrataJITExit:@"Guest extension interrupted before or after JIT startup."];
         [weakSelf appTerminationCleanUp];
         if (weakSelf.strataJITToken) {
@@ -385,19 +387,29 @@ static NSString *L2IssueFolder(NSString *path) {
     
     __weak typeof(self) weakSelf = self;
     [self.extension setRequestInterruptionBlock:^(NSUUID *uuid) {
-        [weakSelf appTerminationCleanUp];
+        if ([weakSelf isMine:uuid]) [weakSelf appTerminationCleanUp];
     }];
     self.contentView.layer.anchorPoint = CGPointMake(0, 0);
     self.contentView.layer.position = CGPointMake(0, 0);
     
-    [self.view.window.windowScene _registerSettingsDiffActionArray:@[self] forKey:self.sceneID];
+    self.hostScene = self.view.window.windowScene;
+    [self.hostScene _registerSettingsDiffActionArray:@[self] forKey:self.sceneID];
+}
+
+/// Word about a run of the game that's over mustn't end the one that came after it.
+- (BOOL)isMine:(NSUUID *)run {
+    if (!run || !self.identifier || [run isEqual:self.identifier]) return YES;
+    L2TrailAdd(@"Launcher: heard about an earlier run");
+    return NO;
 }
 
 - (void)terminate {
     if(self.isAppRunning) {
+        L2TrailAdd(@"Launcher: closing the game");
         [self.extension _kill:SIGTERM];
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            [self.extension _kill:SIGKILL];
+            // Only if it's still there. By now the player may have started it again.
+            if (self.isAppRunning && !self->_isAppTerminationCleanUpCalled) [self.extension _kill:SIGKILL];
         });
     }
 }
@@ -515,6 +527,9 @@ static NSString *L2IssueFolder(NSString *path) {
             [self.presenter invalidate];
         }
         self.presenter = nil;
+        // The launcher's own screen holds on to this until it's told not to
+        if (self.sceneID) [self.hostScene _unregisterSettingsDiffActionArrayForKey:self.sceneID];
+        self.hostScene = nil;
         
         [self.delegate appSceneVCAppDidExit:self];
         // The two hold each other, so let go once the reason has had time to come in
@@ -593,8 +608,9 @@ static NSString *L2IssueFolder(NSString *path) {
 - (void)viewDidMoveToWindow:(UIWindow *)newWindow shouldAppearOrDisappear:(BOOL)appear {
     [super viewDidMoveToWindow:newWindow shouldAppearOrDisappear:appear];
     if(!newWindow) {
-        if(self.sceneID) {
-            [self.view.window.windowScene _unregisterSettingsDiffActionArrayForKey:self.sceneID];
+        // A game on its way to the full screen or to the back keeps hearing about changes to the launcher's own screen
+        if (self.sceneID && !([(id)self.delegate respondsToSelector:@selector(immersiveRequested)] && ((DecoratedAppSceneViewController *)self.delegate).immersiveRequested)) {
+            [self.hostScene _unregisterSettingsDiffActionArrayForKey:self.sceneID];
         }
         // A game that fills the screen passes through here on its way there. It still has to be able to say that it ended.
         if (![(id)self.delegate respondsToSelector:@selector(immersiveRequested)] || !((DecoratedAppSceneViewController *)self.delegate).immersiveRequested) self.delegate = nil;

@@ -13,6 +13,7 @@ struct AwardClue: Codable, Equatable {
     var number: Double = 0
     var text: String = ""
     var skip: String? = nil             // a folder that doesn't count, like a tutorial's
+    var beside: String? = nil           // a folder next to the file that shows the clue before this one was true once
 
     func met(by value: SaveValue) -> Bool { SaveTarget(file: "", key: "", test: test, number: number, text: text).met(by: value) }
 
@@ -116,7 +117,8 @@ enum Awards {
         guard !wanted.isEmpty else { return [:] }
         let patterns = wanted.flatMap { $0.clues ?? [] }
         var out: [String: SaveCheck] = [:]
-        for file in SaveReader.candidates(in: folder) where file.size <= SaveReader.biggest {
+        let files = SaveReader.candidates(in: folder)
+        for file in files where file.size <= SaveReader.biggest {
             let mine = wanted.filter { ($0.clues ?? []).contains { $0.covers(file.path) } }
             guard !mine.isEmpty, patterns.contains(where: { $0.covers(file.path) }), let data = try? Data(contentsOf: file.url),
                   let values = SaveReader.values(in: data, name: file.path, most: 60_000) else { continue }
@@ -138,7 +140,8 @@ enum Awards {
                         if !set.begun.contains(mark) { set.begun.append(mark) }
                         continue
                     }
-                    guard set.begun.contains(mark) else { continue }
+                    let near = clues[1].beside.map { file.path.split(separator: "/").dropLast().joined(separator: "/") + "/" + $0 + "/" }
+                    guard set.begun.contains(mark) || near.map({ n in files.contains { $0.path.hasPrefix(n) } }) == true else { continue }
                 }
                 guard let check = best(last) else { continue }
                 if let old = out[award.id], old.met || !check.met && (old.value ?? 0) >= (check.value ?? 0) { continue }
@@ -331,7 +334,7 @@ enum Awards {
         return AwardSet(source: .steam, name: "Schedule I", app: 3164500, awards: [
             GameAward(id: "COMPLETE_PROLOGUE", title: "Left in the Dust", note: "Finish the prologue", share: 70.8, clues: [
                 AwardClue(file: "SaveGame_*/Metadata.json", key: "PlayTutorial", test: .equals, text: "true"),
-                AwardClue(file: "SaveGame_*/Metadata.json", key: "PlayTutorial", test: .equals, text: "false")]),
+                AwardClue(file: "SaveGame_*/Metadata.json", key: "PlayTutorial", test: .equals, text: "false", beside: tutorial)]),
             GameAward(id: "RV_DESTROYED", title: "Welcome to Hyland Point", note: "Run into an unexpected setback", share: 95.8, clues: quest("Welcome to Hyland Point")),
             GameAward(id: "DEALER_RECRUITED", title: "Dodgy Dealing", note: "Recruit your first dealer", share: 88.1, clues: [
                 AwardClue(file: "NPCs.json|NPC.json|DealerData.json", key: "*/Recruited", test: .equals, text: "true", skip: tutorial)]),

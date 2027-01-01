@@ -54,7 +54,10 @@ extension LogicTests {
         expect(met == ["BUSINESSMAN", "COMPLETE_PROLOGUE", "DEALER_RECRUITED", "RV_DESTROYED"].map { Awards.id("g", $0) }, "reached: \(met)")
         expect(look.checks[Awards.id("g", "BIGWIG")]?.value == 123456.5, "how far along: \(String(describing: look.checks[Awards.id("g", "BIGWIG")]))")
         expect(look.checks[Awards.id("g", "UPSTANDING_CITIZEN")]?.value == 120, "pieces of trash: \(String(describing: look.checks[Awards.id("g", "UPSTANDING_CITIZEN")]))")
-        // A save that never had its prologue seen here doesn't count as finishing it
+        // Finished before the launcher was looking: what's left of it in the save shows that it was played
+        expect(Awards.look(known, game: "g", in: root, learn: false).checks[Awards.id("g", "COMPLETE_PROLOGUE")]?.met == true, "a prologue finished earlier")
+        // A save that skipped the prologue doesn't count as finishing it
+        try? files.removeItem(at: root.appendingPathComponent(slot + "TutorialProgress"))
         var fresh = Awards.look(known, game: "g", in: root, learn: false)
         expect(fresh.checks[Awards.id("g", "COMPLETE_PROLOGUE")] == nil, "the prologue without having seen it start")
         // The game's log says one was reached, so from then on it can tell them all

@@ -171,15 +171,29 @@ struct HostedGamePage: View {
                     Label("Update", systemImage: "arrow.down.circle")
                 }
                 .disabled(game.running || store.busy != nil)
-                if undo {
-                    Button("Put back the saves from before the update") { undoing = true }.disabled(game.running)
-                }
                 if !store.games.contains(where: { $0.hosted == game.key }) {
                     Button("Add its card back") { store.card(for: game) }
                 }
             } footer: {
                 Text(game.running ? "Close the game before you update it."
                      : "Pick the new version's IPA. It doesn't have to be signed first. The saves are backed up before anything changes, and your playtime and card stay.")
+            }
+            Section {
+                Button {
+                    let s = store
+                    let now = game
+                    FilePicker.shared.pick([.zip, .data]) { url in Task { await s.addSaves(url, to: now) } }
+                } label: {
+                    Label("Add saves", systemImage: "square.and.arrow.down")
+                }
+                .disabled(game.running || store.busy != nil)
+                if undo {
+                    Button("Put back the earlier saves") { undoing = true }.disabled(game.running)
+                }
+            } header: {
+                Text("Saves from another copy")
+            } footer: {
+                Text("Played \(game.title) somewhere else? Open it here once first. Then in Files, hold the folder with the saves, tap Compress, and pick that zip here. The saves it has now are kept.")
             }
             Section {
                 Toggle("Give it the whole app", isOn: $whole)
@@ -212,7 +226,7 @@ struct HostedGamePage: View {
         .overlay {
             if let text = store.busy { BusyView(text: text) } else if let text = store.toast { ToastView(text: text) }
         }
-        .confirmationDialog("Put back the saves from before the update?", isPresented: $undoing, titleVisibility: .visible) {
+        .confirmationDialog("Put back the earlier saves?", isPresented: $undoing, titleVisibility: .visible) {
             Button("Put them back", role: .destructive) {
                 let s = store
                 let now = game

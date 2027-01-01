@@ -256,7 +256,7 @@ extension AppStore {
 
     // MARK: Saves
 
-    /// Where the saves a game had before its last update are kept.
+    /// Where the saves a game had before its last update, or before others were added, are kept.
     func beforeUpdate(_ key: String) -> URL { Paths.replaced.appendingPathComponent("before update " + key + ".zip") }
 
     private func keepBeforeUpdate(_ game: HostedGame) async throws {
@@ -272,14 +272,61 @@ extension AppStore {
         }
     }
 
-    /// Puts back the saves a game had before its last update.
+    /// Puts back the saves a game had before its last update, or before others were added.
     func undoSaves(_ game: HostedGame) async {
         let url = beforeUpdate(game.key)
         guard let item = await Task.detached(operation: { try? SaveArchive.check(url).games.first }).value else {
-            show("The saves from before the update can't be read.", seconds: 8)
+            show("The earlier saves can't be read.", seconds: 8)
             return
         }
         await restoreSaves(item, from: url, into: game.key)
+    }
+
+    /// Brings in saves from somewhere else: a zip of the save folder of a copy that's installed or on a computer, a single
+    /// save, or one of Launcher 2's own backups. The saves the game has now are kept first.
+    func addSaves(_ url: URL, to game: HostedGame) async {
+        defer { try? FileManager.default.removeItem(at: url) }   // the picker's own copy
+        guard let host else { return }
+        guard !game.running else {
+            show("Close \(game.title) first, so it doesn't write over the saves.", seconds: 7)
+            return
+        }
+        busy = "Reading the saves…"
+        let source: SaveSource
+        do { source = SaveSource(bundle: game.bundle, title: game.title, root: try host.saves(for: game.key)) }
+        catch { busy = nil; show(error.localizedDescription, seconds: 8); return }
+        let before = beforeUpdate(game.key)
+        // One of our own backups knows by itself what goes where
+        if let backup = await Task.detached(priority: .userInitiated, operation: { try? SaveArchive.check(url) }).value {
+            busy = nil
+            guard let item = backup.games.first(where: { $0.bundle == game.bundle && $0.files > 0 }) else {
+                show("That backup has no saves of \(game.title).", seconds: 7)
+                return
+            }
+            guard await Ask.yes("Replace \(game.title)'s saves?", "They become the ones from this backup. The saves it has now are kept, so you can put them back.", yes: "Replace") else { return }
+            await restoreSaves(item, from: url, into: game.key, before: before)
+            return
+        }
+        let looked = await Task.detached(priority: .userInitiated) { Result { try SaveImport.look(url, into: source.root) } }.value
+        busy = nil
+        switch looked {
+        case .failure(let error): show(error.localizedDescription, seconds: 11)
+        case .success(let plan):
+            let what = SaveImport.words(plan)
+            guard await Ask.yes("Add \(what) to \(game.title)?", plan.replaced.isEmpty ? "Nothing it has now is replaced." : "This takes the place of the save it has now, which is kept so you can put it back.", yes: "Add") else { return }
+            busy = "Adding the saves…"
+            let done = await Task.detached(priority: .userInitiated) { Result { try SaveImport.add(url, plan, into: source.root, game: source, before: before) } }.value
+            busy = nil
+            switch done {
+            case .failure(let error): show(error.localizedDescription, seconds: 11)
+            case .success:
+                show("\(game.title) has \(what) now. Open it to carry on from there.", seconds: 8)
+                if let id = games.first(where: { $0.hosted == game.key })?.id {
+                    await checkSaves([id], played: true)
+                    await celebrate()
+                }
+            }
+        }
     }
 
     private var saveSources: [SaveSource] {
@@ -375,7 +422,7 @@ extension AppStore {
     }
 
     /// Puts one game's saves back from a backup. The ones it replaces are kept first.
-    func restoreSaves(_ item: SaveManifest.Item, from url: URL, into key: String? = nil) async {
+    func restoreSaves(_ item: SaveManifest.Item, from url: URL, into key: String? = nil, before place: URL? = nil) async {
         guard let host, let game = host.stored.first(where: { key == nil ? $0.bundle == item.bundle : $0.key == key }) else {
             show("Add \(item.title) first, then put its saves back.", seconds: 7)
             return
@@ -389,7 +436,7 @@ extension AppStore {
         do {
             let root = try host.saves(for: key)
             try FileManager.default.createDirectory(at: Paths.replaced, withIntermediateDirectories: true)
-            let before = Paths.replaced.appendingPathComponent(item.bundle + ".zip")
+            let before = place ?? Paths.replaced.appendingPathComponent(item.bundle + ".zip")
             try await Task.detached(priority: .userInitiated) { try SaveArchive.restore(item, from: url, into: root, before: before) }.value
             busy = nil
             show("\(game.title) has its saves from the backup. The ones from before are kept too.", seconds: 7)
