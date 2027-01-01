@@ -35,7 +35,7 @@ API_AVAILABLE(ios(17.0))
 - (void)hook__performUpdateWithoutActivation:(void (^)(UIMutableApplicationSceneSettings *settings, FBSSceneTransitionContext *context))updateBlock;
 @end
 
-static const void *L2SceneBack = &L2SceneBack, *L2SceneFront = &L2SceneFront;
+static const void *L2SceneBack = &L2SceneBack, *L2SceneFront = &L2SceneFront, *L2SceneSize = &L2SceneSize;
 void L2KeepSceneBack(FBScene *scene, BOOL back) {
     objc_setAssociatedObject(scene, L2SceneBack, back ? @YES : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
@@ -48,6 +48,22 @@ void L2KeepSceneFront(FBScene *scene, BOOL front) {
     if (scene) objc_setAssociatedObject(scene, L2SceneFront, front ? @YES : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
+// While a game's view is on its way, it can be in no window for a moment, and then the size worked out for the game's screen
+// comes to nothing. A game that starts just then asks Metal for a picture of 0 by 0, which ends it on the spot. So a game
+// that fills the screen is never told of a screen without a size.
+void L2KeepSceneSize(FBScene *scene, CGSize upright) {
+    if (scene) objc_setAssociatedObject(scene, L2SceneSize, [NSValue valueWithCGSize:upright], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
+static void keepSize(FBScene *scene, UIMutableApplicationSceneSettings *settings) {
+    NSValue *upright = objc_getAssociatedObject(scene, L2SceneSize);
+    if (!upright || ![settings respondsToSelector:@selector(setFrame:)] || (settings.frame.size.width >= 1 && settings.frame.size.height >= 1)) return;
+    CGRect now = [(UIApplicationSceneSettings *)scene.settings frame];
+    if (now.size.width < 1 || now.size.height < 1) now = (CGRect){CGPointZero, upright.CGSizeValue};
+    settings.frame = now;
+    L2TrailAdd([NSString stringWithFormat:@"Launcher: kept its screen at %.0f by %.0f", now.size.width, now.size.height]);
+}
+
 static void stayInFront(FBScene *scene, UIMutableApplicationSceneSettings *settings) {
     if (!objc_getAssociatedObject(scene, L2SceneFront) || objc_getAssociatedObject(scene, L2SceneBack)) return;
     if (![settings respondsToSelector:@selector(setForeground:)] || settings.foreground) return;
@@ -56,13 +72,14 @@ static void stayInFront(FBScene *scene, UIMutableApplicationSceneSettings *setti
 }
 
 static void hook_FBScene_updateSettings(FBScene *self, SEL _cmd, void (^update)(UIMutableApplicationSceneSettings *)) {
-    if (!objc_getAssociatedObject(self, L2SceneFront) || ![(id)update isKindOfClass:NSClassFromString(@"NSBlock")]) {
+    if ((!objc_getAssociatedObject(self, L2SceneFront) && !objc_getAssociatedObject(self, L2SceneSize)) || ![(id)update isKindOfClass:NSClassFromString(@"NSBlock")]) {
         [self hook_updateSettings:update];
         return;
     }
     [self hook_updateSettings:^(UIMutableApplicationSceneSettings *settings) {
         update(settings);
         stayInFront(self, settings);
+        keepSize(self, settings);
     }];
 }
 
@@ -82,6 +99,7 @@ void hook_FBScene_performUpdateWithoutActivation(FBScene* self, SEL _cmd, void (
         updateBlock(settings, context);
         if (objc_getAssociatedObject(self, L2SceneBack)) settings.foreground = NO;
         stayInFront(self, settings);
+        keepSize(self, settings);
         CGAffineTransform transform = view.transform;
         UIEdgeInsets orig = view.superview.safeAreaInsets;
         if(LCHasRemoteSheetProviderSelector && UIInterfaceOrientationIsLandscape(settings.interfaceOrientation)) {

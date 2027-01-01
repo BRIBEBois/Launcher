@@ -287,8 +287,15 @@ static NSString *L2IssueFolder(NSString *path) {
     RBSProcessHandle* processHandle = [PrivClass(RBSProcessHandle) handleForPredicate:predicate error:nil];
     [manager registerProcessForAuditToken:processHandle.auditToken];
     UIApplicationSceneSpecification *specification = [UIApplicationSceneSpecification specification];
+    // The whole screen, upright and the way the phone is held now
+    CGSize whole = UIScreen.mainScreen.fixedCoordinateSpace.bounds.size;
+    UIWindowScene *ours = self.view.window.windowScene;
+    for (UIScene *one in UIApp.connectedScenes) if (!ours && [one isKindOfClass:UIWindowScene.class] && one.activationState == UISceneActivationStateForegroundActive) ours = (UIWindowScene *)one;
+    CGRect held = {CGPointZero, ours && UIInterfaceOrientationIsLandscape(ours.interfaceOrientation) ? CGSizeMake(whole.height, whole.width) : whole};
+    BOOL fills = self.fillsScreen;
     
     void (^updateSceneSettings)(id) = ^void(UIMutableApplicationSceneSettings *settings) {
+        if (fills && (settings.frame.size.width < 1 || settings.frame.size.height < 1)) settings.frame = held;
         settings.canShowAlerts = YES;
         settings.cornerRadiusConfiguration = [[PrivClass(BSCornerRadiusConfiguration) alloc] initWithTopLeft:self.view.layer.cornerRadius bottomLeft:self.view.layer.cornerRadius bottomRight:self.view.layer.cornerRadius topRight:self.view.layer.cornerRadius];
         settings.displayConfiguration = UIScreen.mainScreen.displayConfiguration;
@@ -326,6 +333,10 @@ static NSString *L2IssueFolder(NSString *path) {
         self.presenter = [self.contentView valueForKey:@"_scenePresenter"];
         self.sceneID = self.presenter.identifier;
         FBScene *scene = self.presenter.scene;
+        if (fills) {
+            self.contentView.frame = held;
+            L2KeepSceneSize(scene, whole);
+        }
         [self keepInFront];
         [scene configureParameters:^(FBSMutableSceneParameters *parameters) {
             [parameters updateSettingsWithBlock:updateSceneSettings];
@@ -405,8 +416,11 @@ static NSString *L2IssueFolder(NSString *path) {
 
 /// From its first moment until it has had time to start, a game that fills the screen is never sent to the background,
 /// unless the player goes somewhere else.
+- (BOOL)fillsScreen {
+    return [(id)self.delegate respondsToSelector:@selector(immersiveRequested)] && ((DecoratedAppSceneViewController *)self.delegate).immersiveRequested;
+}
 - (void)keepInFront {
-    if (![(id)self.delegate respondsToSelector:@selector(immersiveRequested)] || !((DecoratedAppSceneViewController *)self.delegate).immersiveRequested) return;
+    if (!self.fillsScreen) return;
     if (UIApp.applicationState == UIApplicationStateBackground) return;
     L2KeepSceneFront(self.presenter.scene, YES);
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 12 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ L2KeepSceneFront(self.presenter.scene, NO); });
@@ -501,6 +515,7 @@ static NSString *L2IssueFolder(NSString *path) {
     }
     updateSettingsBlock(tempSettings);
     CGRect frame = tempSettings.frame;
+    if (self.fillsScreen && (frame.size.width < 1 || frame.size.height < 1)) return;   // its view isn't in a window yet, and will be
     if(UIInterfaceOrientationIsLandscape(tempSettings.interfaceOrientation)) {
         frame = CGRectMake(frame.origin.x, frame.origin.y, frame.size.height, frame.size.width);
     }

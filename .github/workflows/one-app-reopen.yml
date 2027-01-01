@@ -2,7 +2,7 @@ name: One app, playing again after Close
 
 on:
   push:
-    branches: [claude/one-app]
+    branches: [claude/one-app, claude/one-app-try]
     paths: ['tests/reopen/**', 'engine/MultitaskSupport/**', 'engine/LiveProcess/**', 'engine/LiveContainer/**', 'engine/LiveContainerSwiftUI/Launcher2/**', '.github/workflows/one-app-reopen.yml']
 
 permissions:
@@ -20,6 +20,8 @@ jobs:
       matrix:
         include:
           - { code: now, mac: macos-15 }
+          - { code: build 41, mac: macos-15 }
+          - { code: build 41, mac: macos-26 }
           - { code: now, mac: macos-26 }
           - { code: now, mac: xcode-27 }
     runs-on: ${{ matrix.mac }}
@@ -29,9 +31,9 @@ jobs:
         with:
           submodules: true
 
-      - name: Go back to how build 29 closed games
-        if: matrix.code == 'build 29'
-        run: git fetch --depth 1 origin dfcc1d42228009a80e078b4da97bfeff1b9f43b7 && git checkout dfcc1d42228009a80e078b4da97bfeff1b9f43b7 -- engine/MultitaskSupport
+      - name: Go back to how build 41 gave games their screen
+        if: matrix.code == 'build 41'
+        run: git fetch --depth 1 origin f081770414c290b80e283f6e17c6addd87fa1e4c && git checkout f081770414c290b80e283f6e17c6addd87fa1e4c -- engine/MultitaskSupport
 
       - name: Build the app and the game
         run: |

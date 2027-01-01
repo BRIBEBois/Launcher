@@ -56,7 +56,7 @@ static OSStatus heard(void *from, AudioUnitRenderActionFlags *flags, const Audio
     if (head - atomic_load_explicit(&slotTail, memory_order_acquire) >= Slots) return noErr;   // the film fell behind
     Slot *slot = &slots[head % Slots];
     // It comes in the form the game sends or in the one the speaker takes, and only its size tells which
-    bool game = fits(&output->form, data, frames, true), out = !game && fits(&output->out, data, frames, true);
+    bool out = fits(&output->out, data, frames, true), game = !out && fits(&output->form, data, frames, true);
     if (!game && !out) game = fits(&output->form, data, frames, false);
     const AudioStreamBasicDescription *form = out ? &output->out : &output->form;
     frames = MIN(frames, SlotFrames);

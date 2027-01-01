@@ -29,11 +29,19 @@
     root.view = self.picture;
     self.window.rootViewController = root;
     [self.window makeKeyAndVisible];
+    [self measure];
     return YES;
+}
+/// Unity's games make their first picture as big as the screen, and end on the spot when that's nothing.
+- (void)measure {
+    CGSize size = UIScreen.mainScreen.bounds.size, window = self.window.bounds.size, fresh = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds].bounds.size;
+    NSLog(@"GAME screen %@, window %@, a new one %@", NSStringFromCGSize(size), NSStringFromCGSize(window), NSStringFromCGSize(fresh));
+    if (MIN(size.width, size.height) < 1 || MIN(window.width, window.height) < 1 || MIN(fresh.width, fresh.height) < 1) { NSLog(@"GAME has no size"); abort(); }
 }
 - (void)applicationDidBecomeActive:(UIApplication *)app {
     NSLog(@"GAME active");
     if (self.clock) return;
+    [self measure];
     CAMetalLayer *layer = (id)self.picture.layer;
     layer.device = MTLCreateSystemDefaultDevice();
     layer.drawableSize = CGSizeMake(640, 360);

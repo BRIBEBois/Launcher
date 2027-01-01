@@ -96,6 +96,8 @@ extern const UIApplication *UIApp;
 void L2KeepSceneBack(FBScene *scene, BOOL back);
 /// Keeps a game's scene in front while the game is starting, whatever else updates it.
 void L2KeepSceneFront(FBScene *scene, BOOL front);
+/// A screen that always has a size: when something works out none, it keeps the one it had, or this one.
+void L2KeepSceneSize(FBScene *scene, CGSize upright);
 
 @interface FBDisplayManager : NSObject
 + (instancetype)sharedInstance;
