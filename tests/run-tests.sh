@@ -101,4 +101,17 @@ PY
   xcrun simctl shutdown "$DEV" 2> /dev/null
 done
 cp ~/Library/Logs/DiagnosticReports/*Launcher2Tests* "$OUT/" 2> /dev/null
-exit 0
+# A check that failed, or an app that never finished, fails the whole run, so a green mark means every check passed
+python3 - "$OUT" <<'PY'
+import glob, json, sys
+out, bad = sys.argv[1], []
+states = [l.split(' ', 1) for l in open(out + '/status.txt').read().splitlines() if ' ' in l]
+for name, state in states:
+    if state != 'finished': bad.append(f"{name}: {state}")
+for path in glob.glob(out + '/report-*.json'):
+    r = json.load(open(path))
+    if r['failed'] or r['layoutProblems']: bad.append(f"{path.split('/')[-1]}: {r['failed']} checks failed, {len(r['layoutProblems'])} layouts with problems")
+if not states or not glob.glob(out + '/report-*.json'): bad.append('nothing was tested')
+for line in bad: print('NOT PASSED ' + line)
+sys.exit(1 if bad else 0)
+PY

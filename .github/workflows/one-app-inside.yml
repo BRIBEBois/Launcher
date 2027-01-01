@@ -2,14 +2,14 @@ name: One app, inside a game
 
 on:
   push:
-    branches: [claude/one-app]
-    paths: ['engine/LiveContainer/Tweaks/L2Screen.*', 'engine/LiveContainer/Tweaks/L2Film.*', 'engine/LiveContainer/Tweaks/L2Curtain.*', 'native/Sources/Recordings.swift', 'native/Sources/FilmTurn.swift', 'native/Sources/Views.swift', 'native/Sources/GameAwards.swift', 'native/Sources/Awards.swift', 'native/Sources/HostedViews.swift', 'native/Sources/BigGames.swift', 'native/Sources/GameHost.swift', 'native/Sources/SaveImport.swift', 'tests/AppTests.swift', 'tests/tv/**', '.github/workflows/one-app-inside.yml']
+    branches: [claude/one-app, claude/one-app-next]
+    paths: ['engine/LiveContainer/Tweaks/L2Screen.*', 'engine/LiveContainer/Tweaks/L2Film.*', 'engine/LiveContainer/Tweaks/L2Curtain.*', 'engine/LiveContainer/Tweaks/L2Memory.*', 'native/Sources/Recordings.swift', 'native/Sources/FilmTurn.swift', 'native/Sources/Views.swift', 'native/Sources/GameAwards.swift', 'native/Sources/Awards.swift', 'native/Sources/HostedViews.swift', 'native/Sources/BigGames.swift', 'native/Sources/GameHost.swift', 'native/Sources/SaveImport.swift', 'tests/AppTests.swift', 'tests/tv/**', '.github/workflows/one-app-inside.yml']
 
 permissions:
   contents: read
 
 concurrency:
-  group: one-app-inside
+  group: one-app-inside-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -41,7 +41,7 @@ jobs:
             # Apart from the test's own program, like in the real app, because what a game calls is redirected from outside it
             git submodule update --init --depth 1 engine/litehook
             xcrun --sdk iphonesimulator clang -fobjc-arc -fmodules -Wall -target "$ARCH-apple-ios26.0-simulator" -isysroot "$SDK" -dynamiclib -install_name @rpath/libL2.dylib \
-              -Iengine/LiveContainer/Tweaks -Iengine/litehook/src -Iengine/litehook/external/include engine/LiveContainer/Tweaks/{L2Screen,L2Film,L2Curtain}.m engine/litehook/src/litehook.c \
+              -Iengine/LiveContainer/Tweaks -Iengine/litehook/src -Iengine/litehook/external/include engine/LiveContainer/Tweaks/{L2Screen,L2Film,L2Curtain,L2Memory}.m engine/litehook/src/litehook.c \
               -framework UIKit -framework QuartzCore -framework Metal -framework AVFoundation -framework AudioToolbox -framework CoreMedia -framework CoreVideo -framework CoreAudio \
               -o build/Test.app/libL2.dylib
             codesign --force --sign - build/Test.app/libL2.dylib

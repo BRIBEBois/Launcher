@@ -60,8 +60,24 @@
 - (void)applicationDidEnterBackground:(UIApplication *)app { NSLog(@"GAME background"); self.clock.paused = YES; }
 - (void)applicationWillEnterForeground:(UIApplication *)app { NSLog(@"GAME foreground"); self.clock.paused = NO; }
 - (void)applicationWillTerminate:(UIApplication *)app { NSLog(@"GAME will terminate"); }
+/// What the launcher's memory bar over this game says, for the test to read.
+- (void)bar {
+    NSString *words = @"no bar";
+    NSMutableArray *seen = [NSMutableArray new];
+    for (UIView *each in self.window.subviews) {
+        [seen addObject:NSStringFromClass(each.class)];
+        if ([each isKindOfClass:NSClassFromString(@"L2MemoryView") ?: NSNull.class]) words = [each valueForKey:@"words"];
+    }
+    NSString *file = [NSHomeDirectory() stringByAppendingPathComponent:@"Documents/bar.txt"];
+    // The script says when to go back to the launcher, as if Home was pressed
+    if ([NSFileManager.defaultManager removeItemAtPath:[NSHomeDirectory() stringByAppendingPathComponent:@"Documents/home.txt"] error:nil]) [NSNotificationCenter.defaultCenter postNotificationName:@"L2TestHome" object:nil];
+    NSError *error = nil;
+    [words writeToFile:file atomically:YES encoding:NSUTF8StringEncoding error:&error];
+    if (self.frames % 180 == 0) NSLog(@"GAME bar “%@” over %@, %@ %@", words, [seen componentsJoinedByString:@" "], error.localizedDescription ?: @"written to", file);
+}
 - (void)draw {
     if (self.frames++ % 60 == 0) NSLog(@"GAME frame %d, state %ld", self.frames, (long)UIApplication.sharedApplication.applicationState);
+    if (self.frames % 60 == 0) [self bar];
     id<CAMetalDrawable> drawable = [(CAMetalLayer *)self.picture.layer nextDrawable];
     if (!drawable) return;
     MTLRenderPassDescriptor *pass = [MTLRenderPassDescriptor renderPassDescriptor];

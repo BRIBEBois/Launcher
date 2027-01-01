@@ -6,6 +6,8 @@
 #import "Tweaks/L2Screen.h"
 #import "Tweaks/L2Film.h"
 #import "Tweaks/L2Recorder.h"
+#import "Tweaks/L2Curtain.h"
+#import "Tweaks/L2Memory.h"
 #import <UIKit/UIKit.h>
 #import <unistd.h>
 
@@ -30,6 +32,7 @@ static NSString *const L2HomeOff = @"Launcher2HomeButtonOff", *const L2HomeSpot 
 @property(nonatomic) UIButton *home;
 @property(nonatomic) L2GameMenu *menu;
 @property(nonatomic) CALayer *recordingDot;
+@property(nonatomic) L2MemoryView *memory;
 @property(nonatomic) CGSize homeSize;   // the screen it was last placed on
 @property(nonatomic) NSString *group;
 @property(nonatomic) NSString *appName;
@@ -70,11 +73,33 @@ static NSString *const L2HomeOff = @"Launcher2HomeButtonOff", *const L2HomeSpot 
     self.menu = [[L2GameMenu alloc] initWithButton:self.home];
     self.menu.home = ^{ [weakSelf goHome]; };
     self.menu.record = ^{ [weakSelf record]; };
+    self.menu.showMemory = ^(BOOL show) {
+        [[[NSUserDefaults alloc] initWithSuiteName:weakSelf.group] setBool:show forKey:L2MemoryShown];
+        [weakSelf keepMemory];
+    };
     if (self.separateProcess) [self listen];
     [self keepHome];
     // Games build their screens at their own pace and can cover it, so it's put back on top now and then
     [NSTimer scheduledTimerWithTimeInterval:1.5 repeats:YES block:^(NSTimer *timer) { [weakSelf keepHome]; }];
 }
+#pragma mark - Memory
+/// It's its own thing, so it also shows with the small house turned off. The launcher can switch it while a game is open.
+- (void)showMemory {
+    __weak typeof(self) weakSelf = self;
+    [self keepMemory];
+    [NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *timer) { [weakSelf keepMemory]; }];
+}
+- (void)keepMemory {
+    BOOL on = [[[NSUserDefaults alloc] initWithSuiteName:self.group] boolForKey:L2MemoryShown];
+    self.menu.memory = on;
+    if (!on) { [self.memory leave]; self.memory = nil; return; }
+    UIWindow *window = [self gameWindow];
+    if (!window) return;
+    if (!self.memory) self.menu.top = self.memory = [L2MemoryView new];
+    [self.memory show:L2MemoryNow()];
+    [self.memory keepIn:window];
+}
+#pragma mark - Home button, kept in place
 - (UIWindow *)gameWindow {
     UIWindow *best = nil;
     for (UIWindowScene *scene in UIApplication.sharedApplication.connectedScenes) {
@@ -260,7 +285,8 @@ static void L2Heard(CFNotificationCenterRef center, void *observer, CFNotificati
             [NSUserDefaults.lcUserDefaults removeObjectForKey:@"selected"];
             [NSUserDefaults.lcUserDefaults removeObjectForKey:@"selectedContainer"];
             [NSUserDefaults.lcUserDefaults removeObjectForKey:@"launchAppUrlScheme"];
-            [LCSharedUtils launchToGuestAppWithClassicMode:0];
+            [NSUserDefaults.lcUserDefaults setDouble:NSDate.date.timeIntervalSince1970 forKey:@"Launcher2FromGame"];   // the launcher comes up out of black
+            [L2Curtain closeThen:^{ [LCSharedUtils launchToGuestAppWithClassicMode:0]; }];
         }];
         return;
     }
@@ -821,6 +847,11 @@ void StrataStartGuestControlsWithIdentity(NSString *group, NSString *appName, BO
             for (UIWindow *window in scene.windows) [controls installInWindow:window];
         }
         [controls showHome];
+        [controls showMemory];
+#if TARGET_OS_SIMULATOR
+        // For the reopening test, which can't press anything
+        [NSNotificationCenter.defaultCenter addObserverForName:@"L2TestHome" object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) { [controls request:@"minimize"]; }];
+#endif
     });
 }
 

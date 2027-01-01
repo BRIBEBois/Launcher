@@ -411,8 +411,17 @@ static const CGFloat gap = 8, room = 12;
         [self tile:@"camera.filters" title:@"Filters" tint:white act:^{ [weakSelf openFilters]; }],
         [self tile:self.recording ? @"stop.circle.fill" : @"record.circle" title:self.recording ? @"Stop" : @"Record" tint:self.recording ? UIColor.systemRedColor : white
                act:^{ [weakSelf close]; if (weakSelf.record) weakSelf.record(); }],
+        [self tile:@"memorychip" title:@"Memory" tint:white act:^{ [weakSelf close]; if (weakSelf.showMemory) weakSelf.showMemory(!weakSelf.memory); }],
     ];
-    CGSize each = CGSizeMake(92, 80);
+    if (self.memory) {   // bright while it's on
+        UIButtonConfiguration *look = tiles.lastObject.configuration;
+        look.baseBackgroundColor = [UIColor colorWithWhite:1 alpha:0.92];
+        look.baseForegroundColor = UIColor.blackColor;
+        tiles.lastObject.configuration = look;
+        tiles.lastObject.accessibilityTraits |= UIAccessibilityTraitSelected;
+    }
+    // Side by side, and narrower on a phone that's held upright
+    CGSize each = CGSizeMake(MIN(92, floor(([self area].size.width - room * 2 - (tiles.count - 1) * gap) / tiles.count)), 80);
     UIView *card = [self cardOf:CGSizeMake(room * 2 + tiles.count * each.width + (tiles.count - 1) * gap, room * 2 + each.height)];
     [tiles enumerateObjectsUsingBlock:^(UIButton *tile, NSUInteger i, BOOL *stop) {
         tile.frame = CGRectMake(room + i * (each.width + gap), room, each.width, each.height);
@@ -565,7 +574,8 @@ static const CGFloat gap = 8, room = 12;
     label.layer.zPosition = 1002;
     CGRect area = CGRectInset(UIEdgeInsetsInsetRect(window.bounds, window.safeAreaInsets), room, room);
     CGSize fit = [label sizeThatFits:CGSizeMake(MIN(area.size.width, 460) - 36, 200)];
-    label.frame = CGRectMake(CGRectGetMidX(area) - (fit.width + 36) / 2, CGRectGetMinY(area), fit.width + 36, fit.height + 22);
+    CGFloat high = self.top.window == window ? MAX(CGRectGetMinY(area), CGRectGetMaxY(self.top.frame) + gap) : CGRectGetMinY(area);
+    label.frame = CGRectMake(CGRectGetMidX(area) - (fit.width + 36) / 2, high, fit.width + 36, fit.height + 22);
     [window addSubview:label];
     line = label;
     UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification, words);

@@ -40,7 +40,7 @@ jobs:
           mkdir -p build/Test.app
           git submodule update --init --depth 1 engine/litehook
           xcrun --sdk iphonesimulator clang -fobjc-arc -fmodules -Wall -target "$ARCH-apple-ios26.0-simulator" -isysroot "$SDK" -dynamiclib -install_name @rpath/libL2.dylib \
-            -Iengine/LiveContainer/Tweaks -Iengine/litehook/src -Iengine/litehook/external/include engine/LiveContainer/Tweaks/{L2Screen,L2Film,L2Curtain}.m engine/litehook/src/litehook.c \
+            -Iengine/LiveContainer/Tweaks -Iengine/litehook/src -Iengine/litehook/external/include engine/LiveContainer/Tweaks/{L2Screen,L2Film,L2Curtain,L2Memory}.m engine/litehook/src/litehook.c \
             -framework UIKit -framework QuartzCore -framework Metal -framework AVFoundation -framework AudioToolbox -framework CoreMedia -framework CoreVideo -framework CoreAudio \
             -o build/Test.app/libL2.dylib
           codesign --force --sign - build/Test.app/libL2.dylib

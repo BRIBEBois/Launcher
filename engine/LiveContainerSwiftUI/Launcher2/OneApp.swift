@@ -6,6 +6,8 @@ import SwiftUI
 struct OneApp: SwiftUI.App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var store = AppStore()
+    /// Right after a game that had the whole app, the launcher comes up out of black.
+    @State private var dark = abs(Date().timeIntervalSince1970 - UserDefaults.standard.double(forKey: "Launcher2FromGame")) < 20
 
     var body: some Scene {
         WindowGroup(id: "Main") {
@@ -15,6 +17,13 @@ struct OneApp: SwiftUI.App {
                 .preferredColorScheme(store.look.dark ? .dark : .light)
                 .statusBarHidden(true)
                 .persistentSystemOverlays(.hidden)
+                .overlay { if dark { Color.black.ignoresSafeArea().allowsHitTesting(false).transition(.opacity) } }
+                .task {
+                    guard dark else { return }
+                    UserDefaults.standard.removeObject(forKey: "Launcher2FromGame")
+                    try? await Task.sleep(nanoseconds: 350_000_000)   // its tiles get their pictures first
+                    withAnimation(.easeOut(duration: 0.4)) { dark = false }
+                }
                 .onAppear { Pad.shared.start(store) }
                 .task { store.startTracking() }
                 .task { await store.refreshFraming() }

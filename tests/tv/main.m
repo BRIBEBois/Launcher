@@ -7,6 +7,7 @@
 #import "L2Curtain.h"
 #import "L2Film.h"
 #import "L2Screen.h"
+#import "L2Memory.h"
 
 @interface GameView : UIView
 @property(nonatomic) BOOL paused;
@@ -401,9 +402,11 @@ static NSString *formName(AudioStreamBasicDescription f) {
 /// Records a few seconds with and without a filter, then opens the films and looks at them.
 - (void)films {
     __block BOOL loud = NO;
+    __block AudioUnit playing = NULL;
     L2FilmInit();
     [self on:^{
-        loud = [self startSound] != NULL;
+        playing = [self startSound];
+        loud = playing != NULL;
         // Games also start outputs they soon throw away, and a recording mustn't go near one of those
         AudioUnit gone = [self startSound];
         if (gone) { AudioOutputUnitStop(gone); AudioComponentInstanceDispose(gone); }
@@ -507,6 +510,8 @@ static NSString *formName(AudioStreamBasicDescription f) {
     [self on:^{ ((GameView *)self->screen.view).paused = NO; ((GameView *)self->screen.view).plain = NO; }];
     [self wait:0.5];
     [self expect:[NSFileManager.defaultManager contentsOfDirectoryAtURL:folder includingPropertiesForKeys:nil options:0 error:nil].count == 0 or:@"recording left files behind"];
+    // Two outputs playing at once would share one tone here and spoil it for the sound checks that come next
+    if (playing) { AudioOutputUnitStop(playing); AudioComponentInstanceDispose(playing); }
 }
 
 /// The change from the launcher to a game, as a strip of frames.
@@ -558,6 +563,83 @@ static NSString *formName(AudioStreamBasicDescription f) {
     [self snap:@"curtain"];
     [self on:^{ [game dismissViewControllerAnimated:NO completion:nil]; }];
     [self wait:0.5];
+    // And the one before the launcher starts itself again as a game: black first, and then it always goes on
+    __block int went = 0;
+    __block NSDate *asked = nil;
+    __block double took = 0;
+    [self on:^{ asked = [NSDate date]; }];
+    [L2Curtain closeThen:^{ went++; took = -asked.timeIntervalSinceNow; }];   // from another thread, as the launcher may
+    [self wait:1];
+    [self on:^{
+        UIView *cover = self.window.subviews.lastObject;
+        [self expect:went == 1 && took > 0.2 && took < 0.8 or:[NSString stringWithFormat:@"it went on %d times, after %.2f s", went, took]];
+        [self expect:[cover isKindOfClass:L2Curtain.class] && cover.alpha == 1 && CGRectEqualToRect(cover.frame, self.window.bounds) or:@"the screen isn't black before the app starts again"];
+        [self expect:[self.window hitTest:CGPointMake(200, 200) withEvent:nil] == cover or:@"something under the black can still be pressed"];
+        [cover removeFromSuperview];
+    }];
+}
+
+/// How much memory the game uses, at the top of its screen.
+- (void)memories {
+    __block L2MemoryView *shown;
+    __block BOOL asked = NO;
+    const uint64_t gig = 1ull << 30;
+    [self on:^{
+        self->menu.showMemory = ^(BOOL show) { asked = show; };
+        [self place:CGPointMake(0, 0.3)];
+        [self->menu open];
+    }];
+    [self wait:0.4];
+    [self on:^{ [[self button:@"Memory"] sendActionsForControlEvents:UIControlEventTouchUpInside]; }];
+    [self wait:0.4];
+    [self on:^{
+        [self expect:asked && !self->menu.isOpen or:@"Memory in the menu didn't ask for the memory bar"];
+        L2Memory now = L2MemoryNow();
+        [self expect:now.used > 5000000 && now.used < 4 * gig && now.most >= now.used or:[NSString stringWithFormat:@"this app uses %llu bytes, at most %llu", now.used, now.most]];
+        self->menu.memory = YES;
+        self->menu.top = shown = [L2MemoryView new];
+        self->menu.style = L2TVArcade;
+        [shown show:now];
+        [shown keepIn:self.window];
+        [self expect:![shown.words containsString:@" of "] or:[@"without a limit it says " stringByAppendingString:shown.words]];
+    }];
+    [self wait:0.5];
+    struct { double used, limit; NSString *words, *name; } steps[] = {
+        {3.4231, 6.499, @"3.42 of 6.5 GB   Peak 3.42", @"memory"}, {5.61, 6.499, @"5.61 of 6.5 GB   Peak 5.61", @"memory-filling"},
+        {7.71, 7.999, @"7.71 of 8.0 GB   Peak 7.71", @"memory-full"}, {0.256, 7.999, @"0.26 of 8.0 GB   Peak 7.71", nil}};
+    for (int i = 0; i < 4; i++) {
+        NSString *words = steps[i].words, *name = steps[i].name;
+        L2Memory memory = { .used = steps[i].used * gig, .most = steps[i].used * gig, .limit = steps[i].limit * gig };
+        [self on:^{ [shown show:memory]; [shown keepIn:self.window]; [self->menu keep]; }];
+        [self wait:0.2];
+        [self on:^{
+            UIWindow *window = self.window;
+            CGRect safe = CGRectInset(UIEdgeInsetsInsetRect(window.bounds, window.safeAreaInsets), -0.5, -0.5);
+            [self expect:[shown.words isEqualToString:words] or:[NSString stringWithFormat:@"the memory bar says “%@”, not “%@”", shown.words, words]];
+            [self expect:CGRectContainsRect(safe, shown.frame) or:[@"the memory bar runs off the screen: " stringByAppendingString:NSStringFromCGRect(shown.frame)]];
+            [self expect:fabs(shown.center.x - CGRectGetMidX(window.bounds)) < 1 or:@"the memory bar isn't in the middle"];
+            UILabel *label = nil;
+            for (UIView *each in shown.subviews) if ([each isKindOfClass:UILabel.class]) label = (UILabel *)each;
+            [self expect:label && CGRectContainsRect(shown.bounds, label.frame) && label.frame.size.width + 0.5 >= label.intrinsicContentSize.width or:@"the memory bar cuts its words off"];
+            [self expect:[window hitTest:shown.center withEvent:nil] == self->screen.view or:@"the memory bar takes the game's taps"];
+            [self expect:shown.layer.zPosition > self->menu.glass.layer.zPosition && shown.layer.zPosition < self->house.layer.zPosition or:@"the memory bar is in the wrong place between the filter and the house"];
+        }];
+        if (name) [self snap:name];
+    }
+    [self on:^{ [self->menu open]; }];
+    [self wait:0.4];
+    [self on:^{ [self expect:([self button:@"Memory"].accessibilityTraits & UIAccessibilityTraitSelected) != 0 or:@"the menu doesn't show that the memory bar is on"]; }];
+    [self snap:@"memory-menu"];
+    [self on:^{ [self->menu close]; [self->menu say:@"Saved to Recordings in the launcher"]; }];
+    [self wait:0.5];
+    [self on:^{
+        for (UIView *each in self.window.subviews) if ([each isKindOfClass:UILabel.class]) [self expect:!CGRectIntersectsRect(each.frame, shown.frame) or:@"a line covers the memory bar"];
+    }];
+    [self snap:@"memory-line"];
+    [self on:^{ self->menu.memory = NO; self->menu.style = L2TVNormal; [shown leave]; }];
+    [self wait:0.5];
+    [self on:^{ [self expect:!shown.superview or:@"the memory bar stayed after it was turned off"]; self->menu.top = nil; }];
+    [self wait:4];   // until the line has gone
 }
 
 - (void)run {
@@ -575,12 +657,14 @@ static NSString *formName(AudioStreamBasicDescription f) {
             [self on:^{ [self place:spot.CGPointValue]; [self->menu open]; }];
             [self wait:0.4];
             [self on:^{
-                [self checkCard:[NSString stringWithFormat:@"the menu, opened from %@,", NSStringFromCGPoint(spot.CGPointValue)] buttons:3];
+                [self checkCard:[NSString stringWithFormat:@"the menu, opened from %@,", NSStringFromCGPoint(spot.CGPointValue)] buttons:4];
                 CGRect card = [self->menu.card convertRect:self->menu.card.bounds toView:self.window];
                 [self expect:!CGRectIntersectsRect(card, self->house.frame) or:[@"the menu covers the house at " stringByAppendingString:NSStringFromCGPoint(spot.CGPointValue)]];
             }];
         }
         [self snap:@"menu"];
+        [self on:^{ [self->menu close]; }];
+        [self memories];
         [self on:^{ self->menu.recording = YES; [self->menu open]; }];
         [self wait:0.4];
         [self on:^{ [self expect:[self button:@"Stop"] != nil or:@"the menu doesn't offer Stop while recording"]; self->menu.recording = NO; }];

@@ -21,6 +21,9 @@ for name, bundle in (("app", app), ("Focus extension", f"{app}/Extensions/FocusS
     path = f"{bundle}/Metadata.appintents/extract.actionsdata"
     actions = json.load(open(path)).get("actions", {}) if os.path.exists(path) else {}
     need("focus" in json.dumps(actions.get("PlayingFocusFilter", {})).lower(), f"the Focus filter is described in the {name}")
+# iOS 27 seems to give its highest memory limit to apps marked as games, so the part that runs games has to say it too
+for name, file in (("app", f"{app}/Info.plist"), ("part that runs games", f"{app}/PlugIns/LiveProcess.appex/Info.plist")):
+    need(plistlib.load(open(file, "rb")).get("LSApplicationCategoryType") == "public.app-category.games", f"the {name} is marked as a game")
 need(sorted(os.listdir(f"{app}/PlugIns")) == ["LiveProcess.appex"], "no other extension in PlugIns")
 for name in ("SideStoreSupport.framework", "SideStoreApp.framework"):
     need(not os.path.exists(f"{app}/Frameworks/{name}"), f"no {name}")
