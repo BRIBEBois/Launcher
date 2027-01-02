@@ -194,10 +194,10 @@ struct TopBar: View {
     var body: some View {
         let look = store.look
         HStack(spacing: store.host == nil ? 11 : 8) {
-            Text(store.settings.header.uppercased())
-                .font(.system(size: 13, weight: .semibold, design: look.design))
-                .tracking(2.5)
-                .foregroundStyle(look.ink.opacity(0.7))
+            Text(look.capitals ? store.settings.header.uppercased() : store.settings.header)
+                .font(.system(size: look.capitals ? 13 : 17, weight: look.capitals ? .semibold : .medium, design: look.design))
+                .tracking(look.capitals ? 2.5 : 0)
+                .foregroundStyle(look.ink.opacity(look.capitals ? 0.7 : 0.9))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             Spacer()
@@ -373,10 +373,18 @@ struct CoverCard: View {
         .probe("card", focused)
         .clipShape(shape)
         .overlay {
-            shape.stroke(focused ? store.accent.opacity(0.9) : Color.white.opacity(0.1), lineWidth: focused ? 2.5 : 1)
+            shape.stroke(focused ? store.accent.opacity(look.halo == nil ? 0.9 : 1) : Color.white.opacity(0.1),
+                         lineWidth: focused ? (look.halo == nil ? 2.5 : 3) : 1)
         }
-        .shadow(color: (look.glow ? game.tint : Color.black).opacity(focused ? 0.55 : 0.25),
-                radius: focused ? 26 : 10, y: focused ? 10 : 6)
+        .shadow(color: shade(look), radius: focused ? 26 : 10, y: focused ? (look.halo == nil ? 10 : 0) : 6)
+    }
+}
+
+extension CoverCard {
+    /// What's round the card: its game's colour, the look's own light, or a plain shadow.
+    private func shade(_ look: Look) -> Color {
+        if focused, let halo = look.halo { return halo.opacity(0.45) }
+        return (look.glow ? game.tint : Color.black).opacity(focused ? 0.55 : 0.25)
     }
 }
 
@@ -458,7 +466,7 @@ struct InfoPanel: View {
     private func closingRow(_ game: Game, look: Look) -> some View {
         let words = VStack(alignment: wide ? .leading : .center, spacing: wide ? 3 : 8) {
             Text(store.shutting == nil ? "Close \(game.title)?" : "Closing \(game.title)")
-                .font(.system(size: wide ? 22 : 24, weight: .bold, design: look.design))
+                .font(.system(size: wide ? 22 : 24, weight: look.weight, design: look.design))
                 .foregroundStyle(look.ink)
                 .lineLimit(wide ? 1 : 2)
                 .minimumScaleFactor(0.7)
@@ -478,7 +486,7 @@ struct InfoPanel: View {
                     Text("Close game").opacity(store.shutting == nil ? 1 : 0)
                     if store.shutting != nil { ProgressView().tint(Color.white) }
                 }
-                .font(.system(size: 16, weight: .bold, design: look.design))
+                .font(.system(size: 16, weight: look.weight, design: look.design))
                 .lineLimit(1)
                 .fixedSize()
                 .padding(.horizontal, 24)
@@ -523,7 +531,7 @@ struct InfoPanel: View {
                 HStack(spacing: 22) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(game.title)
-                            .font(.system(size: 22, weight: .bold, design: look.design))
+                            .font(.system(size: 22, weight: look.weight, design: look.design))
                             .foregroundStyle(look.ink)
                             .lineLimit(1)
                             .minimumScaleFactor(0.7)
@@ -537,7 +545,7 @@ struct InfoPanel: View {
             } else {
                 VStack(spacing: 8) {
                     Text(game.title)
-                        .font(.system(size: 24, weight: .bold, design: look.design))
+                        .font(.system(size: 24, weight: look.weight, design: look.design))
                         .foregroundStyle(look.ink)
                         .lineLimit(2)
                         .minimumScaleFactor(0.8)
@@ -558,7 +566,7 @@ struct InfoPanel: View {
                 store.launch(game)
             } label: {
                 Label(game.canPlay ? "Play" : "Set up", systemImage: game.canPlay ? "play.fill" : "link")
-                    .font(.system(size: 16, weight: .bold, design: look.design))
+                    .font(.system(size: 16, weight: look.weight, design: look.design))
                     .padding(.horizontal, 26)
                     .padding(.vertical, 12)
                     .background(Capsule().fill(store.accent))
@@ -644,9 +652,13 @@ struct BackdropView: View {
                         .transition(.opacity)
                 case .solid:
                     EmptyView()
+                case .scene:
+                    SceneBackdrop(look: look)
                 }
             }
-            LinearGradient(colors: [look.bg.opacity(0), look.bg.opacity(0.75)], startPoint: .top, endPoint: .bottom)
+            if look.backdrop != .scene {
+                LinearGradient(colors: [look.bg.opacity(0), look.bg.opacity(0.75)], startPoint: .top, endPoint: .bottom)
+            }
         }
         .animation(.easeInOut(duration: 0.45), value: store.selection)
         .ignoresSafeArea()
@@ -679,6 +691,107 @@ struct BlurredCover: View {
                     image = nil
                 }
             }
+    }
+}
+
+/// The picked game's key art, sharp and edge to edge, shaded so the cards and the words on it stay easy to read.
+/// A game without key art gets its cover, blurred, because a cover has its name on it and is on the card already.
+struct SceneBackdrop: View {
+    @EnvironmentObject var store: AppStore
+    let look: Look
+    @State private var shown: Picture? = nil
+    @State private var turn = 0.0   // each new picture goes on top of the last one
+
+    struct Picture {
+        let wanted: Wanted
+        let image: UIImage
+    }
+
+    /// Which picture belongs behind everything now. The picture on screen changes when this does.
+    struct Wanted: Equatable {
+        let file: String
+        let sharp: Bool
+        let crop: CropInfo?
+        let size: CGSize
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let size = geo.size
+            ZStack {
+                if let light = look.light {
+                    EllipticalGradient(stops: [.init(color: light.near, location: 0), .init(color: light.far, location: 0.45),
+                                               .init(color: look.bg, location: 0.8)],
+                                       center: UnitPoint(x: 0.85, y: -0.1), startRadiusFraction: 0, endRadiusFraction: 1.1)
+                }
+                if let shown {
+                    Image(uiImage: shown.image)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: size.width, height: size.height)
+                        .blur(radius: shown.wanted.sharp ? 0 : 44, opaque: true)
+                        .opacity(shown.wanted.sharp ? 1 : 0.8)
+                        .clipped()
+                        .id(turn)
+                        .zIndex(turn)
+                        // The new picture comes up over the old one, which goes once it's covered
+                        .transition(.asymmetric(insertion: .opacity.combined(with: .scale(scale: 1.04)),
+                                                removal: .opacity.animation(.linear(duration: 0.05).delay(0.5))))
+                }
+                SceneShade(bg: look.bg, wide: size.width > size.height)
+                    .zIndex(.greatestFiniteMagnitude)
+            }
+            .task(id: wanted(size)) { await load(wanted(size)) }
+        }
+        .task(id: store.games.map(\.id)) { await store.findScenes() }
+    }
+
+    private func wanted(_ size: CGSize) -> Wanted? {
+        guard let game = store.selectedGame, size.width > 0, size.height > 0 else { return nil }
+        if let art = game.scene { return Wanted(file: art.file, sharp: true, crop: art.crop, size: size) }
+        return game.picture(for: store.shownShape).map { Wanted(file: $0.file, sharp: false, crop: $0.crop, size: size) }
+    }
+
+    private func load(_ wanted: Wanted?) async {
+        guard let wanted else {
+            withAnimation(.easeInOut(duration: 0.4)) { shown = nil }
+            return
+        }
+        // Games that only pass by on the way to another one don't load anything
+        if shown != nil { try? await Task.sleep(nanoseconds: 140_000_000) }
+        guard !Task.isCancelled else { return }
+        let image = await ImageKit.scene(wanted.file, crop: wanted.crop, box: wanted.size, sharp: wanted.sharp,
+                                         smart: store.settings.smartCrop)
+        guard !Task.isCancelled else { return }
+        withAnimation(.easeInOut(duration: 0.5)) {
+            turn += 1
+            shown = image.map { Picture(wanted: wanted, image: $0) }
+        }
+    }
+}
+
+/// Dark at the top behind the clock, clear round the cards, and dark again from the game's name down.
+struct SceneShade: View {
+    let bg: Color
+    let wide: Bool
+
+    /// How dark it gets, from the top of the screen (0) to the bottom (1). Upright the game's name can be halfway down;
+    /// sideways it's near the bottom.
+    static func stops(wide: Bool) -> [(dark: Double, at: CGFloat)] {
+        wide ? [(0.62, 0), (0.5, 0.13), (0.1, 0.3), (0.18, 0.48), (0.74, 0.64), (0.92, 0.8), (1, 1)]
+             : [(0.62, 0), (0.5, 0.1), (0.1, 0.22), (0.12, 0.34), (0.62, 0.52), (0.88, 0.62), (0.96, 0.8), (1, 1)]
+    }
+
+    static func dark(at y: CGFloat, wide: Bool) -> Double {
+        let all = stops(wide: wide)
+        guard let after = all.firstIndex(where: { $0.at >= y }), after > 0 else { return y <= 0 ? all[0].dark : all[all.count - 1].dark }
+        let a = all[after - 1], b = all[after]
+        return a.dark + (b.dark - a.dark) * Double((y - a.at) / (b.at - a.at))
+    }
+
+    var body: some View {
+        LinearGradient(stops: Self.stops(wide: wide).map { .init(color: bg.opacity($0.dark), location: $0.at) },
+                       startPoint: .top, endPoint: .bottom)
     }
 }
 
@@ -758,7 +871,7 @@ struct EmptyLibrary: View {
                 .font(.system(size: 44))
                 .foregroundStyle(store.accent)
             Text("No games yet")
-                .font(.system(size: 24, weight: .bold, design: look.design))
+                .font(.system(size: 24, weight: look.weight, design: look.design))
                 .foregroundStyle(look.ink)
             Text("Bring in your games from the old launcher's backup file, or add them one by one.")
                 .font(.system(size: 15))

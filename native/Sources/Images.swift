@@ -6,6 +6,12 @@ import Vision
 
 enum ImageKit {
     static let cache = NSCache<NSString, UIImage>()
+    /// Full-screen pictures are big, so only the last few are kept: a game beside the launcher needs the memory more.
+    static let scenes: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.countLimit = 3
+        return cache
+    }()
 
     /// Decodes a picture at no more than maxPixel on its longest side, upright.
     static func downsample(_ data: Data, maxPixel: Int) -> CGImage? {
@@ -58,7 +64,38 @@ enum ImageKit {
         return loaded
     }
 
-    static func forgetAll() { cache.removeAllObjects() }
+    /// The part of a picture that goes behind everything, cut out and no bigger than the screen can show.
+    /// A blurred one is small: nothing in it is sharp anyway.
+    static func scene(_ name: String, crop: CropInfo?, box: CGSize, sharp: Bool, smart: Bool) async -> UIImage? {
+        let spot = crop?.manual.map { "\($0.x),\($0.y)" } ?? (smart ? "smart" : "middle")
+        let key = "\(name)#scene#\(Int(box.width))x\(Int(box.height))#\(sharp)#\(spot)" as NSString
+        if let hit = scenes.object(forKey: key) { return hit }
+        let url = Paths.cover(name)
+        let made = await Task.detached(priority: .userInitiated) { () -> UIImage? in
+            guard box.width > 0, box.height > 0, let data = try? Data(contentsOf: url),
+                  let whole = ImageKit.downsample(data, maxPixel: sharp ? 3840 : 400) else { return nil }
+            let size = CGSize(width: whole.width, height: whole.height)
+            let fit = min(size.width / box.width, size.height / box.height)   // picture pixels for each point of the screen
+            let part = CGSize(width: box.width * fit, height: box.height * fit)
+            let t = SmartCrop.position(image: size, box: box, crop: crop, smart: smart)
+            let scale = min(1, 3 / fit)   // three pixels a point is as sharp as an iPhone gets
+            let out = CGSize(width: max(1, (part.width * scale).rounded()), height: max(1, (part.height * scale).rounded()))
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            format.opaque = true
+            return UIGraphicsImageRenderer(size: out, format: format).image { _ in
+                UIImage(cgImage: whole).draw(in: CGRect(x: -(size.width - part.width) * t.x * scale, y: -(size.height - part.height) * t.y * scale,
+                                                        width: size.width * scale, height: size.height * scale))
+            }
+        }.value
+        if let made { scenes.setObject(made, forKey: key) }
+        return made
+    }
+
+    static func forgetAll() {
+        cache.removeAllObjects()
+        scenes.removeAllObjects()
+    }
 
     /// Decodes a data: URL from the old launcher's backups.
     static func data(fromDataURL s: String) -> Data? {

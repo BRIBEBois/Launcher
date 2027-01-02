@@ -49,6 +49,7 @@ enum CardShape: String, Codable, CaseIterable, Identifiable {
 
 enum BackdropStyle: String, Codable {
     case blur, glow, solid
+    case scene   // the game's own key art, sharp and edge to edge
 }
 
 /// A colour theme: background, text, accent, font and glow. Looks never change the cards' shape, size or corners.
@@ -63,6 +64,10 @@ struct Look: Identifiable {
     let backdrop: BackdropStyle
     let glow: Bool
     let dark: Bool
+    var weight: Font.Weight = .bold   // names and the Play button
+    var capitals = true               // the title in the top bar
+    var halo: Color? = nil            // the light round the picked card, when it isn't the game's own colour
+    var light: (near: Color, far: Color)? = nil   // lights an empty background from the upper right
 
     static let all: [Look] = [
         Look(id: "console", name: "Console", note: "Dark and warm, over the game's own colours",
@@ -76,7 +81,13 @@ struct Look: Identifiable {
              design: .rounded, backdrop: .solid, glow: false, dark: false),
         Look(id: "oled", name: "OLED", note: "Pure black and white",
              bg: Color(hex: "#000000"), ink: Color(hex: "#ffffff"), accent: Color(hex: "#ffffff"),
-             design: .default, backdrop: .solid, glow: false, dark: true)
+             design: .default, backdrop: .solid, glow: false, dark: true),
+        // Adapted from PS5 Dashboard by kromossomo (MIT, see CreditsPage), a Steam Deck theme: its colours, its shade
+        // over the art, its white outline with a soft light and its white Play button. Nothing of Sony's is in it.
+        Look(id: "ps5", name: "PS5 style", note: "The game's art across the whole screen, with white outlines",
+             bg: Color(hex: "#04060c"), ink: Color(hex: "#ffffff"), accent: Color(hex: "#ffffff"),
+             design: .default, backdrop: .scene, glow: false, dark: true, weight: .semibold, capitals: false,
+             halo: Color.white, light: (near: Color(hex: "#00437d"), far: Color(hex: "#03172c")))
     ]
 
     static func named(_ id: String) -> Look {
@@ -146,6 +157,10 @@ struct Game: Identifiable, Codable, Equatable {
         }
         return Shown(file: file, crop: info)
     }
+
+    /// Wide key art without a title on it, for looks that fill the whole screen with the game. Kept beside the cards' art.
+    static let sceneKey = "scene"
+    var scene: Shown? { art?[Game.sceneKey].map { Shown(file: $0.file, crop: $0.crop) } }
 
     /// Every stored picture this game uses.
     var files: [String] {

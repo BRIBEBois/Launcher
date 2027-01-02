@@ -7,3 +7,4 @@
 - idevice: https://github.com/jkcoxson/idevice. Its static library and headers come from the StikJIT commit above; its licence is `Vendor/StikJIT/idevice/LICENSE.txt`.
 - CydiaSubstrate (ElleKit): licence in `Resources/Frameworks/CydiaSubstrate.framework/LICENSE`.
 - litehook and OpenSSL: Git submodules under their own licences.
+- PS5 Dashboard: https://github.com/kromossomom-debug/decky-ps5-dashboard, MIT, Copyright (c) 2026 kromossomo, commit ff4c053. The launcher's PS5 style look (`native/Sources/Model.swift` and `Views.swift`) is adapted from its `src/theme.ts` and `src/settings.ts`. The full licence text is in `CreditsPage` in `native/Sources/Editors.swift` and in the app under Settings › Credits. None of Sony's artwork, icons, fonts or sounds are included.

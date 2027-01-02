@@ -358,7 +358,8 @@ struct SettingsView: View {
                         } label: {
                             HStack(spacing: 12) {
                                 RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                    .fill(look.bg)
+                                    .fill(LinearGradient(colors: look.light.map { [$0.near, $0.far, look.bg] } ?? [look.bg],
+                                                         startPoint: .topTrailing, endPoint: .bottomLeading))
                                     .frame(width: 34, height: 34)
                                     .overlay { Circle().fill(look.accent).frame(width: 12, height: 12) }
                                     .overlay { RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Color.primary.opacity(0.15)) }
@@ -376,7 +377,10 @@ struct SettingsView: View {
                 } header: {
                     Text("Look")
                 } footer: {
-                    Text("A look changes the colours, background and font. Your cards keep their shape, size and spacing.")
+                    Text(store.look.backdrop == .scene
+                         ? "A look changes the colours, background and font. Your cards keep their shape, size and spacing. "
+                            + "This one finds each game's art online: Steam games work without a key, and a free SteamGridDB key covers the rest."
+                         : "A look changes the colours, background and font. Your cards keep their shape, size and spacing.")
                 }
                 carouselSection
                 layoutSection
@@ -507,6 +511,7 @@ struct SettingsView: View {
                     Text("Importing replaces the games in Launcher 2. Playtime and achievements in the backup are added to what's here. Backups work in both this app and your old launcher. You can also share a backup file to Launcher 2 from the Files app.")
                 }
                 Section {
+                    NavigationLink("Credits") { CreditsPage() }
                     Text("Launcher 2 · version 1.15").foregroundStyle(Color.secondary)
                 }
             }
@@ -684,4 +689,50 @@ struct SettingsView: View {
     private var accent: Binding<Color> {
         Binding(get: { store.accent }, set: { store.settings.accent = $0.hexString })
     }
+}
+
+// MARK: - Credits
+
+/// Work by other people that's in the launcher's screens. Their licence asks for this text to go with every copy.
+struct CreditsPage: View {
+    var body: some View {
+        Form {
+            Section {
+                Text("The PS5 style look is adapted from PS5 Dashboard, a theme for the Steam Deck by kromossomo.")
+                Link("PS5 Dashboard on GitHub", destination: URL(string: "https://github.com/kromossomom-debug/decky-ps5-dashboard")!)
+                Text("It's a fan's design and isn't made or approved by Sony. PlayStation and PS5 are Sony's trademarks.")
+                    .font(.footnote)
+                    .foregroundStyle(Color.secondary)
+            } header: {
+                Text("PS5 style")
+            }
+            Section("Its licence") {
+                Text(Self.licence)
+                    .font(.footnote)
+                    .foregroundStyle(Color.secondary)
+                    .textSelection(.enabled)
+            }
+        }
+        .navigationTitle("Credits")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    static let licence = """
+    MIT License
+
+    Copyright (c) 2026 kromossomo
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated \
+    documentation files (the "Software"), to deal in the Software without restriction, including without limitation the \
+    rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit \
+    persons to whom the Software is furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all copies or substantial portions of the \
+    Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE \
+    WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR \
+    COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR \
+    OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+    """
 }
