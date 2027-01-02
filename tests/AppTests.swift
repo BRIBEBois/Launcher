@@ -647,7 +647,7 @@ final class TestRunner: ObservableObject {
             if abs(middle - safe.midX) > 8 { issues.append("the details aren't centred under the card (\(Int(middle)) vs \(Int(safe.midX)))") }
         }
         // White words on a picture need a dark enough shade under them, whatever the picture is
-        if store?.look.backdrop == .scene, let window {
+        if store?.look.backdrop == .scene {
             func dark(_ rect: CGRect) -> Double { SceneShade.dark(at: rect.minY / window.bounds.height, wide: wide) }
             if let top, dark(CGRect(x: 0, y: top.maxY, width: 1, height: 1)) < 0.28 { issues.append("the art behind the top bar isn't dark enough (\(dark(top)))") }
             if let title, dark(title) < 0.55 { issues.append("the art behind the title isn't dark enough (\(dark(title)))") }
