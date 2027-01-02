@@ -770,6 +770,10 @@ final class TestRunner: ObservableObject {
             store.apply(look)
             store.askToClose(long)
             await wait(0.6)
+            var late = 0.0   // a busy Mac can take longer to draw it the first time
+            while late < 4, probes["closeYes"] == nil || probes["closeNo"] == nil || probes["play"] != nil { await wait(0.1); late += 0.1 }
+            if late > 0 { log("\(way) \(look.id): Close's question took \(String(format: "%.1f", 0.6 + late)) s") }
+            expect(late < 2, "\(device) \(way) \(look.id): Close's question took too long to come up")
             if let window, let yes = probes["closeYes"], let no = probes["closeNo"], let title = probes["title"], let card = probes["card"] {
                 let safe = window.bounds.inset(by: window.safeAreaInsets)
                 for (name, place) in [("Close game", yes), ("Keep open", no)] {
