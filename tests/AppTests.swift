@@ -949,7 +949,7 @@ final class TestRunner: ObservableObject {
     }
 
     /// The moment Play is pressed, as a strip of frames, so a tile that jumps or shows up twice can be seen.
-    private func openingStrip(_ store: AppStore, _ game: Game, way: String) async {
+    private func openingStrip(_ store: AppStore, _ game: Game, way: String, name: String = "inside") async {
         guard let window else { return }
         let size = CGSize(width: window.bounds.width / 3, height: window.bounds.height / 3)
         var frames: [UIImage] = []
@@ -976,7 +976,7 @@ final class TestRunner: ObservableObject {
             }
         }
         window.addSubview(strip)
-        await snap("inside-\(way)-opening")
+        await snap("\(name)-\(way)-opening")
         strip.removeFromSuperview()
         store.launching = nil
         await wait(0.6)
@@ -1628,6 +1628,19 @@ final class TestRunner: ObservableObject {
                 await rotate(sideways)
                 await wait(1)
                 await insideTests(store, long: long, way: sideways ? "sideways" : "upright")
+            }
+            finish()
+            return
+        }
+        if ProcessInfo.processInfo.environment["ONLY"] == "opening" {   // pressing Play with the game's art behind everything
+            for sideways in [false, true] {
+                await rotate(sideways)
+                store.apply(Look.named("ps5"))
+                pick(store, carousel: .flat)
+                store.settings.shape = .wide
+                store.selection = store.games[2].id
+                await wait(2)
+                await openingStrip(store, store.games[2], way: sideways ? "sideways" : "upright", name: "ps5")
             }
             finish()
             return

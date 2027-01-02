@@ -20,7 +20,8 @@ jobs:
       fail-fast: false
       matrix:
         os: [macos-15, macos-26]   # whichever comes free first
-    name: look (${{ matrix.os }})
+        only: [opening]            # or look: every card shape and size
+    name: ${{ matrix.only }} (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
@@ -52,7 +53,7 @@ jobs:
           codesign --force --sign - "$APP"
 
       - name: Try it
-        run: ONLY=look bash tests/run-tests.sh build/Launcher2Tests.app results
+        run: ONLY=${{ matrix.only }} bash tests/run-tests.sh build/Launcher2Tests.app results
 
       - name: Small copies of the pictures, in the log
         if: always()
