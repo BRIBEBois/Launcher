@@ -1612,6 +1612,10 @@ final class TestRunner: ObservableObject {
             return
         }
         if ProcessInfo.processInfo.environment["ONLY"] == "look" {
+            expect(store.settings.look == "ps5", "the PS5 style look didn't go on by itself the first time")
+            store.apply(Look.named("oled"))
+            store.saveNow()
+            expect(AppStore().settings.look == "oled", "the PS5 style look came back after another one was picked")
             await sceneCutTests(store)
             lookTests(store)
             for sideways in [false, true] {
