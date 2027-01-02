@@ -36,6 +36,7 @@ struct CarouselTuning: Equatable {
     var loop: Bool          // the fan comes back round to the first game
     var round: Bool         // circle cards, which turn less so they don't go thin
     var shape: CardShape = .box   // the card shape for the way the phone is held
+    var solid = false             // the games either side are darker instead of see-through, for looks with art behind them
 }
 
 // MARK: - The 3D carousels
@@ -307,7 +308,8 @@ struct Carousel3D: View {
             p.scale = 1 - abs(a) * 0.16
             p.angle = -Double(a) * 16
             let edge = (t.width / 2 + t.card.width - abs(p.x)) / max(1, t.card.width * 0.5)   // gone past the edge
-            p.opacity = (1 - Double(abs(a)) * 0.45) * Double(max(0, min(1, edge)))
+            p.opacity = (t.solid ? 1 : 1 - Double(abs(a)) * 0.45) * Double(max(0, min(1, edge)))
+            if t.solid { p.dim = -0.22 * Double(abs(a)) }
             p.depth = -Double(abs(r))
         }
         return p

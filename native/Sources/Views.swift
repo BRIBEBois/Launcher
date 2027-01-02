@@ -474,7 +474,7 @@ struct InfoPanel: View {
                 .probe("title")
             Text("Unsaved progress will be lost")
                 .font(.system(size: 13, weight: .medium, design: look.design))
-                .foregroundStyle(look.ink.opacity(0.55))
+                .foregroundStyle(look.ink.opacity(look.backdrop == .scene ? 0.75 : 0.55))
                 .lineLimit(1)
                 .probe("subtitle")
         }
@@ -610,7 +610,7 @@ struct InfoPanel: View {
         } label: {
             Text(subtitle(game))
                 .font(.system(size: 13, weight: .medium, design: look.design))
-                .foregroundStyle(look.ink.opacity(0.55))
+                .foregroundStyle(look.ink.opacity(look.backdrop == .scene ? 0.9 : 0.55))
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
         }
@@ -779,7 +779,7 @@ struct SceneShade: View {
     /// sideways it's near the bottom.
     static func stops(wide: Bool) -> [(dark: Double, at: CGFloat)] {
         wide ? [(0.62, 0), (0.5, 0.13), (0.1, 0.3), (0.18, 0.48), (0.74, 0.64), (0.92, 0.8), (1, 1)]
-             : [(0.62, 0), (0.5, 0.1), (0.1, 0.22), (0.12, 0.34), (0.62, 0.52), (0.88, 0.62), (0.96, 0.8), (1, 1)]
+             : [(0.62, 0), (0.5, 0.1), (0.1, 0.22), (0.12, 0.34), (0.62, 0.52), (0.8, 0.62), (0.82, 0.78), (0.95, 1)]
     }
 
     static func dark(at y: CGFloat, wide: Bool) -> Double {

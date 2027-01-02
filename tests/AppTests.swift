@@ -144,6 +144,7 @@ final class TestRunner: ObservableObject {
             print("[tests] rotate failed: \(error.localizedDescription)")
         }
         await wait(2)
+        for _ in 0..<40 where (window?.bounds.width ?? 0 > window?.bounds.height ?? 0) != sideways { await wait(0.25) }   // a busy Mac
         let bounds = window?.bounds ?? .zero
         log("rotated \(sideways ? "sideways" : "upright"): \(Int(bounds.width))x\(Int(bounds.height))")
         expect((bounds.width > bounds.height) == sideways, "\(device): the screen didn't turn \(sideways ? "sideways" : "upright")")
@@ -1197,6 +1198,8 @@ final class TestRunner: ObservableObject {
         store.settings.spread = nil
         store.apply(Look.named("ps5"))
         log("\(way): the PS5 style look, every shape and size")
+        store.selection = long.id
+        await wait(1.2)   // the row slides to it first
         for style in [CarouselStyle.flat, .fan] {
             pick(store, carousel: style)
             for shape in CardShape.allCases {
@@ -1244,6 +1247,18 @@ final class TestRunner: ObservableObject {
             expect(abs(image.size.width / image.size.height - box.width / box.height) < 0.01, "the picture for \(box) has another shape: \(image.size)")
             expect(image.size.height <= 621 && image.size.width <= box.width * 3 + 1, "the picture for \(box) is bigger than it needs: \(image.size)")
         }
+        // The strip that fits upright is the one with the most to see in it
+        var columns = [Double](repeating: 0.1, count: 48)
+        for i in 34..<39 { columns[i] = 1 }
+        let right = SmartCrop.best(columns, share: 0.15)
+        expect(abs(right - (36.5 - 3.6) / (48 - 7.2)) < 0.03, "the best strip isn't round the busy part: \(right)")
+        expect(SmartCrop.best(columns.reversed(), share: 0.15) < 0.3, "the best strip on the left isn't found")
+        if let data = try? Data(contentsOf: Paths.cover(scene.file)), let seen = SmartCrop.columns(data) {
+            expect(seen.count == 48 && seen.allSatisfy { $0 >= 0 && $0.isFinite }, "the strips of a picture don't add up: \(seen)")
+            log("strips of the drawn key art: \(seen), best upright \(SmartCrop.best(seen, share: 0.15))")
+        } else {
+            expect(false, "the strips of a picture couldn't be measured")
+        }
         let old = store.games[0].files
         expect(old.contains(scene.file), "key art isn't counted as one of the game's pictures, so it would be thrown away")
         expect(store.games[0].picture(for: .wide)?.file == store.games[0].cover, "key art showed up on a card")
@@ -1268,6 +1283,8 @@ final class TestRunner: ObservableObject {
             if let got, let data = try? Data(contentsOf: Paths.cover(got.file)), let size = ImageKit.pixelSize(data) {
                 log("key art for \(title) is \(Int(size.width))x\(Int(size.height)), \(data.count / 1024) KB")
                 expect(size.width / size.height > 2, "key art for \(title) isn't wide: \(size)")
+                expect(got.crop?.columns?.count == 48, "nobody looked at what's in the key art for \(title)")
+                log("strips of \(title): \(got.crop?.columns ?? []), best upright \(SmartCrop.best(got.crop?.columns ?? [], share: 0.148))")
             }
             pick(store, carousel: .flat)
             store.settings.shape = .wide

@@ -143,7 +143,7 @@ final class AppStore: ObservableObject {
     func tuning(layout: HomeLayout, width: CGFloat) -> CarouselTuning {
         CarouselTuning(style: carousel, card: layout.card, width: width, wide: layout.wide,
                        spread: spread(wide: layout.wide), loop: loopFan, round: layout.shape == .bubble,
-                       shape: layout.shape)
+                       shape: layout.shape, solid: look.backdrop == .scene)
     }
 
     var accent: Color { settings.accent.map { Color(hex: $0) } ?? look.accent }

@@ -77,7 +77,10 @@ enum ImageKit {
             let size = CGSize(width: whole.width, height: whole.height)
             let fit = min(size.width / box.width, size.height / box.height)   // picture pixels for each point of the screen
             let part = CGSize(width: box.width * fit, height: box.height * fit)
-            let t = SmartCrop.position(image: size, box: box, crop: crop, smart: smart)
+            var t = SmartCrop.position(image: size, box: box, crop: crop, smart: smart)
+            if smart, box.height > box.width, part.width < size.width * 0.99, let columns = crop?.columns {
+                t.x = SmartCrop.best(columns, share: part.width / size.width)   // upright only a narrow strip of it fits
+            }
             let scale = min(1, 3 / fit)   // three pixels a point is as sharp as an iPhone gets
             let out = CGSize(width: max(1, (part.width * scale).rounded()), height: max(1, (part.height * scale).rounded()))
             let format = UIGraphicsImageRendererFormat()
@@ -141,6 +144,64 @@ enum SmartCrop {
             }
         }
         return info
+    }
+
+    /// How much there is to see in each of 48 strips of a wide picture, left to right: colour, detail, and what Apple's
+    /// Vision says people look at first.
+    static func columns(_ data: Data) -> [Double]? {
+        guard let image = ImageKit.downsample(data, maxPixel: 768) else { return nil }
+        let count = 48, w = count * 4, h = 64
+        var pixels = [UInt8](repeating: 0, count: w * h * 4)
+        guard let context = CGContext(data: &pixels, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        func at(_ x: Int, _ y: Int, _ c: Int) -> Double { Double(pixels[(y * w + x) * 4 + c]) / 255 }
+        func bright(_ x: Int, _ y: Int) -> Double { 0.3 * at(x, y, 0) + 0.59 * at(x, y, 1) + 0.11 * at(x, y, 2) }
+        var own = [Double](repeating: 0, count: count)
+        for y in 0..<(h - 1) {
+            for x in 0..<(w - 1) {
+                let high = max(at(x, y, 0), at(x, y, 1), at(x, y, 2)), low = min(at(x, y, 0), at(x, y, 1), at(x, y, 2))
+                let detail = abs(bright(x, y) - bright(x + 1, y)) + abs(bright(x, y) - bright(x, y + 1))
+                own[x / 4] += (high - low) * high * 0.5 + detail
+            }
+        }
+        func even(_ v: [Double]) -> [Double] { let top = v.max() ?? 0; return top > 0 ? v.map { $0 / top } : v }
+        own = even(own)
+        let attention = VNGenerateAttentionBasedSaliencyImageRequest()
+        if (try? VNImageRequestHandler(cgImage: image, options: [:]).perform([attention])) != nil,
+           let map = attention.results?.first?.pixelBuffer, CVPixelBufferGetPixelFormatType(map) == kCVPixelFormatType_OneComponent32Float {
+            CVPixelBufferLockBaseAddress(map, .readOnly)
+            defer { CVPixelBufferUnlockBaseAddress(map, .readOnly) }
+            let mw = CVPixelBufferGetWidth(map), mh = CVPixelBufferGetHeight(map), row = CVPixelBufferGetBytesPerRow(map)
+            if let base = CVPixelBufferGetBaseAddress(map), mw > 0 {
+                var seen = [Double](repeating: 0, count: count)
+                for y in 0..<mh {
+                    let line = base.advanced(by: y * row).assumingMemoryBound(to: Float.self)
+                    for x in 0..<mw { seen[min(count - 1, x * count / mw)] += Double(line[x]) }
+                }
+                own = zip(own, even(seen)).map { $0 + 1.5 * $1 }
+            }
+        }
+        return own.map { ($0 * 1000).rounded() / 1000 }
+    }
+
+    /// How far to slide a wide picture so the strip with the most to see is in view, its best part near the middle.
+    /// 0 shows the left end, 1 the right end.
+    static func best(_ columns: [Double], share: CGFloat) -> CGFloat {
+        let n = columns.count
+        guard n > 1, share > 0, share < 1 else { return 0.5 }
+        let width = Double(share) * Double(n), room = Double(n) - width
+        var top = -1.0, found = 0.5
+        for step in 0...100 {
+            let start = room * Double(step) / 100, middle = start + width / 2
+            var sum = 0.0
+            for (i, value) in columns.enumerated() {
+                let inside = min(Double(i + 1), start + width) - max(Double(i), start)
+                if inside > 0 { sum += value * inside * (1 - 0.6 * min(1, abs(Double(i) + 0.5 - middle) / (width / 2))) }
+            }
+            if sum > top + 1e-9 { top = sum; found = Double(step) / 100 }
+        }
+        return CGFloat(found)
     }
 
     /// Analyses a stored picture again, away from the screen.

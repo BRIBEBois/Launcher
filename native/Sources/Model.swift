@@ -105,6 +105,7 @@ struct CropInfo: Codable, Equatable {
     var text: CGRect? = nil      // titles and logos, found by Apple's text recognition
     var version: Int? = nil      // which version of the analysis made this
     var aspect: Double? = nil    // the picture's width ÷ height
+    var columns: [Double]? = nil // key art: how much there is to see in each strip from left to right
 }
 
 /// Art made for one card shape, downloaded from the internet.

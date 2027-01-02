@@ -313,7 +313,11 @@ extension AppStore {
         tried[id] = Date().timeIntervalSince1970
         UserDefaults.standard.set(tried, forKey: Self.sceneTries)
         for url in found {
-            guard let art = await ArtFinder.download(url) else { continue }
+            guard var art = await ArtFinder.download(url) else { continue }
+            let file = Paths.cover(art.file)
+            let columns = await Task.detached(priority: .utility) { (try? Data(contentsOf: file)).flatMap { SmartCrop.columns($0) } }.value
+            art.crop = art.crop ?? CropInfo()
+            art.crop?.columns = columns
             guard let i = games.firstIndex(where: { $0.id == id }) else { return }
             games[i].art = (games[i].art ?? [:]).merging([Game.sceneKey: art]) { _, new in new }
             return
