@@ -75,28 +75,36 @@ struct RecordingShelf: Identifiable, Equatable {
 // MARK: - The library
 
 struct RecordingsView: View {
+    var body: some View {
+        NavigationStack { RecordingsPage() }
+    }
+}
+
+/// Everything that's been recorded, sorted by game.
+struct RecordingsPage: View {
     @EnvironmentObject var store: AppStore
-    @Environment(\.dismiss) private var dismiss
     @State private var films: [GameRecording] = []
     @State private var looked = false
+    @State private var removing: GameRecording? = nil
 
     var body: some View {
-        NavigationStack {
-            Group {
-                if looked && films.isEmpty { empty } else { list }
-            }
-            .navigationTitle("Recordings")
-            .navigationBarTitleDisplayMode(.inline)
-            .navigationDestination(for: GameRecording.self) { film in
-                RecordingPage(film: film, title: title(film)) { reload() }
-            }
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                }
-            }
+        VStack(spacing: 0) {
+            ConsoleHeader(title: "Media Gallery") { EmptyView() }
+            if looked && films.isEmpty { empty } else { gallery }
+        }
+        .consoleScreen()
+        .navigationDestination(for: GameRecording.self) { film in
+            RecordingPage(film: film, title: title(film)) { reload() }
         }
         .onAppear { reload() }
+        .consoleQuestion("Delete this recording?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+                         message: "A copy you saved to Photos stays there.",
+                         answers: removing.map { film in
+                             [ConsoleAnswer("Delete", role: .destructive) {
+                                 try? film.remove()
+                                 reload()
+                             }]
+                         } ?? [])
     }
 
     private var names: [String: String] {
@@ -114,75 +122,97 @@ struct RecordingsView: View {
     }
 
     private var empty: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "film.stack")
-                .font(.system(size: 44))
-                .foregroundStyle(Color.secondary)
+        VStack(spacing: 10) {
             Text("No recordings yet")
-                .font(.headline)
+                .font(.system(size: 22, weight: .light, design: store.look.design))
             Text("In a game, tap the small house, then Record. Open the menu again and tap Stop when you're done.")
-                .foregroundStyle(Color.secondary)
+                .font(.system(size: 16, design: store.look.design))
+                .foregroundStyle(store.look.dim)
                 .multilineTextAlignment(.center)
         }
         .padding(32)
-        .frame(maxWidth: 420, maxHeight: .infinity)
+        .frame(maxWidth: 440, maxHeight: .infinity)
     }
 
-    private var list: some View {
-        let shelves = RecordingShelf.sort(films, names: names)
-        return List {
-            ForEach(shelves) { shelf in
-                Section(shelf.title) {
-                    ForEach(shelf.films) { film in
-                        NavigationLink(value: film) { RecordingRow(film: film) }
-                    }
-                    .onDelete { spots in
-                        for spot in spots { try? shelf.films[spot].remove() }
-                        reload()
+    private var gallery: some View {
+        let look = store.look
+        return ScrollView {
+            LazyVStack(alignment: .leading, spacing: 30) {
+                ForEach(RecordingShelf.sort(films, names: names)) { shelf in
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text(shelf.title)
+                            .font(.system(size: 18, design: look.design))
+                            .accessibilityAddTraits(.isHeader)
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 156, maximum: 240), spacing: 14, alignment: .topLeading)],
+                                  alignment: .leading, spacing: 18) {
+                            ForEach(shelf.films) { film in
+                                NavigationLink(value: film) { RecordingRow(film: film) }
+                                    .buttonStyle(ConsoleCardButton(radius: 8))
+                                    .contextMenu {
+                                        Button("Delete", role: .destructive) { removing = film }
+                                    }
+                            }
+                        }
                     }
                 }
-            }
-            Section {
-            } footer: {
                 Text("They take up \(ByteCountFormatter.string(fromByteCount: films.reduce(0) { $0 + $1.size }, countStyle: .file)). Recordings are kept inside Launcher 2, so save the ones you love to Photos too.")
+                    .font(.system(size: 13, design: look.design))
+                    .foregroundStyle(look.dim)
             }
+            .padding(.horizontal, Console.edge)
+            .padding(.top, 10)
+            .padding(.bottom, 36)
         }
+        .scrollEdgeEffectHidden(true, for: .all)
     }
 }
 
+/// One recording in the gallery: a picture from it, how long it is, and when it was made.
 struct RecordingRow: View {
+    @EnvironmentObject var store: AppStore
     let film: GameRecording
     @State private var picture: UIImage? = nil
     @State private var length: Double? = nil
 
     var body: some View {
-        HStack(spacing: 12) {
-            ZStack {
-                Color.black
-                if let picture {
-                    Image(uiImage: picture).resizable().scaledToFill()
-                } else {
-                    Image(systemName: "film").foregroundStyle(Color.white.opacity(0.5))
+        let look = store.look
+        VStack(alignment: .leading, spacing: 7) {
+            Color.black
+                .aspectRatio(16 / 9, contentMode: .fit)
+                .overlay {
+                    if let picture { Image(uiImage: picture).resizable().scaledToFill() }
                 }
-            }
-            .frame(width: 96, height: 54)
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-            VStack(alignment: .leading, spacing: 3) {
-                Text(film.began, format: .dateTime.month().day().hour().minute())
-                    .font(.body.weight(.medium))
-                Text([length.map(RecordingRow.clock), film.sizeText].compactMap { $0 }.joined(separator: " · "))
-                    .font(.footnote)
-                    .foregroundStyle(Color.secondary)
-            }
+                .overlay(alignment: .bottomTrailing) {
+                    if let length {
+                        Text(RecordingRow.clock(length))
+                            .font(.system(size: 12, weight: .medium))
+                            .monospacedDigit()
+                            .foregroundStyle(Color.white)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 3)
+                            .background(Capsule().fill(Color.black.opacity(0.7)))
+                            .padding(6)
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            Text(film.began, format: .dateTime.month().day().hour().minute())
+                .font(.system(size: 14, design: look.design))
+                .foregroundStyle(look.ink)
+            Text(film.sizeText)
+                .font(.system(size: 13, design: look.design))
+                .foregroundStyle(look.dim)
+                .padding(.top, -4)
         }
-        .task(id: film.changed) { await look() }
+        .lineLimit(1)
+        .contentShape(Rectangle())
+        .task(id: film.changed) { await load() }
     }
 
     static func clock(_ seconds: Double) -> String {
         Duration.seconds(max(0, seconds.rounded())).formatted(.time(pattern: seconds >= 3600 ? .hourMinuteSecond : .minuteSecond))
     }
 
-    private func look() async {
+    private func load() async {
         let asset = AVURLAsset(url: film.url)
         if let time = try? await asset.load(.duration), time.isNumeric { length = time.seconds }
         let maker = AVAssetImageGenerator(asset: asset)
@@ -214,26 +244,24 @@ struct RecordingPage: View {
     }
 
     var body: some View {
-        List {
+        ConsolePage(title) {
             Section {
                 RecordingPlayer(player: player)
                     .aspectRatio(16 / 9, contentMode: .fit)
-                    .listRowInsets(EdgeInsets())
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             } footer: {
                 Text(film.began.formatted(date: .long, time: .shortened) + " · " + film.sizeText)
             }
             Section {
-                Button { save() } label: { Label(saving ? "Saving…" : "Save to Photos", systemImage: "photo.badge.arrow.down") }
+                Button(saving ? "Saving…" : "Save to Photos") { save() }
                     .disabled(saving)
-                ShareLink(item: film.url) { Label("Share", systemImage: "square.and.arrow.up") }
-                Button { turn() } label: { Label("Turn the video", systemImage: "rotate.right") }
-                Button(role: .destructive) { removing = true } label: { Label("Delete", systemImage: "trash") }
+                ShareLink(item: film.url) { Text("Share") }
+                Button("Turn the Video") { turn() }
+                Button("Delete", role: .destructive) { removing = true }
             } footer: {
                 if let said { Text(said) }
             }
         }
-        .navigationTitle(title)
-        .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             // Heard even with the ringer switched off, like any video
             try? AVAudioSession.sharedInstance().setCategory(.playback)
@@ -242,18 +270,15 @@ struct RecordingPage: View {
             player.pause()
             try? AVAudioSession.sharedInstance().setCategory(.ambient)
         }
-        .confirmationDialog("Delete this recording?", isPresented: $removing, titleVisibility: .visible) {
-            Button("Delete", role: .destructive) {
-                player.replaceCurrentItem(with: nil)
-                do {
-                    try film.remove()
-                    changed()
-                    dismiss()
-                } catch { said = "It couldn't be deleted. " + error.localizedDescription }
-            }
-        } message: {
-            Text("A copy you saved to Photos stays there.")
-        }
+        .consoleQuestion("Delete this recording?", isPresented: $removing, message: "A copy you saved to Photos stays there.",
+                         answers: [ConsoleAnswer("Delete", role: .destructive) {
+                             player.replaceCurrentItem(with: nil)
+                             do {
+                                 try film.remove()
+                                 changed()
+                                 dismiss()
+                             } catch { said = "It couldn't be deleted. " + error.localizedDescription }
+                         }])
     }
 
     private func turn() {

@@ -52,8 +52,14 @@ protocol GameHost: AnyObject {
     /// Whether a game gets the whole app instead of a place beside the launcher, and why. Nil means it runs beside it.
     func wholeApp(_ key: String) -> WholeApps.Why?
     func setWholeApp(_ key: String, _ on: Bool)
-    /// The engine's own pages: the certificate and memory.
-    func setupPages() -> AnyView
+    /// The engine's own settings: rows for running games, or sections for the menu that's over a game.
+    func setupPages(_ part: HostPart) -> AnyView
+}
+
+/// Which of the engine's settings a page shows.
+enum HostPart {
+    case running   // the certificate, memory and how the last game started
+    case menu      // the house button over a game, and what it shows
 }
 
 extension AppStore {
@@ -85,7 +91,7 @@ extension AppStore {
                 try? await Task.sleep(nanoseconds: 12_000_000_000)
                 guard let self, self.launching?.id == id, !host.showing, UIApplication.shared.applicationState == .active else { return }
                 withAnimation(.easeOut(duration: 0.2)) { self.launching = nil }
-                self.show("\(title) started but never showed anything. Try “Give it the whole app” on its page under Games stored inside.", seconds: 10)
+                self.show("\(title) started but never showed anything. Try “Give it the whole app” on its page under Settings › Storage.", seconds: 10)
             } catch {
                 guard let self else { return }
                 self.busy = nil
@@ -176,7 +182,7 @@ extension AppStore {
         do {
             var replaced: HostedGame? = nil
             let new = try await host.add(ipa, over: old?.key) { found in
-                await Ask.yes("Is this the same game?", "The file is “\(found.title)” \(found.version), and it has a different app ID than \(old?.title ?? "this game"). If it's another game, add it from the Games stored inside page.", yes: "It's the same game")
+                await Ask.yes("Is this the same game?", "The file is “\(found.title)” \(found.version), and it has a different app ID than \(old?.title ?? "this game"). If it's another game, add it under Settings › Storage.", yes: "It's the same game")
             } before: { [weak self] game, version in
                 if version.first?.isNumber == true, game.version.first?.isNumber == true,
                    version.compare(game.version, options: .numeric) == .orderedAscending {
@@ -386,7 +392,7 @@ extension AppStore {
             let last = max(settings.savesKept ?? 0, UserDefaults.standard.double(forKey: "SavesReminded"))
             guard savesDue, Date().timeIntervalSince1970 - last > 86_400 else { return }
             UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "SavesReminded")
-            show("Your saves are only inside Launcher 2. Back them up under Settings › Games stored inside.", seconds: 8)
+            show("Your saves are only inside Launcher 2. Back them up under Settings › Saved Data and Game Settings.", seconds: 8)
             return
         }
         let sources = saveSources
@@ -403,7 +409,7 @@ extension AppStore {
             settings.savesKept = Date().timeIntervalSince1970
             if tell { show("Copies of your saves go to “\(settings.saveFolderName ?? "that folder")” after every game.", seconds: 6) }
         } else {
-            show("The copy of your saves couldn't be written to “\(settings.saveFolderName ?? "the folder")”. Check it under Settings › Games stored inside.", seconds: 9)
+            show("The copy of your saves couldn't be written to “\(settings.saveFolderName ?? "the folder")”. Check it under Settings › Saved Data and Game Settings.", seconds: 9)
         }
     }
 

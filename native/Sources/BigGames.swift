@@ -27,11 +27,11 @@ struct StoppedGame {
         if moved { return "\(title) ran out of memory, so from now on it gets the whole app. Press Play to go on from your last save." }
         let what = shown ? "\(title) stopped by itself." : "\(title) stopped while it was starting."
         if crashed, (left ?? .infinity) > 400_000_000 {
-            return what + " It crashed. Settings › Games stored inside › How the last game started shows where."
+            return what + " It crashed. Settings › System › Running Games › How the Last Game Started shows where."
         }
         guard let used, let left else { return what }
         let gigabytes = String(format: "%.1f GB", used / 1_073_741_824)
-        return ranOut ? what + " It had used \(gigabytes) and was almost out of memory. Try “Give it the whole app” on its page under Games stored inside."
+        return ranOut ? what + " It had used \(gigabytes) and was almost out of memory. Try “Give it the whole app” on its page under Settings › Storage."
                       : what + " It had used \(gigabytes) and had more to spare, so memory wasn't the reason."
     }
 }

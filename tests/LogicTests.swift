@@ -22,6 +22,7 @@ struct LogicTests {
         awards()
         bigGames()
         gameFolders()
+        trophies()
         totals()
         storage()
         changesByHand()
@@ -225,6 +226,43 @@ struct LogicTests {
         made = log.settle(back(1100))
         expect(made.count == 1 && made[0].game == "hades" && log.opened?.counted == true, "a slow start wasn't counted: \(made)")
         expect(log.settle(back(1200)).isEmpty, "a slow start was counted twice")
+    }
+
+    // MARK: Trophies
+
+    static func trophies() {
+        // Levels: 60 points each up to 99, 90 up to 199, then 450 and more
+        expect(TrophyLevel.at(0) == TrophyLevel(level: 1, into: 0, span: 60), "no points: \(TrophyLevel.at(0))")
+        expect(TrophyLevel.at(59).level == 1 && TrophyLevel.at(60).level == 2, "60 points should be level 2")
+        expect(TrophyLevel.at(99 * 60).level == 100 && TrophyLevel.at(99 * 60 + 89).level == 100 && TrophyLevel.at(99 * 60 + 90).level == 101, "levels from 100 take 90 points")
+        let two = 99 * 60 + 100 * 90
+        expect(TrophyLevel.at(two).level == 200 && TrophyLevel.at(two + 449).level == 200 && TrophyLevel.at(two + 450).level == 201, "levels from 200 take 450 points")
+        expect(Trophies.span(300) == 900 && Trophies.span(999) == 3600, "the later levels: \(Trophies.span(300)), \(Trophies.span(999))")
+        expect(TrophyLevel.at(50_000_000).level == 999 && TrophyLevel.at(50_000_000).part == 1, "the last level is 999")
+        expect(TrophyLevel.at(-5).level == 1, "less than nothing is level 1")
+
+        // A game's list: its six goals for time played, and one made by hand
+        var mine = Achievement(id: "mine", title: "Mine", tier: .gold, game: "a", custom: true)
+        let all = Achievement.forGame("a") + [mine]
+        func list(_ ids: [String], at: Double = 10) -> TrophySet {
+            TrophySet(id: "a", title: "A", items: all, unlocked: Dictionary(uniqueKeysWithValues: ids.enumerated().map { ($1, Unlock(at: at + Double($0))) }))
+        }
+        let own = Achievement.forGame("a").map(\.id)
+        let none = list([])
+        expect(none.tally.all == 8 && none.tally.earned == 0 && none.tally.percent == 0 && none.hasPlatinum && none.platinum == nil, "nothing earned: \(none.tally)")
+        let first = list([own[0]])
+        expect(first.tally.bronze == 1 && first.tally.points == 15 && first.tally.percent == 4, "one bronze out of 360: \(first.tally)")
+        let most = list(Array(own.dropLast()) + ["mine"])
+        expect(most.platinum == nil && most.tally.percent < 100, "a platinum with one still to do: \(most.tally)")
+        let game = list(own)
+        expect(game.platinum == 15 && game.tally.platinum == 1 && game.tally.percent < 100, "the platinum comes with the game's own list, when the last was earned: \(String(describing: game.platinum)), \(game.tally)")
+        let every = list(own + ["mine"])
+        expect(every.tally.percent == 100 && every.tally.earned == 8 && every.tally.worth == 15 + 15 + 30 + 30 + 90 + 90 + 90 + 300, "everything: \(every.tally)")
+        mine.game = nil
+        let launcher = TrophySet(id: Trophies.launcher, title: "All", items: [mine], unlocked: ["mine": Unlock(at: 1)])
+        expect(!launcher.hasPlatinum && launcher.tally.all == 1 && launcher.tally.percent == 100, "the list for playing in general has no platinum")
+        expect((first.tally + every.tally).earned == 9 && (first.tally + every.tally).all == 16, "adding lists up")
+        expect(TrophyTally().percent == 0 && TrophyTally().part == 0, "an empty list is 0 percent")
     }
 
     // MARK: Games stored inside

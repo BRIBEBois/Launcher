@@ -14,39 +14,51 @@ struct HomeView: View {
         GeometryReader { geo in
             let size = geo.size
             let opening = store.launching != nil
-            // The middle of the whole screen, which isn't the middle of the part clear of the camera and the Home bar
-            let shift = (geo.safeAreaInsets.bottom - geo.safeAreaInsets.top) / 2
-            let rise = opening ? spot.tile.map { geo.frame(in: .global).midY + shift - $0.midY } ?? 0 : 0
             let w = size.width > size.height   // sideways
-            let layout = HomeLayout.make(size: size, shape: store.shape(wide: w), scale: store.cardScale(wide: w),
+            let layout = HomeLayout.make(size: size, shape: store.cardShape(wide: w), scale: store.cardScale(wide: w),
                                          style: store.carousel, spread: store.spread(wide: w))
+            // The middle of the whole screen, which isn't the middle of the part clear of the camera and the Home bar
+            let down = (geo.safeAreaInsets.bottom - geo.safeAreaInsets.top) / 2
+            let across = (geo.safeAreaInsets.trailing - geo.safeAreaInsets.leading) / 2
+            let place = geo.frame(in: .global)
+            let tile = spot.tile ?? place
+            let grow = layout.tiles ? min(230, size.height * 0.46) / max(1, layout.card.height) : 1.04
             ZStack {
                 BackdropView()
                 Color.black.opacity(opening ? 0.6 : 0).ignoresSafeArea()
                 VStack(spacing: 0) {
                     TopBar(showSettings: $showSettings, showAgent: $showAgent)
                         .opacity(opening ? 0 : 1)
-                    Spacer(minLength: 4)
                     if store.games.isEmpty {
+                        Spacer(minLength: 4)
                         EmptyLibrary()
-                    } else {
+                        Spacer(minLength: 4)
+                    } else if layout.tiles {
                         CarouselView(size: size, layout: layout)
-                            .scaleEffect(opening ? 1.04 : 1)
-                            .offset(y: rise)
+                            .scaleEffect(opening ? grow : 1, anchor: UnitPoint(x: (tile.midX - place.minX) / max(1, size.width), y: 0.5))
+                            .offset(x: opening ? place.midX + across - tile.midX : 0, y: opening ? place.midY + down - tile.midY : 0)
+                            .zIndex(1)
+                        InfoPanel(wide: w, hero: true)
+                            .opacity(opening ? 0 : 1)
+                    } else {
+                        Spacer(minLength: 4)
+                        CarouselView(size: size, layout: layout)
+                            .scaleEffect(opening ? grow : 1)
+                            .offset(y: opening ? place.midY + down - tile.midY : 0)
                             .zIndex(1)
                         InfoPanel(wide: layout.wide)
                             .opacity(opening ? 0 : 1)
                             .frame(height: layout.infoHeight, alignment: .top)
                             .padding(.top, layout.wide ? 2 : 14)
+                        Spacer(minLength: 4)
                     }
-                    Spacer(minLength: 4)
                 }
                 .allowsHitTesting(!opening)
                 .onPreferenceChange(ProbeKey.self) { found in
                     if store.launching == nil { spot.tile = found["card"] }
                 }
                 if let game = store.launching {
-                    OpeningWheel(game: game, under: min(layout.card.height * 0.52 + 46, size.height / 2 - 34) + shift)
+                    OpeningWheel(game: game, under: min(layout.card.height * grow * 0.5 + 46, size.height / 2 - 34) + down)
                         .transition(.opacity)
                         .zIndex(2)
                 }
@@ -66,31 +78,25 @@ struct HomeView: View {
             .onAppear { store.noteScreen(size) }
             .onChange(of: size) { _, now in store.noteScreen(now) }
         }
-        .sheet(isPresented: $showSettings) {
+        .ignoresSafeArea(.keyboard)
+        .consoleQuestion(askTitle, isPresented: asking,
+                         message: "The launcher couldn't tell when you stopped. Setting up exact timing on the Playtime page fixes this.",
+                         cancel: nil, answers: askAnswers)
+        .consoleCover(isPresented: $showSettings) {
             SettingsView().environmentObject(store)
         }
-        .sheet(isPresented: $showAgent) {
+        .consoleCover(isPresented: $showAgent) {
             AgentView().environmentObject(store)
         }
-        .sheet(item: $store.editing) { game in
+        .consoleCover(item: $store.editing) { game in
             GameEditor(game: game, isNew: !store.games.contains(where: { $0.id == game.id }))
                 .environmentObject(store)
         }
-        .sheet(item: $store.page) { page in
-            if page == .recordings {
-                RecordingsView().environmentObject(store)
-            } else {
-                PlayView(page: page).environmentObject(store)
+        .consoleCover(item: $store.page) { page in
+            Group {
+                if page == .recordings { RecordingsView() } else { PlayView(page: page) }
             }
-        }
-        .confirmationDialog(askTitle, isPresented: asking, titleVisibility: .visible, presenting: store.askAbout) { s in
-            Button("Yes, about " + PlayText.length(s.length)) { store.answer(s.length / 60) }
-            ForEach([120.0, 60, 30].filter { $0 * 60 < s.length - 600 }, id: \.self) { minutes in
-                Button("More like " + PlayText.length(minutes * 60)) { store.answer(minutes) }
-            }
-            Button("I didn't play it", role: .destructive) { store.answer(nil) }
-        } message: { _ in
-            Text("The launcher couldn't tell when you stopped. Setting up exact timing on the Playtime page fixes this.")
+            .environmentObject(store)
         }
         .onChange(of: phase) { _, now in
             switch now {
@@ -103,6 +109,14 @@ struct HomeView: View {
                 break
             }
         }
+    }
+
+    private var askAnswers: [ConsoleAnswer] {
+        guard let s = store.askAbout else { return [] }
+        let shorter = [120.0, 60, 30].filter { $0 * 60 < s.length - 600 }
+        return [ConsoleAnswer("Yes, about " + PlayText.length(s.length)) { store.answer(s.length / 60) }]
+            + shorter.map { minutes in ConsoleAnswer("More like " + PlayText.length(minutes * 60)) { store.answer(minutes) } }
+            + [ConsoleAnswer("I didn't play it", role: .destructive) { store.answer(nil) }]
     }
 
     private var askTitle: String {
@@ -131,6 +145,7 @@ struct HomeLayout {
     let infoHeight: CGFloat
     let wide: Bool
     var shape: CardShape = .wide
+    var tiles = false   // the row of small tiles, with the picked game filling the rest of the screen
 
     static let topBar: CGFloat = 56
     static let room: CGFloat = 48   // around the cards, for the lift and the shadow
@@ -138,6 +153,11 @@ struct HomeLayout {
     static func make(size: CGSize, shape: CardShape, scale: CGFloat, style: CarouselStyle = .flat,
                      spread: CGFloat = 0.5) -> HomeLayout {
         let wide = size.width > size.height
+        if style == .tiles {
+            let side = (min(size.width, size.height) * 0.215 * scale).rounded(.down)
+            return HomeLayout(card: CGSize(width: side, height: side), carouselHeight: side + 20,
+                              infoHeight: max(0, size.height - topBar - side - 20), wide: wide, shape: .square, tiles: true)
+        }
         let info: CGFloat = wide ? 64 : 150   // one row sideways; title, details and buttons stacked upright
         let gaps: CGFloat = wide ? 12 : 24
         let fit = max(60, size.height - topBar - info - room - gaps)   // the tallest card that still fits
@@ -186,6 +206,7 @@ extension View {
 
 // MARK: - Top bar
 
+/// Games and Media at the left, like tabs, and the launcher's own pages and the clock at the right.
 struct TopBar: View {
     @EnvironmentObject var store: AppStore
     @Binding var showSettings: Bool
@@ -193,67 +214,57 @@ struct TopBar: View {
 
     var body: some View {
         let look = store.look
-        HStack(spacing: store.host == nil ? 11 : 8) {
-            Text(look.capitals ? store.settings.header.uppercased() : store.settings.header)
-                .font(.system(size: look.capitals ? 13 : 17, weight: look.capitals ? .semibold : .medium, design: look.design))
-                .tracking(look.capitals ? 2.5 : 0)
-                .foregroundStyle(look.ink.opacity(look.capitals ? 0.7 : 0.9))
+        HStack(spacing: 20) {
+            Text(store.settings.header)
+                .font(.system(size: 20, weight: .semibold, design: look.design))
+                .foregroundStyle(look.ink)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
-            Spacer()
-            TimelineView(.periodic(from: .now, by: 20)) { context in
-                Text(context.date, format: .dateTime.hour().minute())
-                    .font(.system(size: 15, weight: .semibold, design: look.design))
-                    .monospacedDigit()
-                    .foregroundStyle(look.ink.opacity(0.85))
-            }
-            Button {
-                store.page = .time
-            } label: {
-                Image(systemName: "trophy.fill")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(look.ink.opacity(0.85))
-                    .frame(width: 40, height: 40)
-                    .background(Circle().fill(look.ink.opacity(0.08)))
-            }
-            .accessibilityLabel("Playtime and achievements")
+                .accessibilityAddTraits(.isHeader)
             if store.host != nil {
                 Button {
                     store.page = .recordings
                 } label: {
-                    Image(systemName: "film.stack")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(look.ink.opacity(0.85))
-                        .frame(width: 40, height: 40)
-                        .background(Circle().fill(look.ink.opacity(0.08)))
+                    Text("Media")
+                        .font(.system(size: 20, weight: .regular, design: look.design))
+                        .foregroundStyle(look.ink.opacity(0.6))
+                        .fixedSize()
+                        .frame(height: 44)
+                        .contentShape(Rectangle())
                 }
-                .accessibilityLabel("Recordings")
+                .accessibilityLabel("Media, your recordings")
                 .probe("films")
             }
-            Button {
-                showAgent = true
-            } label: {
-                Image(systemName: "sparkles")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(look.ink.opacity(0.85))
-                    .frame(width: 40, height: 40)
-                    .background(Circle().fill(look.ink.opacity(0.08)))
+            Spacer(minLength: 0)
+            HStack(spacing: 2) {
+                icon("sparkles", "Ask Launcher") { showAgent = true }
+                icon("trophy", "Trophies and playtime") { store.page = .achievements }
+                icon("gearshape", "Settings") { showSettings = true }
             }
-            .accessibilityLabel("Ask Launcher")
-            Button {
-                showSettings = true
-            } label: {
-                Image(systemName: "gearshape.fill")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(look.ink.opacity(0.85))
-                    .frame(width: 40, height: 40)
-                    .background(Circle().fill(look.ink.opacity(0.08)))
+            TimelineView(.periodic(from: .now, by: 20)) { context in
+                Text(context.date, format: .dateTime.hour().minute())
+                    .font(.system(size: 17, weight: .regular, design: look.design))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .fixedSize()
+                    .foregroundStyle(look.ink.opacity(0.9))
             }
-            .accessibilityLabel("Settings")
         }
-        .padding(.horizontal, 20)
-        .padding(.top, 8)
+        .buttonStyle(.plain)
+        .padding(.horizontal, Console.edge)
+        .frame(height: HomeLayout.topBar)
         .probe("topbar")
+    }
+
+    private func icon(_ symbol: String, _ name: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 19, weight: .regular))
+                .foregroundStyle(store.look.ink.opacity(0.9))
+                .frame(width: 42, height: 44)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel(name)
     }
 }
 
@@ -357,12 +368,13 @@ struct CoverCard: View {
     let size: CGSize
     var focused = false
     var cardShape: CardShape? = nil   // defaults to the shape picked in Settings
+    var tile = false                  // in the row of small tiles, which have corners and an outline of their own
 
     var body: some View {
         let look = store.look
         let shown = cardShape ?? store.shownShape
-        let shape = CardOutlineShape(outline: store.outline, radius: CardOutline.cornerRadius,
-                                     circle: shown == .bubble && abs(size.width - size.height) < 1)
+        let shape = CardOutlineShape(outline: tile ? .rounded : store.outline, radius: tile ? size.width * 0.13 : CardOutline.cornerRadius,
+                                     circle: !tile && shown == .bubble && abs(size.width - size.height) < 1)
         ZStack {
             ArtView(game: game, design: look.design)
             if let picture = game.picture(for: shown) {
@@ -373,10 +385,18 @@ struct CoverCard: View {
         .probe("card", focused)
         .clipShape(shape)
         .overlay {
-            shape.stroke(focused ? store.accent.opacity(look.halo == nil ? 0.9 : 1) : Color.white.opacity(0.1),
-                         lineWidth: focused ? (look.halo == nil ? 2.5 : 3) : 1)
+            if tile {
+                // Just clear of the picture, so it reads as an outline round it
+                RoundedRectangle(cornerRadius: size.width * 0.13 + 4, style: .continuous)
+                    .strokeBorder(focused ? store.accent : Color.clear, lineWidth: 2.5)
+                    .padding(-5)
+            } else {
+                shape.stroke(focused ? store.accent.opacity(look.halo == nil ? 0.9 : 1) : Color.white.opacity(0.1),
+                             lineWidth: focused ? (look.halo == nil ? 2.5 : 3) : 1)
+            }
         }
-        .shadow(color: shade(look), radius: focused ? 26 : 10, y: focused ? (look.halo == nil ? 10 : 0) : 6)
+        .shadow(color: tile ? Color.black.opacity(0.35) : shade(look), radius: tile ? 6 : focused ? 26 : 10,
+                y: tile ? 2 : focused ? (look.halo == nil ? 10 : 0) : 6)
     }
 }
 
@@ -443,38 +463,78 @@ struct ArtView: View {
 
 // MARK: - Game info under the carousel
 
+/// The picked game: its name, its time and its buttons. With the row of tiles it fills the rest of the screen, its words
+/// at the lower left over the game's art.
 struct InfoPanel: View {
     @EnvironmentObject var store: AppStore
     let wide: Bool
+    var hero = false
 
     var body: some View {
         let look = store.look
         if let game = store.selectedGame {
             let asking = store.closing == game.id || store.shutting == game.id
-            ZStack {
-                if asking {
-                    closingRow(game, look: look).transition(.opacity.combined(with: .scale(scale: 0.96)))
-                } else {
-                    details(game, look: look).transition(.opacity.combined(with: .scale(scale: 0.96)))
+            if hero {
+                VStack(alignment: .leading, spacing: 0) {
+                    Spacer(minLength: 0)
+                    HStack(alignment: .bottom, spacing: 20) {
+                        ZStack(alignment: .bottomLeading) {
+                            if asking {
+                                closing(game, look: look).transition(.opacity)
+                            } else {
+                                heroDetails(game, look: look).transition(.opacity)
+                            }
+                        }
+                        if wide {
+                            Spacer(minLength: 0)
+                            TrophyCard(game: game).frame(width: 226)
+                        }
+                    }
+                    if !wide { TrophyCard(game: game).padding(.top, 24) }
                 }
+                .padding(.horizontal, Console.edge)
+                .padding(.bottom, wide ? 14 : 12)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                .contentShape(Rectangle())
+                .gesture(swipe)
+                .animation(.easeOut(duration: 0.2), value: asking)
+            } else {
+                ZStack {
+                    if asking {
+                        closing(game, look: look).transition(.opacity.combined(with: .scale(scale: 0.96)))
+                    } else {
+                        details(game, look: look).transition(.opacity.combined(with: .scale(scale: 0.96)))
+                    }
+                }
+                .animation(.spring(duration: 0.3, bounce: 0.12), value: asking)
             }
-            .animation(.spring(duration: 0.3, bounce: 0.12), value: asking)
         }
     }
 
+    /// Over the game's art, a swipe goes to the next game or the one before.
+    private var swipe: some Gesture {
+        DragGesture(minimumDistance: 24).onEnded { value in
+            let x = value.translation.width
+            guard abs(x) > 50, abs(x) > abs(value.translation.height) * 1.5 else { return }
+            store.move(x < 0 ? 1 : -1)
+        }
+    }
+
+    // MARK: Closing
+
     /// Asked right where Close was pressed, in place of the buttons, so nothing pops up over the game's tile.
-    private func closingRow(_ game: Game, look: Look) -> some View {
-        let words = VStack(alignment: wide ? .leading : .center, spacing: wide ? 3 : 8) {
+    private func closing(_ game: Game, look: Look) -> some View {
+        let words = VStack(alignment: wide || hero ? .leading : .center, spacing: wide && !hero ? 3 : 8) {
             Text(store.shutting == nil ? "Close \(game.title)?" : "Closing \(game.title)")
-                .font(.system(size: wide ? 22 : 24, weight: look.weight, design: look.design))
+                .font(.system(size: hero ? 28 : wide ? 22 : 24, weight: look.weight, design: look.design))
                 .foregroundStyle(look.ink)
-                .lineLimit(wide ? 1 : 2)
+                .lineLimit(wide && !hero ? 1 : 2)
                 .minimumScaleFactor(0.7)
-                .multilineTextAlignment(wide ? .leading : .center)
+                .multilineTextAlignment(wide || hero ? .leading : .center)
                 .probe("title")
             Text("Unsaved progress will be lost")
-                .font(.system(size: 13, weight: .medium, design: look.design))
-                .foregroundStyle(look.ink.opacity(look.backdrop == .scene ? 0.75 : 0.55))
+                .font(.system(size: 14, weight: .medium, design: look.design))
+                .foregroundStyle(look.ink.opacity(look.backdrop == .scene ? 0.8 : 0.6))
                 .lineLimit(1)
                 .probe("subtitle")
         }
@@ -483,37 +543,23 @@ struct InfoPanel: View {
                 store.closeInside(game)
             } label: {
                 ZStack {
-                    Text("Close game").opacity(store.shutting == nil ? 1 : 0)
-                    if store.shutting != nil { ProgressView().tint(Color.white) }
+                    Text("Close Game").opacity(store.shutting == nil ? 1 : 0)
+                    if store.shutting != nil { ProgressView().tint(store.accent.isLight ? Color.black : Color.white) }
                 }
-                .font(.system(size: 16, weight: look.weight, design: look.design))
-                .lineLimit(1)
-                .fixedSize()
-                .padding(.horizontal, 24)
-                .padding(.vertical, 12)
-                .background(Capsule().fill(Color(red: 0.80, green: 0.18, blue: 0.22)))
-                .foregroundStyle(Color.white)
             }
+            .buttonStyle(ConsolePill(main: true))
             .probe("closeYes")
             if store.shutting == nil {
-                Button {
-                    store.closing = nil
-                } label: {
-                    Text("Keep open")
-                        .font(.system(size: 16, weight: .semibold, design: look.design))
-                        .lineLimit(1)
-                        .fixedSize()
-                        .padding(.horizontal, 20)
-                        .padding(.vertical, 12)
-                        .background(Capsule().fill(look.ink.opacity(0.1)))
-                        .foregroundStyle(look.ink.opacity(0.85))
-                }
-                .probe("closeNo")
+                Button("Keep Open") { store.closing = nil }
+                    .buttonStyle(ConsolePill())
+                    .probe("closeNo")
             }
         }
         .disabled(store.shutting != nil)
         return Group {
-            if wide {
+            if hero {
+                VStack(alignment: .leading, spacing: 20) { words; answers }
+            } else if wide {
                 HStack(spacing: 22) { words; answers }
                     .frame(maxWidth: 680)
                     .padding(.horizontal, 28)
@@ -522,6 +568,26 @@ struct InfoPanel: View {
                     .padding(.horizontal, 24)
             }
         }
+    }
+
+    // MARK: The game
+
+    private func heroDetails(_ game: Game, look: Look) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(game.title)
+                .font(.system(size: wide ? 32 : 34, weight: look.weight, design: look.design))
+                .foregroundStyle(look.ink)
+                .lineLimit(2)
+                .minimumScaleFactor(0.6)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .probe("title")
+            subtitleLine(game, look: look)
+                .padding(.top, 6)
+            buttons(game, look: look)
+                .padding(.top, wide ? 18 : 22)
+        }
+        .frame(maxWidth: 520, alignment: .leading)
     }
 
     private func details(_ game: Game, look: Look) -> some View {
@@ -562,42 +628,26 @@ struct InfoPanel: View {
 
     private func buttons(_ game: Game, look: Look) -> some View {
         HStack(spacing: 12) {
-            Button {
-                store.launch(game)
-            } label: {
-                Label(game.canPlay ? "Play" : "Set up", systemImage: game.canPlay ? "play.fill" : "link")
-                    .font(.system(size: 16, weight: look.weight, design: look.design))
-                    .padding(.horizontal, 26)
-                    .padding(.vertical, 12)
-                    .background(Capsule().fill(store.accent))
-                    .foregroundStyle(store.accent.isLight ? Color.black.opacity(0.85) : Color.white)
-            }
-            .probe("play")
+            Button(game.canPlay ? "Play Game" : "Set Up") { store.launch(game) }
+                .buttonStyle(ConsolePill(main: true))
+                .probe("play")
             if store.isOpen(game) {
-                Button {
-                    store.askToClose(game)
-                } label: {
-                    Label("Close", systemImage: "xmark")
-                        .font(.system(size: 16, weight: .semibold, design: look.design))
-                        .lineLimit(1)
-                        .fixedSize()
-                        .padding(.horizontal, 18)
-                        .padding(.vertical, 12)
-                        .background(Capsule().fill(look.ink.opacity(0.1)))
-                        .foregroundStyle(look.ink.opacity(0.85))
-                }
-                .accessibilityLabel("Close \(game.title)")
-                .probe("close")
+                Button("Close") { store.askToClose(game) }
+                    .buttonStyle(ConsolePill())
+                    .accessibilityLabel("Close \(game.title)")
+                    .probe("close")
             }
             Button {
                 store.editing = game
             } label: {
-                Image(systemName: "slider.horizontal.3")
-                    .font(.system(size: 16, weight: .semibold))
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 18, weight: .bold))
                     .frame(width: 46, height: 46)
-                    .background(Circle().fill(look.ink.opacity(0.1)))
-                    .foregroundStyle(look.ink.opacity(0.85))
+                    .background(Circle().fill(look.ink.opacity(0.12)))
+                    .foregroundStyle(look.ink)
+                    .contentShape(Circle())
             }
+            .buttonStyle(.plain)
             .accessibilityLabel("Game options")
             .probe("options")
         }
@@ -609,8 +659,8 @@ struct InfoPanel: View {
             store.page = .game(game.id)
         } label: {
             Text(subtitle(game))
-                .font(.system(size: 13, weight: .medium, design: look.design))
-                .foregroundStyle(look.ink.opacity(look.backdrop == .scene ? 0.9 : 0.55))
+                .font(.system(size: hero ? 15 : 13, weight: .medium, design: look.design))
+                .foregroundStyle(look.ink.opacity(look.backdrop == .scene ? 0.9 : 0.6))
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
         }
@@ -628,6 +678,45 @@ struct InfoPanel: View {
             return "Last played " + RelativeDateTimeFormatter().localizedString(for: date, relativeTo: Date())
         }
         return "Ready to play"
+    }
+}
+
+/// How far along the picked game's trophies are. Tap it for the list.
+struct TrophyCard: View {
+    @EnvironmentObject var store: AppStore
+    let game: Game
+
+    var body: some View {
+        let look = store.look
+        let tally = store.trophies(of: game.id)
+        Button {
+            store.page = .trophies(game.id)
+        } label: {
+            VStack(alignment: .leading, spacing: 9) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Trophies")
+                        .font(.system(size: 14, weight: .medium, design: look.design))
+                        .foregroundStyle(look.ink.opacity(0.75))
+                    Spacer(minLength: 8)
+                    Text("\(tally.percent)%")
+                        .font(.system(size: 17, weight: .semibold, design: look.design))
+                        .monospacedDigit()
+                }
+                ConsoleBar(part: tally.part)
+                TrophyCounts(tally: tally, size: 13)
+            }
+            .foregroundStyle(look.ink)
+            .padding(14)
+            .background {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(look.bg.opacity(look.backdrop == .scene ? 0.62 : 0))
+                    .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).fill(look.ink.opacity(0.08)) }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(ConsoleCardButton(radius: 12))
+        .accessibilityLabel("Trophies, \(tally.percent) percent, \(tally.earned) of \(tally.all) earned")
+        .probe("trophies")
     }
 }
 
@@ -738,7 +827,7 @@ struct SceneBackdrop: View {
                         .transition(.asymmetric(insertion: .opacity.combined(with: .scale(scale: 1.04)),
                                                 removal: .opacity.animation(.linear(duration: 0.05).delay(0.5))))
                 }
-                SceneShade(bg: look.bg, wide: size.width > size.height)
+                SceneShade(bg: look.bg, wide: size.width > size.height, tiles: store.carousel == .tiles)
                     .zIndex(.greatestFiniteMagnitude)
             }
             .task(id: wanted(size)) { await load(wanted(size)) }
@@ -770,28 +859,41 @@ struct SceneBackdrop: View {
     }
 }
 
-/// Dark at the top behind the clock, clear round the cards, and dark again from the game's name down.
+/// Dark at the top behind the clock, clear round the cards, and dark again from the game's name down. With the row of
+/// tiles the art shows in the middle, and the words are at the lower left.
 struct SceneShade: View {
     let bg: Color
     let wide: Bool
+    var tiles = false
 
     /// How dark it gets, from the top of the screen (0) to the bottom (1). Upright the game's name can be halfway down;
     /// sideways it's near the bottom.
-    static func stops(wide: Bool) -> [(dark: Double, at: CGFloat)] {
-        wide ? [(0.62, 0), (0.5, 0.13), (0.1, 0.3), (0.18, 0.48), (0.74, 0.64), (0.92, 0.8), (1, 1)]
-             : [(0.62, 0), (0.5, 0.1), (0.1, 0.22), (0.12, 0.34), (0.62, 0.52), (0.8, 0.62), (0.82, 0.78), (0.95, 1)]
+    static func stops(wide: Bool, tiles: Bool = false) -> [(dark: Double, at: CGFloat)] {
+        if tiles {
+            return wide ? [(0.72, 0), (0.6, 0.14), (0.44, 0.34), (0.16, 0.46), (0.3, 0.58), (0.72, 0.8), (0.9, 1)]
+                        : [(0.72, 0), (0.6, 0.08), (0.42, 0.19), (0.04, 0.3), (0.04, 0.48), (0.58, 0.66), (0.84, 0.78), (0.96, 1)]
+        }
+        return wide ? [(0.62, 0), (0.5, 0.13), (0.1, 0.3), (0.18, 0.48), (0.74, 0.64), (0.92, 0.8), (1, 1)]
+                    : [(0.62, 0), (0.5, 0.1), (0.1, 0.22), (0.12, 0.34), (0.62, 0.52), (0.8, 0.62), (0.82, 0.78), (0.95, 1)]
     }
 
-    static func dark(at y: CGFloat, wide: Bool) -> Double {
-        let all = stops(wide: wide)
+    static func dark(at y: CGFloat, wide: Bool, tiles: Bool = false) -> Double {
+        let all = stops(wide: wide, tiles: tiles)
         guard let after = all.firstIndex(where: { $0.at >= y }), after > 0 else { return y <= 0 ? all[0].dark : all[all.count - 1].dark }
         let a = all[after - 1], b = all[after]
         return a.dark + (b.dark - a.dark) * Double((y - a.at) / (b.at - a.at))
     }
 
     var body: some View {
-        LinearGradient(stops: Self.stops(wide: wide).map { .init(color: bg.opacity($0.dark), location: $0.at) },
-                       startPoint: .top, endPoint: .bottom)
+        ZStack {
+            LinearGradient(stops: Self.stops(wide: wide, tiles: tiles).map { .init(color: bg.opacity($0.dark), location: $0.at) },
+                           startPoint: .top, endPoint: .bottom)
+            if tiles && wide {
+                // Behind the game's name, which sits over the art at the left
+                LinearGradient(stops: [.init(color: bg.opacity(0.7), location: 0), .init(color: bg.opacity(0.5), location: 0.28),
+                                       .init(color: bg.opacity(0), location: 0.62)], startPoint: .leading, endPoint: .trailing)
+            }
+        }
     }
 }
 
@@ -830,14 +932,15 @@ struct ToastView: View {
     var body: some View {
         VStack {
             Text(text)
-                .font(.system(size: 14, weight: .medium))
-                .multilineTextAlignment(.center)
+                .font(.system(size: 15, design: store.look.design))
+                .multilineTextAlignment(.leading)
                 .foregroundStyle(Color.white)
                 .padding(.horizontal, 18)
-                .padding(.vertical, 12)
-                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.black.opacity(0.8)))
-                .padding(.horizontal, 24)
-                .padding(.top, 10)
+                .padding(.vertical, 14)
+                .background(ConsoleNotice())
+                .frame(maxWidth: 460)
+                .padding(.horizontal, 20)
+                .padding(.top, 8)
                 .onTapGesture { withAnimation { store.toast = nil } }
             Spacer()
         }
@@ -845,17 +948,28 @@ struct ToastView: View {
     }
 }
 
+/// Behind a message that comes up over everything.
+struct ConsoleNotice: View {
+    var body: some View {
+        RoundedRectangle(cornerRadius: 12, style: .continuous)
+            .fill(Color(hex: "#191d27").opacity(0.97))
+            .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.white.opacity(0.12), lineWidth: 1) }
+            .shadow(color: Color.black.opacity(0.45), radius: 18, y: 6)
+    }
+}
+
 struct BusyView: View {
     let text: String
 
     var body: some View {
-        HStack(spacing: 12) {
-            ProgressView()
-            Text(text).font(.system(size: 15, weight: .semibold))
+        HStack(spacing: 14) {
+            ProgressView().tint(Color.white)
+            Text(text).font(.system(size: 16)).foregroundStyle(Color.white)
         }
         .padding(.horizontal, 22)
-        .padding(.vertical, 16)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(.regularMaterial))
+        .padding(.vertical, 17)
+        .background(ConsoleNotice())
+        .padding(.horizontal, 24)
     }
 }
 
@@ -866,41 +980,36 @@ struct EmptyLibrary: View {
 
     var body: some View {
         let look = store.look
-        VStack(spacing: 14) {
-            Image(systemName: "gamecontroller.fill")
-                .font(.system(size: 44))
-                .foregroundStyle(store.accent)
+        VStack(spacing: 12) {
             Text("No games yet")
-                .font(.system(size: 24, weight: look.weight, design: look.design))
+                .font(.system(size: 30, weight: .light, design: look.design))
                 .foregroundStyle(look.ink)
             Text("Bring in your games from the old launcher's backup file, or add them one by one.")
-                .font(.system(size: 15))
+                .font(.system(size: 16, design: look.design))
                 .multilineTextAlignment(.center)
-                .foregroundStyle(look.ink.opacity(0.65))
+                .foregroundStyle(look.dim)
+                .frame(maxWidth: 420)
                 .padding(.horizontal, 30)
-            Button {
-                let s = store
-                FilePicker.shared.pick([UTType.json, UTType.item]) { url in
-                    Task { await s.importBackup(from: url, removeAfter: true) }
+            HStack(spacing: 12) {
+                Button("Import Backup") {
+                    let s = store
+                    FilePicker.shared.pick([UTType.json, UTType.item]) { url in
+                        Task { await s.importBackup(from: url, removeAfter: true) }
+                    }
                 }
-            } label: {
-                Label("Import backup", systemImage: "square.and.arrow.down")
-                    .font(.system(size: 16, weight: .bold))
-                    .padding(.horizontal, 22)
-                    .padding(.vertical, 12)
-                    .background(Capsule().fill(store.accent))
-                    .foregroundStyle(store.accent.isLight ? Color.black.opacity(0.85) : Color.white)
+                .buttonStyle(ConsolePill(main: true))
+                Button("Add a Game") { store.editing = Game() }
+                    .buttonStyle(ConsolePill())
             }
+            .padding(.top, 14)
             if store.host != nil {
-                Text("To store games inside Launcher 2, open Settings › Games stored inside.")
-                    .font(.system(size: 13))
+                Text("To store games inside Launcher 2, open Settings › Storage.")
+                    .font(.system(size: 14, design: look.design))
                     .multilineTextAlignment(.center)
-                    .foregroundStyle(look.ink.opacity(0.55))
+                    .foregroundStyle(look.dim)
                     .padding(.horizontal, 30)
+                    .padding(.top, 8)
             }
-            Button("Add a game") { store.editing = Game() }
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(look.ink.opacity(0.8))
         }
     }
 }

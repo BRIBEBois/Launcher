@@ -5,12 +5,13 @@ import QuartzCore
 
 /// How the games are laid out on the home screen.
 enum CarouselStyle: String, CaseIterable, Identifiable {
-    case flat, fan, ring
+    case tiles, flat, fan, ring
 
     var id: String { rawValue }
 
     var label: String {
         switch self {
+        case .tiles: return "Tiles"
         case .flat: return "Flat"
         case .fan: return "3D Fan"
         case .ring: return "3D Ring"
@@ -19,7 +20,8 @@ enum CarouselStyle: String, CaseIterable, Identifiable {
 
     var note: String {
         switch self {
-        case .flat: return "A straight row that scrolls."
+        case .tiles: return "Small tiles along the top, with the picked game filling the screen."
+        case .flat: return "A straight row of cards in the middle."
         case .fan: return "The games either side turn to face the middle, like flicking through a shelf of game boxes."
         case .ring: return "The games stand on a wheel that spins round, and it loops back to the first game."
         }
@@ -60,8 +62,8 @@ struct Carousel3D: View {
         let _ = heal(count: n)
         ZStack {
             ForEach(Array(games.enumerated()), id: \.element.id) { index, game in
-                if n <= 16 || abs(Carousel3D.offset(index: index, position: position, count: n, tuning: t)) < 8 {
-                    CoverCard(game: game, size: t.card, focused: game.id == store.selection, cardShape: shape)
+                if n <= 16 || abs(Carousel3D.offset(index: index, position: position, count: n, tuning: t)) < (t.style == .tiles ? 20 : 8) {
+                    CoverCard(game: game, size: t.card, focused: game.id == store.selection, cardShape: shape, tile: t.style == .tiles)
                         .opacity(store.launching == nil || store.launching?.id == game.id ? 1 : 0)   // only the game that's opening stays
                         .contextMenu { CardMenu(game: game, shape: shape) }
                         .onTapGesture { tapped(game) }
@@ -166,7 +168,8 @@ struct Carousel3D: View {
                 let start = dragStart ?? position
                 dragStart = nil
                 let flung = start - value.predictedEndTranslation.width / unit
-                var target = min(max(flung, position - 4), position + 4).rounded()
+                let most: CGFloat = tuning.style == .tiles ? 8 : 4   // tiles are small, so a flick passes more of them
+                var target = min(max(flung, position - most), position + most).rounded()
                 if !wraps {
                     target = min(max(target, 0), CGFloat(max(0, n - 1)))
                 }
@@ -231,9 +234,21 @@ struct Carousel3D: View {
         (wide ? 26 : 16) * (0.4 + 1.2 * spread)
     }
 
+    /// The row of tiles: how big the ones that aren't picked are, the space between them, and the edge they start from.
+    static func tiles(_ t: CarouselTuning) -> (small: CGFloat, gap: CGFloat, edge: CGFloat) {
+        (t.card.width * 0.64, 5 + 10 * t.spread, Console.edge)
+    }
+
+    /// The left edge of the picked tile. From the second game on, the one before it stays in view, to go back to.
+    static func tileLead(_ t: CarouselTuning, position: CGFloat) -> CGFloat {
+        let m = tiles(t)
+        return m.edge + max(0, min(1, position)) * (m.small + m.gap)
+    }
+
     /// How far a swipe moves to go one game along.
     static func unit(_ t: CarouselTuning) -> CGFloat {
         switch t.style {
+        case .tiles: return tiles(t).small + tiles(t).gap
         case .fan: return fan(t).gap
         case .ring: return ring(t).gap
         case .flat: return t.card.width + flatSpacing(wide: t.wide, spread: t.spread)
@@ -245,7 +260,7 @@ struct Carousel3D: View {
         switch style {
         case .ring: return count >= 3
         case .fan: return loop && count >= 3
-        case .flat: return false
+        case .flat, .tiles: return false
         }
     }
 
@@ -270,6 +285,19 @@ struct Carousel3D: View {
         let seam = looped ? Double((CGFloat(count) / 2 - 0.1 - abs(r)) / 0.4) : 1
         var p = Placement()
         switch t.style {
+        case .tiles:
+            // The picked tile is big and the others line up with its top, to its right
+            let m = tiles(t)
+            let full = t.card.width
+            let wide = full - min(1, abs(r)) * (full - m.small)
+            let left: CGFloat
+            if r >= 1 { left = full + m.gap + (r - 1) * (m.small + m.gap) }
+            else if r >= 0 { left = r * (full + m.gap) }
+            else { left = r * (m.small + m.gap) }
+            p.x = tileLead(t, position: position) + left + wide / 2 - t.width / 2
+            p.y = (wide - full) / 2
+            p.scale = wide / max(1, full)
+            p.depth = -Double(abs(r))
         case .ring:
             let m = ring(t)
             let step = m.step * Double.pi / 180                 // the angle between neighbours on the wheel
@@ -366,7 +394,7 @@ struct CarouselPreview: View {
     var body: some View {
         let sideways = wide ?? store.wide
         let screen = CarouselPreview.screen(store, wide: sideways)
-        let layout = HomeLayout.make(size: screen, shape: store.shape(wide: sideways),
+        let layout = HomeLayout.make(size: screen, shape: store.cardShape(wide: sideways),
                                      scale: store.cardScale(wide: sideways), style: store.carousel,
                                      spread: store.spread(wide: sideways))
         let t = store.tuning(layout: layout, width: screen.width)
@@ -381,7 +409,7 @@ struct CarouselPreview: View {
                     ZStack {
                         ForEach(Array(games.enumerated()), id: \.element.id) { index, game in
                             if abs(Carousel3D.offset(index: index, position: CGFloat(middle), count: n, tuning: t)) < 7 {
-                                CoverCard(game: game, size: t.card, focused: index == middle, cardShape: t.shape)
+                                CoverCard(game: game, size: t.card, focused: index == middle, cardShape: t.shape, tile: t.style == .tiles)
                                     .modifier(CarouselPlacement(position: CGFloat(middle), index: index, count: n,
                                                                 tuning: t))
                             }

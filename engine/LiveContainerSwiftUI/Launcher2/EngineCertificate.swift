@@ -3,6 +3,7 @@ import UniformTypeIdentifiers
 
 /// The certificate games inside are signed with. It has to be the one Launcher 2 itself was signed with.
 struct CertificatePage: View {
+    @EnvironmentObject var store: AppStore
     private enum Note: Equatable {
         case good(String), bad(String)
     }
@@ -17,27 +18,28 @@ struct CertificatePage: View {
     @State private var removing = false
 
     var body: some View {
-        Form {
+        ConsolePage("Certificate") {
             Section {
                 LabeledContent("Certificate") {
-                    Text(added ? "Added" : "None yet").foregroundStyle(added ? Color.green : Color.orange)
+                    Text(added ? "Added" : "None yet").foregroundStyle(added ? store.look.dim : store.look.warn)
                 }
-                if let expires { LabeledContent("Works until", value: expires.formatted(date: .abbreviated, time: .omitted)) }
-                Button {
+                if let expires { LabeledContent("Works Until", value: expires.formatted(date: .abbreviated, time: .omitted)) }
+                Button(added ? "Choose Another .p12 File" : "Choose the .p12 File") {
                     FilePicker.shared.pick([UTType(filenameExtension: "p12") ?? .data, .data]) { read($0) }
-                } label: {
-                    Label(added ? "Choose another .p12 file" : "Choose the .p12 file", systemImage: "doc.badge.plus")
                 }
             } footer: {
                 Text("It has to be the certificate you signed Launcher 2 with. FlareStore keeps its own in Files, under On My iPhone › FlareStore › Certs.")
             }
             if picked != nil {
                 Section {
-                    SecureField("Its password", text: $password)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .onSubmit { add() }
-                    Button("Add this certificate") { add() }
+                    LabeledContent("Password") {
+                        SecureField("Its password", text: $password)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .foregroundStyle(store.look.ink)
+                            .onSubmit { add() }
+                    }
+                    Button("Add This Certificate") { add() }
                 } header: {
                     Text(pickedName)
                 } footer: {
@@ -47,29 +49,27 @@ struct CertificatePage: View {
             if let note {
                 Section {
                     switch note {
-                    case .good(let text): Label(text, systemImage: "checkmark.circle.fill").foregroundStyle(Color.green)
-                    case .bad(let text): Label(text, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Color.orange)
+                    case .good(let text): Text(text).foregroundStyle(store.look.good)
+                    case .bad(let text): Text(text).foregroundStyle(store.look.warn)
                     }
                 }
             }
             if added {
                 Section {
-                    Button(testing ? "Testing…" : "Test it") { test() }.disabled(testing)
+                    Button(testing ? "Testing…" : "Test It") { test() }.disabled(testing)
                     Button("Remove it from Launcher 2", role: .destructive) { removing = true }
                 }
             }
         }
-        .navigationTitle("Certificate")
-        .navigationBarTitleDisplayMode(.inline)
         .onAppear { refresh() }
-        .confirmationDialog("Games inside can't open without a certificate. They and their saves stay.", isPresented: $removing, titleVisibility: .visible) {
-            Button("Remove it", role: .destructive) {
-                try? LCSharedUtils.strataRemoveSigningIdentity()
-                forgetOlder()
-                note = nil
-                refresh()
-            }
-        }
+        .consoleQuestion("Remove the certificate from Launcher 2?", isPresented: $removing,
+                         message: "Games inside can't open without a certificate. They and their saves stay.",
+                         answers: [ConsoleAnswer("Remove It", role: .destructive) {
+                             try? LCSharedUtils.strataRemoveSigningIdentity()
+                             forgetOlder()
+                             note = nil
+                             refresh()
+                         }])
     }
 
     private func refresh() {
@@ -132,7 +132,7 @@ struct CertificatePage: View {
         password = ""
         refresh()
         guard added else {
-            note = .bad("The certificate couldn't be kept on this iPhone. The page Check the signing shows what's missing.")
+            note = .bad("The certificate couldn't be kept on this iPhone. Settings › System › Running Games › Check the Signing shows what's missing.")
             return
         }
         test()
@@ -163,6 +163,7 @@ struct CertificatePage: View {
 
 /// How Launcher 2 was signed, in one list that's easy to send as a picture.
 struct SigningPage: View {
+    @EnvironmentObject var store: AppStore
     private struct Line: Identifiable {
         var id: String
         var value: String
@@ -173,23 +174,23 @@ struct SigningPage: View {
     @State private var copied = false
 
     var body: some View {
-        Form {
+        ConsolePage("Check the Signing") {
             Section {
                 ForEach(lines) { line in
                     LabeledContent(line.id) {
-                        Text(line.value).foregroundStyle(line.good.map { $0 ? Color.green : Color.orange } ?? Color.secondary)
+                        Text(line.value).foregroundStyle(line.good == false ? store.look.warn : store.look.dim)
                     }
                 }
             } footer: {
                 Text("If a game won't open, a picture of this page shows what the signing left out.")
             }
-            Button(copied ? "Copied" : "Copy this list") {
-                UIPasteboard.general.string = lines.map { "\($0.id): \($0.value)" }.joined(separator: "\n")
-                copied = true
+            Section {
+                Button(copied ? "Copied" : "Copy This List") {
+                    UIPasteboard.general.string = lines.map { "\($0.id): \($0.value)" }.joined(separator: "\n")
+                    copied = true
+                }
             }
         }
-        .navigationTitle("Check the signing")
-        .navigationBarTitleDisplayMode(.inline)
         .onAppear { lines = check() }
     }
 

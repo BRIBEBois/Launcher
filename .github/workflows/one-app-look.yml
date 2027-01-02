@@ -1,11 +1,10 @@
 name: One app look
 
-# The PS5 style look on its own, in two iPhone simulators, with pictures of it in the log
+# The PS5 style home screen and pages on their own, in two iPhone simulators, with pictures of them in the log
 on:
   push:
     branches: [claude/one-app-next]
-    paths: ['native/Sources/Views.swift', 'native/Sources/Model.swift', 'native/Sources/Images.swift', 'native/Sources/Art.swift',
-            'native/Sources/Editors.swift', 'tests/AppTests.swift', '.github/workflows/one-app-look.yml']
+    paths: ['native/Sources/**', 'tests/AppTests.swift', '.github/workflows/one-app-look.yml']
 
 permissions:
   contents: read
@@ -20,7 +19,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [macos-15, macos-26]   # whichever comes free first
-        only: [opening]            # or look: every card shape and size
+        only: [pages]              # or look: every card shape and size, or opening: pressing Play
     name: ${{ matrix.only }} (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
@@ -61,6 +60,6 @@ jobs:
           mkdir -p small
           for f in results/shots/*.png; do
             n="$(basename "$f" .png)"
-            sips -s format jpeg -s formatOptions 70 -Z 1400 "$f" --out "small/$n.jpg" > /dev/null 2>&1 || continue
+            sips -s format jpeg -s formatOptions 62 -Z 1150 "$f" --out "small/$n.jpg" > /dev/null 2>&1 || continue
             echo "PICTURE $n $(base64 -i "small/$n.jpg" | tr -d '\n')"
           done

@@ -3,11 +3,12 @@ import Charts
 
 // MARK: - The playtime screen
 
-/// Which part of the playtime screen to open.
+/// Which part of the trophies and playtime pages to open.
 enum PlayPage: Identifiable, Equatable {
     case time
     case achievements
     case game(String)
+    case trophies(String) // one game's
     case recordings       // gameplay recorded in games stored inside
 
     var id: String {
@@ -15,6 +16,7 @@ enum PlayPage: Identifiable, Equatable {
         case .time: return "time"
         case .achievements: return "achievements"
         case .game(let game): return "game-" + game
+        case .trophies(let game): return "trophies-" + game
         case .recordings: return "recordings"
         }
     }
@@ -22,6 +24,8 @@ enum PlayPage: Identifiable, Equatable {
 
 enum PlayRoute: Hashable {
     case game(String)
+    case trophies(String)   // a game's list, or Trophies.launcher
+    case trophy(String)     // one of them
     case session(String)
     case focus
 }
@@ -29,48 +33,83 @@ enum PlayRoute: Hashable {
 struct PlayView: View {
     @EnvironmentObject var store: AppStore
     @Environment(\.dismiss) private var dismiss
+    let page: PlayPage
     @State private var achievements: Bool
-    @State private var path: [PlayRoute]
+    @State private var editing: Achievement? = nil
 
     init(page: PlayPage) {
-        var start: [PlayRoute] = []
-        if case .game(let id) = page { start = [.game(id)] }
+        self.page = page
         _achievements = State(initialValue: page == .achievements)
-        _path = State(initialValue: start)
     }
 
     var body: some View {
-        NavigationStack(path: $path) {
+        NavigationStack {
             Group {
-                if achievements {
-                    AchievementsPage()
-                } else {
-                    TimePage()
+                // One game's page opened from the home screen goes straight back to it
+                switch page {
+                case .game(let id): GameTimePage(gameID: id)
+                case .trophies(let id): GameTrophiesPage(id: id)
+                default: both
                 }
             }
-            .navigationTitle(achievements ? "Achievements" : "Playtime")
-            .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(for: PlayRoute.self) { route in
                 switch route {
                 case .game(let id): GameTimePage(gameID: id)
+                case .trophies(let id): GameTrophiesPage(id: id)
+                case .trophy(let id): TrophyPage(id: id)
                 case .session(let id): SessionPage(sessionID: id)
                 case .focus: FocusGuide()
                 }
             }
-            .toolbar {
-                ToolbarItem(placement: .principal) {
-                    Picker("Show", selection: $achievements) {
-                        Text("Playtime").tag(false)
-                        Text("Achievements").tag(true)
-                    }
-                    .pickerStyle(.segmented)
-                    .frame(width: 236)
+        }
+    }
+
+    private var both: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 22) {
+                Button {
+                    dismiss()
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 19, weight: .medium))
+                        .frame(width: 36, height: 44)
+                        .contentShape(Rectangle())
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                }
+                .accessibilityLabel("Back")
+                .padding(.trailing, -10)
+                tab("Trophies", on: achievements) { achievements = true }
+                tab("Playtime", on: !achievements) { achievements = false }
+                Spacer(minLength: 0)
+            }
+            .buttonStyle(.plain)
+            .padding(.leading, 10)
+            .frame(height: 56)
+            if achievements {
+                AchievementsPage(editing: $editing)
+            } else {
+                TimePage()
             }
         }
+        .consoleScreen()
+        .consoleCover(item: $editing) { item in
+            AchievementEditor(item: item, isNew: !store.play.custom.contains(where: { $0.id == item.id }))
+                .environmentObject(store)
+        }
+    }
+
+    private func tab(_ name: String, on: Bool, _ pick: @escaping () -> Void) -> some View {
+        Button {
+            withAnimation(.easeOut(duration: 0.16)) { pick() }
+        } label: {
+            Text(name)
+                .font(.system(size: 24, weight: .light, design: store.look.design))
+                .foregroundStyle(store.look.ink.opacity(on ? 1 : 0.45))
+                .lineLimit(1)
+                .fixedSize()
+                .frame(height: 44)
+                .contentShape(Rectangle())
+        }
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 
@@ -83,18 +122,20 @@ struct TimePage: View {
         let log = store.play
         let days = log.lastDays(7)
         let week = days.reduce(0) { $0 + $1.seconds }
-        List {
-            Section {
-                StatRow(stats: [Stat("Today", PlayText.short(days.last?.seconds ?? 0)),
-                                Stat("Last 7 days", PlayText.short(week)),
-                                Stat("All time", PlayText.short(log.total(nil)))])
-                if week > 0 {
-                    WeekChart(days: days, colour: store.accent)
+        ConsoleScroll {
+            ConsoleRows {
+                Section {
+                    StatRow(stats: [Stat("Today", PlayText.short(days.last?.seconds ?? 0)),
+                                    Stat("Last 7 Days", PlayText.short(week)),
+                                    Stat("All Time", PlayText.short(log.total(nil)))])
+                    if week > 0 {
+                        WeekChart(days: days, colour: store.accent)
+                    }
                 }
+                if !log.unknown.isEmpty { unknown(log.unknown) }
+                games(log.ranking())
+                timing
             }
-            if !log.unknown.isEmpty { unknown(log.unknown) }
-            games(log.ranking())
-            timing
         }
     }
 
@@ -103,7 +144,7 @@ struct TimePage: View {
         return Section("Games") {
             if ranking.isEmpty {
                 Text("Play a game from the launcher and its time shows up here.")
-                    .foregroundStyle(Color.secondary)
+                    .foregroundStyle(store.look.dim)
             }
             ForEach(ranking, id: \.game) { row in
                 NavigationLink(value: PlayRoute.game(row.game)) {
@@ -121,21 +162,22 @@ struct TimePage: View {
                     ForEach(store.games) { game in
                         Button(game.title) { store.assign(s.id, to: game.id) }
                     }
-                    Button("Not a game", role: .destructive) { store.assign(s.id, to: nil) }
+                    Button("Not a Game", role: .destructive) { store.assign(s.id, to: nil) }
                 } label: {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(PlayText.when(s.start))
-                                .foregroundStyle(Color.primary)
                             Text(PlayText.length(s.length))
-                                .font(.caption)
-                                .foregroundStyle(Color.secondary)
+                                .font(.system(size: 13, design: store.look.design))
+                                .foregroundStyle(store.look.dim)
                         }
                         Spacer()
-                        Text("Pick the game")
-                        Image(systemName: "chevron.up.chevron.down")
-                            .font(.caption)
+                        Text("Pick the game").foregroundStyle(store.look.dim)
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(store.look.dim)
                     }
+                    .foregroundStyle(store.look.ink)
                 }
             }
         } header: {
@@ -149,11 +191,8 @@ struct TimePage: View {
         let on = store.play.focusWorks
         return Section {
             NavigationLink(value: PlayRoute.focus) {
-                HStack {
-                    Label("Exact timing", systemImage: "timer")
-                    Spacer()
-                    Text(on ? "On" : "Set up")
-                        .foregroundStyle(on ? Color.secondary : Color.orange)
+                LabeledContent("Exact Timing") {
+                    Text(on ? "On" : "Set up").foregroundStyle(on ? store.look.dim : store.look.warn)
                 }
             }
         } footer: {
@@ -185,11 +224,11 @@ struct StatRow: View {
             ForEach(stats) { stat in
                 VStack(alignment: .leading, spacing: 3) {
                     Text(stat.label)
-                        .font(.caption)
-                        .foregroundStyle(Color.secondary)
+                        .font(.system(size: 14, design: store.look.design))
+                        .foregroundStyle(store.look.dim)
                         .lineLimit(1)
                     Text(stat.value)
-                        .font(.system(size: 21, weight: .bold, design: store.look.design))
+                        .font(.system(size: 25, weight: .light, design: store.look.design))
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
                 }
@@ -197,12 +236,12 @@ struct StatRow: View {
                 .accessibilityElement(children: .combine)
             }
         }
-        .padding(.vertical, 6)
     }
 }
 
 /// Time on each of the last seven days. Tap or drag along it to read a day.
 struct WeekChart: View {
+    @EnvironmentObject var store: AppStore
     let days: [PlayLog.Day]
     let colour: Color
     @State private var picked: Date? = nil
@@ -218,8 +257,8 @@ struct WeekChart: View {
         let unit: Double = hours ? 3600 : 60
         VStack(alignment: .leading, spacing: 10) {
             Text(caption)
-                .font(.caption)
-                .foregroundStyle(Color.secondary)
+                .font(.system(size: 14, design: store.look.design))
+                .foregroundStyle(store.look.dim)
             Chart(days) { day in
                 BarMark(x: .value("Day", day.date, unit: .day),
                         y: .value(hours ? "Hours" : "Minutes", day.seconds / unit),
@@ -237,7 +276,7 @@ struct WeekChart: View {
             }
             .chartYAxis {
                 AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) { value in
-                    AxisGridLine().foregroundStyle(Color.secondary.opacity(0.18))
+                    AxisGridLine().foregroundStyle(store.look.hair)
                     AxisValueLabel {
                         if let v = value.as(Double.self) {
                             Text(PlayText.number(v) + (hours ? " h" : " min"))
@@ -277,7 +316,7 @@ struct GameThumb: View {
             }
         }
         .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: size * 0.22, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: size * 0.13, style: .continuous))
         .accessibilityHidden(true)
     }
 }
@@ -297,22 +336,13 @@ struct GameTimeRow: View {
                         .lineLimit(1)
                     Spacer(minLength: 0)
                     Text(PlayText.length(seconds))
-                        .font(.subheadline)
-                        .foregroundStyle(Color.secondary)
+                        .foregroundStyle(store.look.dim)
                         .lineLimit(1)
                         .fixedSize()
                 }
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(Color.secondary.opacity(0.15))
-                        Capsule().fill(store.accent).frame(width: max(6, geo.size.width * share))
-                    }
-                }
-                .frame(height: 6)
-                .accessibilityHidden(true)
+                ConsoleBar(part: share)
             }
         }
-        .padding(.vertical, 3)
     }
 }
 
@@ -324,75 +354,59 @@ struct GameTimePage: View {
 
     var body: some View {
         let log = store.play
+        let look = store.look
         let goes = log.sittings(gameID)
         let sessions = Array(log.sessions.filter { $0.game == gameID }.suffix(60).reversed())
         let days = log.lastDays(7, game: gameID)
         let title = store.title(of: gameID) ?? "Removed game"
-        List {
+        ConsolePage(title, game: gameID) {
             Section {
-                HStack(spacing: 16) {
-                    GameThumb(id: gameID, size: 64)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(title)
-                            .font(.headline)
-                            .lineLimit(2)
-                        Text(PlayText.length(log.total(gameID)))
-                            .font(.system(size: 26, weight: .bold, design: store.look.design))
-                    }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Time Played")
+                        .font(.system(size: 14, design: look.design))
+                        .foregroundStyle(look.dim)
+                    Text(PlayText.length(log.total(gameID)))
+                        .font(.system(size: 34, weight: .light, design: look.design))
                 }
-                .padding(.vertical, 4)
-                StatRow(stats: [Stat("Last time", goes.last.map { PlayText.short($0.length) } ?? "–"),
+                StatRow(stats: [Stat("Last Time", goes.last.map { PlayText.short($0.length) } ?? "–"),
                                 Stat("Longest", goes.map(\.length).max().map(PlayText.short) ?? "–"),
-                                Stat("Days played", "\(log.days(gameID).count)")])
+                                Stat("Days Played", "\(log.days(gameID).count)")])
                 if days.contains(where: { $0.seconds > 0 }) {
                     WeekChart(days: days, colour: store.accent)
                 }
                 if log.missingFromFocus(gameID) {
-                    Label("The last time is an estimate. Check that \(title) is in your Focus, so it's timed exactly.", systemImage: "timer")
-                        .font(.footnote)
-                        .foregroundStyle(Color.secondary)
+                    Text("The last time is an estimate. Check that \(title) is in your Focus, so it's timed exactly.")
+                        .font(.system(size: 14, design: look.design))
+                        .foregroundStyle(look.dim)
                 }
                 if let before = log.earlier[gameID], before > 0 {
-                    HStack {
-                        Text("Before the launcher")
-                        Spacer()
-                        Text(PlayText.length(before)).foregroundStyle(Color.secondary)
-                    }
+                    LabeledContent("Before the Launcher", value: PlayText.length(before))
                 }
-            }
-            if let game = store.games.first(where: { $0.id == gameID }) {
-                Section("Achievements") {
-                    ForEach(store.achievements.filter { $0.game == gameID }) { item in
-                        AchievementRow(item: item)
+                if store.games.contains(where: { $0.id == gameID }) {
+                    let tally = store.trophies(of: gameID)
+                    NavigationLink(value: PlayRoute.trophies(gameID)) {
+                        LabeledContent("Trophies", value: "\(tally.earned) of \(tally.all)")
                     }
-                    AwardNote(game: game)
                 }
             }
             Section {
                 if sessions.isEmpty {
-                    Text("Nothing yet").foregroundStyle(Color.secondary)
+                    Text("Nothing yet").foregroundStyle(look.dim)
                 }
                 ForEach(sessions) { s in
                     NavigationLink(value: PlayRoute.session(s.id)) {
-                        HStack {
-                            Text(PlayText.when(s.start))
-                            Spacer()
-                            Text((s.exact ? "" : "about ") + PlayText.length(s.length))
-                                .foregroundStyle(Color.secondary)
-                        }
+                        LabeledContent(PlayText.when(s.start), value: (s.exact ? "" : "about ") + PlayText.length(s.length))
+                    }
+                    .contextMenu {
+                        Button("Remove This", role: .destructive) { store.assign(s.id, to: nil) }
                     }
                 }
-                .onDelete { offsets in
-                    for i in offsets { store.assign(sessions[i].id, to: nil) }
-                }
             } header: {
-                Text("When you played")
+                Text("When You Played")
             } footer: {
-                if !sessions.isEmpty { Text("Tap one to correct it, or swipe to remove it.") }
+                if !sessions.isEmpty { Text("Tap one to correct or remove it.") }
             }
         }
-        .navigationTitle(title)
-        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -403,34 +417,30 @@ struct SessionPage: View {
     let sessionID: String
 
     var body: some View {
-        if let s = store.play.sessions.first(where: { $0.id == sessionID }) {
-            Form {
+        ConsolePage("Correct the Time") {
+            if let s = store.play.sessions.first(where: { $0.id == sessionID }) {
                 Section {
                     LabeledContent("Started", value: PlayText.when(s.start))
-                    Stepper(value: minutes(s), in: 1...1440, step: 5) {
-                        LabeledContent("Played for", value: PlayText.length(s.length))
-                    }
-                    Picker("Game", selection: game(s)) {
-                        if !store.games.contains(where: { $0.id == s.game }) {
-                            Text(store.title(of: s.game) ?? "Not sure").tag(s.game)
-                        }
-                        ForEach(store.games) { Text($0.title).tag($0.id) }
-                    }
+                    ConsoleStepper("Played For", value: minutes(s), in: 1...1440, step: 5) { PlayText.length($0 * 60) }
+                    ConsoleChoice("Game", value: game(s), options: choices(s))
                 } footer: {
                     Text(s.exact ? "Timed exactly." : "Worked out from when you came back to the launcher.")
                 }
                 Section {
-                    Button("Remove this", role: .destructive) {
+                    Button("Remove This", role: .destructive) {
                         dismiss()
                         store.assign(sessionID, to: nil)
                     }
                 }
+            } else {
+                Section { Text("This was removed.").foregroundStyle(store.look.dim) }
             }
-            .navigationTitle("Correct the time")
-            .navigationBarTitleDisplayMode(.inline)
-        } else {
-            Text("This was removed.").foregroundStyle(Color.secondary)
         }
+    }
+
+    private func choices(_ s: PlaySession) -> [(value: String, label: String)] {
+        let missing = store.games.contains { $0.id == s.game } ? [] : [(value: s.game, label: store.title(of: s.game) ?? "Not sure")]
+        return missing + store.games.map { (value: $0.id, label: $0.title) }
     }
 
     private func minutes(_ s: PlaySession) -> Binding<Double> {
@@ -451,51 +461,45 @@ struct FocusGuide: View {
 
     var body: some View {
         let log = store.play
+        let look = store.look
         let on = log.focusWorks
-        List {
+        ConsolePage("Exact Timing") {
             Section {
-                HStack(spacing: 14) {
-                    Image(systemName: on ? "checkmark.circle.fill" : "circle.dashed")
-                        .font(.system(size: 28))
-                        .foregroundStyle(on ? Color.green : Color.secondary)
+                HStack(spacing: 16) {
+                    Image(systemName: on ? "checkmark.circle" : "circle.dashed")
+                        .font(.system(size: 30, weight: .light))
+                        .foregroundStyle(on ? look.ink : look.dim)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(on ? "Exact timing is on" : log.signalCount > 0 ? "Almost there" : "Not set up yet")
-                            .font(.headline)
+                            .font(.system(size: 19, weight: .medium, design: look.design))
                         Text(status(log))
-                            .font(.subheadline)
-                            .foregroundStyle(Color.secondary)
+                            .font(.system(size: 15, design: look.design))
+                            .foregroundStyle(look.dim)
                     }
                 }
-                .padding(.vertical, 4)
             } footer: {
                 Text("A Focus can turn on by itself when a game opens and off when you leave it. Launcher 2 listens for that to time your games. It doesn't use Shortcuts and it doesn't change your games.")
             }
-            Section("Once, in the Settings app") {
+            Section("Once, in iPhone's Settings App") {
                 GuideStep(1, "Make a Focus", "Settings, Focus, the + at the top, Custom. Call it Playing.")
                 GuideStep(2, "Keep your notifications", "In its People and Apps, choose Silence Notifications From and leave the list empty, so nothing gets silenced.")
                 GuideStep(3, "Add your games", "Tap Add Schedule, then App, and pick a game. Do this for each one.")
                 GuideStep(4, "Add Launcher 2", "Under Focus Filters tap Add Filter, choose Launcher 2, switch on Track playtime and tap Add.")
                 GuideStep(5, "Keep it to this iPhone", "Back on the main Focus page, turn off Share Across Devices. Otherwise games on your other devices count here too.")
-                Button {
-                    openFocusSettings()
-                } label: {
-                    Label("Open Focus settings", systemImage: "gear")
-                }
+                Button("Open Focus Settings") { openFocusSettings() }
             }
-            Section("Then try it") {
+            Section("Then Try It") {
                 Text("Open a game from the launcher, wait half a minute and come back. This page should then say exact timing is on.")
+                    .font(.system(size: 15, design: look.design))
+                    .foregroundStyle(look.dim)
             }
-            Section {
-                DisclosureGroup("Details") {
-                    LabeledContent("Signals so far", value: "\(log.signalCount)")
-                    LabeledContent("Latest", value: log.lastSignal.map { ($0.on ? "Opened, " : "Closed, ") + PlayText.when($0.at) } ?? "None")
-                    LabeledContent("Heard by", value: log.lastSignal.map { $0.by == "app" ? "The app" : "Its extension" } ?? "–")
-                    LabeledContent("Passed on by", value: FocusMailbox.link)
-                }
+            Section("Details") {
+                LabeledContent("Signals So Far", value: "\(log.signalCount)")
+                LabeledContent("Latest", value: log.lastSignal.map { ($0.on ? "Opened, " : "Closed, ") + PlayText.when($0.at) } ?? "None")
+                LabeledContent("Heard By", value: log.lastSignal.map { $0.by == "app" ? "The app" : "Its extension" } ?? "–")
+                LabeledContent("Passed On By", value: FocusMailbox.link)
             }
         }
-        .navigationTitle("Exact timing")
-        .navigationBarTitleDisplayMode(.inline)
     }
 
     private func status(_ log: PlayLog) -> String {
@@ -516,6 +520,7 @@ struct FocusGuide: View {
 }
 
 struct GuideStep: View {
+    @EnvironmentObject var store: AppStore
     let number: Int
     let title: String
     let text: String
@@ -527,19 +532,19 @@ struct GuideStep: View {
     }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 14) {
+        let look = store.look
+        HStack(alignment: .top, spacing: 16) {
             Text("\(number)")
-                .font(.system(size: 14, weight: .bold))
-                .frame(width: 26, height: 26)
-                .background(Circle().fill(Color.secondary.opacity(0.18)))
+                .font(.system(size: 19, weight: .light, design: look.design))
+                .foregroundStyle(look.dim)
+                .frame(width: 18)
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.headline)
+                Text(title)
                 Text(text)
-                    .font(.subheadline)
-                    .foregroundStyle(Color.secondary)
+                    .font(.system(size: 15, design: look.design))
+                    .foregroundStyle(look.dim)
             }
         }
-        .padding(.vertical, 3)
         .accessibilityElement(children: .combine)
     }
 }

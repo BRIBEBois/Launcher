@@ -60,13 +60,19 @@ final class AppStore: ObservableObject {
         wearNewLook()
     }
 
-    /// The PS5 style look goes on by itself once, the first time a build that has it opens. After that, whatever look is
-    /// picked stays.
+    /// The PS5 style goes on by itself once, the first time a build that has it opens: the look, and the row of tiles.
+    /// After that, whatever is picked stays.
     private func wearNewLook() {
-        let key = "Launcher2WorePS5Style"
-        guard !UserDefaults.standard.bool(forKey: key) else { return }
-        UserDefaults.standard.set(true, forKey: key)
-        apply(Look.named("ps5"))
+        func once(_ key: String, _ work: () -> Void) {
+            guard !UserDefaults.standard.bool(forKey: key) else { return }
+            UserDefaults.standard.set(true, forKey: key)
+            work()
+        }
+        once("Launcher2WorePS5Style") { apply(Look.named("ps5")) }
+        once("Launcher2WorePS5Home") {
+            apply(Look.named("ps5"))
+            settings.carousel = CarouselStyle.tiles.rawValue
+        }
     }
 
     var look: Look { Look.named(settings.look) }
@@ -103,8 +109,11 @@ final class AppStore: ObservableObject {
         CGFloat(min(max((wide ? settings.spreadSideways : nil) ?? settings.spread ?? 0.5, 0), 1))
     }
 
+    /// The shape the cards have: the picked one, or square for the row of tiles.
+    func cardShape(wide: Bool) -> CardShape { carousel == .tiles ? .square : shape(wide: wide) }
+
     /// The card shape, size and spacing for the way the phone is held now.
-    var shownShape: CardShape { shape(wide: wide) }
+    var shownShape: CardShape { cardShape(wide: wide) }
     var cardScale: CGFloat { cardScale(wide: wide) }
     var spread: CGFloat { spread(wide: wide) }
 

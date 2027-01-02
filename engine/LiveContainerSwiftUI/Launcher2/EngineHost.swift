@@ -97,7 +97,12 @@ final class EngineHost: GameHost {
 #endif
     }
 
-    func setupPages() -> AnyView { AnyView(EnginePages()) }
+    func setupPages(_ part: HostPart) -> AnyView {
+        switch part {
+        case .running: return AnyView(EnginePages())
+        case .menu: return AnyView(EngineMenuSettings())
+        }
+    }
 
     /// What to say about a game that ended by itself.
     func lastWords(_ note: Notification) -> StoppedGame? {
@@ -120,7 +125,7 @@ final class EngineHost: GameHost {
         game.crashed = crash != nil
         if game.reason.isEmpty, !game.shown, !game.ranOut {
             if let last = crash ?? steps.last(where: { !$0.hasPrefix("Launcher:") && !$0.hasPrefix("Memory:") }) {
-                game.reason = "It got as far as “\(last.prefix(120))”. Settings › Games stored inside › How the last game started has the rest."
+                game.reason = "It got as far as “\(last.prefix(120))”. Settings › System › Running Games › How the Last Game Started has the rest."
             }
         }
         // One that ran out gets the whole app from now on
@@ -394,7 +399,7 @@ final class EngineHost: GameHost {
         // Already open beside the launcher: this brings it back to the front
         if let folder = app.uiSelectedContainer?.folderName, MultitaskManager.isUsing(container: folder),
            MultitaskDockManager.shared.bringMultitaskViewToFront(uuid: folder) { return }
-        if let first = needs().first(where: { $0.id != "group" }) { throw SaveTrouble(first.title + ". Open Settings › Games stored inside.") }
+        if let first = needs().first(where: { $0.id != "group" }) { throw SaveTrouble(first.title + ". Open Settings › Storage.") }
         let whole = wholeApp(key) != nil
         if let last, last.key == key, Date().timeIntervalSince(last.at) > 30 { ran.insert(key) }   // closed from its own menu, say
         last = (key, Date(), trying)
@@ -436,8 +441,18 @@ extension EngineHost: LCAppModelDelegate {
 
 // MARK: - The engine's own pages
 
-/// Links for Settings › Games stored inside › How games run.
+/// Rows for Settings › System › Running Games.
 struct EnginePages: View {
+    var body: some View {
+        NavigationLink("Certificate") { CertificatePage() }
+        NavigationLink("Memory and Permissions") { StrataMemorySettings() }
+        NavigationLink("Check the Signing") { SigningPage() }
+        NavigationLink("How the Last Game Started") { LastStartPage() }
+    }
+}
+
+/// Settings › Accessories › In-Game Menu.
+struct EngineMenuSettings: View {
     /// The game reads this when it starts (LiveContainer/StrataGuestControls.m).
     private static let homeOff = "Launcher2HomeButtonOff"
     @State private var home = !LCUtils.appGroupUserDefault.bool(forKey: homeOff)
@@ -446,37 +461,19 @@ struct EnginePages: View {
     @State private var memory = LCUtils.appGroupUserDefault.bool(forKey: memoryShown)
 
     var body: some View {
-        NavigationLink {
-            CertificatePage()
-        } label: {
-            Label("Certificate", systemImage: "signature")
+        Section {
+            Toggle("Menu Button in Games", isOn: $home)
+                .onChange(of: home) { _, on in LCUtils.appGroupUserDefault.set(!on, forKey: Self.homeOff) }
+        } footer: {
+            Text("The small house in a game opens a menu: back to the launcher, TV filters, recording and memory. You can drag it anywhere. A tap with three fingers shows every open game.")
         }
-        NavigationLink {
-            StrataMemorySettings()
-        } label: {
-            Label("Memory and permissions", systemImage: "memorychip")
+        Section {
+            Toggle("Memory in Games", isOn: $memory)
+                .onChange(of: memory) { _, on in LCUtils.appGroupUserDefault.set(on, forKey: Self.memoryShown) }
+                .onAppear { memory = LCUtils.appGroupUserDefault.bool(forKey: Self.memoryShown) }   // it may have been switched in a game
+        } footer: {
+            Text("Shows how much memory a game uses at the top of its screen, out of what iPhone allows it, and the most it has used since it started. Orange means it's getting full, and red that iPhone may soon close it.")
         }
-        NavigationLink {
-            SigningPage()
-        } label: {
-            Label("Check the signing", systemImage: "checkmark.seal")
-        }
-        NavigationLink {
-            LastStartPage()
-        } label: {
-            Label("How the last game started", systemImage: "list.bullet.rectangle")
-        }
-        Toggle(isOn: $home) { Label("Menu button in games", systemImage: "house.circle") }
-            .onChange(of: home) { _, on in LCUtils.appGroupUserDefault.set(!on, forKey: Self.homeOff) }
-        Text("The small house in a game opens a menu: back to the launcher, TV filters, recording and memory. You can drag it anywhere. A tap with three fingers shows every open game.")
-            .font(.footnote)
-            .foregroundStyle(Color.secondary)
-        Toggle(isOn: $memory) { Label("Memory in games", systemImage: "gauge.with.dots.needle.50percent") }
-            .onChange(of: memory) { _, on in LCUtils.appGroupUserDefault.set(on, forKey: Self.memoryShown) }
-            .onAppear { memory = LCUtils.appGroupUserDefault.bool(forKey: Self.memoryShown) }   // it may have been switched in a game
-        Text("Shows how much memory a game uses at the top of its screen, out of what iPhone allows it, and the most it has used since it started. Orange means it's getting full, and red that iPhone may soon close it.")
-            .font(.footnote)
-            .foregroundStyle(Color.secondary)
     }
 }
 
@@ -485,16 +482,15 @@ struct LastStartPage: View {
     @State private var text = L2TrailText()
 
     var body: some View {
-        ScrollView {
-            Text(text.isEmpty ? "No game has opened beside the launcher yet. Games with “Give it the whole app” on aren't noted here." : text)
-                .font(.caption.monospaced())
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding()
+        ConsolePage("How the Last Game Started") {
+            Section {
+                Text(text.isEmpty ? "No game has opened beside the launcher yet. Games with “Give it the whole app” on aren't noted here." : text)
+                    .font(.caption.monospaced())
+                    .textSelection(.enabled)
+            }
+        } actions: {
+            ShareLink(item: text) { Text("Share") }.disabled(text.isEmpty)
         }
-        .navigationTitle("How the last game started")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .primaryAction) { ShareLink(item: text).disabled(text.isEmpty) } }
         .onAppear { text = L2TrailText() }
     }
 }

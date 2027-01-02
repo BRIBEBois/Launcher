@@ -30,7 +30,7 @@ enum FramingChoice {
 
 @Generable
 enum CarouselChoice {
-    case flat, fan, ring
+    case tiles, flat, fan, ring
 }
 
 @Generable
@@ -58,6 +58,7 @@ extension SpacingChoice {
 extension CarouselChoice {
     var style: CarouselStyle {
         switch self {
+        case .tiles: return .tiles
         case .flat: return .flat
         case .fan: return .fan
         case .ring: return .ring
@@ -368,6 +369,11 @@ extension AppStore {
             apply(preset)
             done.append("the look to \(preset.name)")
         }
+        // The row of tiles has a shape of its own, so asking for another shape goes back to cards
+        if shape != nil || outline != nil, carousel == nil, self.carousel == .tiles {
+            settings.carousel = nil
+            done.append("the home screen to a row of cards")
+        }
         if let shape {
             for w in ways { setShape(shape, wide: w) }
             done.append("cards to \(shape.label.lowercased())\(which)")
@@ -460,12 +466,12 @@ final class Agent: ObservableObject {
         You are the assistant inside Launcher 2, a game launcher on the user's iPhone.
         changeLook changes the look (colours only), the card shape, the card size, the spacing and the carousel. findArt downloads cover art for every card shape. \
         frameArt changes which part of one game's picture stays in view. optimizeFraming frames every game with smart crop at once. \
-        addAchievement makes a custom achievement. playtime looks up time played; never guess times.
+        addAchievement makes a custom achievement, which the launcher calls a trophy. playtime looks up time played; never guess times.
         Looks are colour themes and never change the cards: console (dark and warm), neon (black, cyan glow), handheld (light, rounded font), oled (pure black), ps5 (like a PlayStation 5: the game's art across the screen, white outlines). \
         Card shape, size and spacing are set separately for upright and sideways; use orientation when the user says which way up.
         Card shapes from widest to tallest: cinema 21:9, banner (like Steam's game headers), wide 16:9, square, bubble (round, like the PS Vita), box 3:4, tall 2:3, slim 9:16. Card sizes: compact, standard, large.
         Card outlines: rounded, sharp, squircle, gameboy, hud, slant, leaf, arch, pill.
-        Carousels: flat (a straight row), fan (3D, like Cover Flow), ring (3D, a spinning wheel that loops). "3D carousel" means ring unless the user says fan or Cover Flow. \
+        Carousels: tiles (small square tiles along the top with the picked game filling the screen, like a PlayStation 5; card shape and outline don't apply), flat (a straight row), fan (3D, like Cover Flow), ring (3D, a spinning wheel that loops). "3D carousel" means ring unless the user says fan or Cover Flow. \
         Card spacing goes tight, close, normal, roomy, far; "further apart" or "spread out" means one step more than now. The fan can loop round or stop at the ends.
         Pictures always fill the card; there is no option to show the whole picture.
         When asked to optimise, fix or tidy the framing, sizing or cropping, use optimizeFraming (everyShape true unless the user means one shape). \
@@ -546,12 +552,10 @@ struct AgentView: View {
     @State private var text = ""
 
     private var ideas: [String] {
-        var list = ["Optimise the framing for every card shape", "Which card shape fits my art best?",
-                    "Make it neon with slim cards", "Find art for every game"]
-        list.append("Spin my games on a 3D ring")
-        list.append("Spread my games further apart")
+        var list = ["Find art for every game", "Use the PS5 style tiles", "Spin my games on a 3D ring", "Make it neon with slim cards",
+                    "Optimize the framing for every card shape", "Spread my games further apart"]
         if let game = store.selectedGame {
-            list.append("Make an achievement for 20 hours in \(game.title)")
+            list.append("Make a trophy for 20 hours in \(game.title)")
             list.append("How long have I played this week?")
             list.append("Keep the left of \(game.title)'s picture in view")
         }
@@ -560,104 +564,98 @@ struct AgentView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 0) {
-                ScrollViewReader { proxy in
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 12) {
-                            if agent.messages.isEmpty { intro }
-                            ForEach(agent.messages) { message in
-                                bubble(message).id(message.id)
-                            }
-                            if agent.thinking {
-                                HStack(spacing: 10) {
-                                    ProgressView()
-                                    Text(store.artProgress ?? "Working on it…")
-                                        .foregroundStyle(Color.secondary)
-                                }
-                                .padding(.top, 4)
-                            }
+        let look = store.look
+        VStack(spacing: 0) {
+            ConsoleHeader(title: "Ask Launcher") {
+                Button("Undo") { agent.undo(store) }
+                    .disabled(!agent.canUndo || agent.thinking)
+            }
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        if agent.messages.isEmpty { intro }
+                        ForEach(agent.messages) { message in
+                            bubble(message).id(message.id)
                         }
-                        .padding(16)
-                    }
-                    .onChange(of: agent.messages.count) { _, _ in
-                        if let last = agent.messages.last?.id {
-                            withAnimation { proxy.scrollTo(last, anchor: .bottom) }
+                        if agent.thinking {
+                            HStack(spacing: 10) {
+                                ProgressView()
+                                Text(store.artProgress ?? "Working on it…")
+                                    .foregroundStyle(look.dim)
+                            }
+                            .padding(.top, 4)
                         }
                     }
+                    .frame(maxWidth: Console.widest, alignment: .leading)
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, Console.edge)
+                    .padding(.vertical, 12)
                 }
-                inputBar
+                .scrollDismissesKeyboard(.interactively)
+                .scrollEdgeEffectHidden(true, for: .all)
+                .onChange(of: agent.messages.count) { _, _ in
+                    if let last = agent.messages.last?.id {
+                        withAnimation { proxy.scrollTo(last, anchor: .bottom) }
+                    }
+                }
             }
-            .navigationTitle("Ask Launcher")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("Undo") { agent.undo(store) }
-                        .disabled(!agent.canUndo || agent.thinking)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                }
-            }
+            inputBar
         }
+        .font(.system(size: 17, design: look.design))
+        .consoleScreen()
         .onDisappear { store.cleanUpFiles() }
     }
 
     private var intro: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Tell me how you want the launcher to look, or ask me to find art, make achievements or look up your playtime.")
-                .foregroundStyle(Color.secondary)
+        let look = store.look
+        return VStack(alignment: .leading, spacing: 22) {
+            Text("Tell me how you want the launcher to look, or ask me to find art, make trophies or look up your playtime.")
+                .foregroundStyle(look.dim)
             if let problem = Agent.problem {
                 Text(problem)
-                    .font(.footnote)
-                    .foregroundStyle(Color.orange)
+                    .font(.system(size: 14, design: look.design))
+                    .foregroundStyle(look.warn)
             }
-            ForEach(ideas, id: \.self) { idea in
-                Button {
-                    Task { await agent.send(idea, store: store) }
-                } label: {
-                    Text(idea)
-                        .font(.subheadline)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 9)
-                        .background(Capsule().strokeBorder(Color.secondary.opacity(0.35)))
+            ConsoleRows {
+                Section("Try one of these") {
+                    ForEach(ideas, id: \.self) { idea in
+                        Button(idea) { Task { await agent.send(idea, store: store) } }
+                    }
                 }
-                .buttonStyle(.plain)
             }
         }
     }
 
     private func bubble(_ message: Agent.Message) -> some View {
-        HStack {
+        let look = store.look
+        return HStack {
             if message.mine { Spacer(minLength: 40) }
             Text(message.text)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .background(RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(message.mine ? store.accent : Color.secondary.opacity(0.15)))
-                .foregroundStyle(message.mine ? (store.accent.isLight ? Color.black : Color.white) : Color.primary)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 11)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(message.mine ? store.accent : look.ink.opacity(0.1)))
+                .foregroundStyle(message.mine ? (store.accent.isLight ? Color.black : Color.white) : look.ink)
             if !message.mine { Spacer(minLength: 40) }
         }
     }
 
     private var inputBar: some View {
-        HStack(spacing: 10) {
+        let look = store.look
+        return HStack(spacing: 12) {
             TextField("Ask for a change…", text: $text)
                 .submitLabel(.send)
                 .onSubmit(send)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .background(Capsule().fill(Color.secondary.opacity(0.12)))
-            Button(action: send) {
-                Image(systemName: "arrow.up.circle.fill")
-                    .font(.system(size: 32))
-                    .foregroundStyle(store.accent)
-            }
-            .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty || agent.thinking)
-            .accessibilityLabel("Send")
+                .padding(.horizontal, 16)
+                .frame(height: 46)
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(look.ink.opacity(0.1)))
+            Button("Send", action: send)
+                .buttonStyle(ConsolePill(main: true))
+                .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty || agent.thinking)
         }
-        .padding(12)
-        .background(.bar)
+        .frame(maxWidth: Console.widest)
+        .padding(.horizontal, Console.edge)
+        .padding(.vertical, 10)
     }
 
     private func send() {

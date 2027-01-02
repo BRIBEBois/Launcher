@@ -49,6 +49,13 @@ struct TestRoot: View {
         case .inside(let game): NavigationStack { HostedGamePage(picked: game) }
         case .time(let id): NavigationStack { GameTimePage(gameID: id) }
         case .credits: NavigationStack { CreditsPage() }
+        case .area(let area): NavigationStack { area.page }.id(area.id)
+        case .design: NavigationStack { DesignPage() }
+        case .homeScreen(let part, let sideways): NavigationStack { HomeScreenPage(start: part, way: sideways) }.id("\(part)\(sideways)")
+        case .order: NavigationStack { LibraryOrderPage() }
+        case .trophy(let id): NavigationStack { TrophyPage(id: id) }
+        case .session(let id): NavigationStack { SessionPage(sessionID: id) }
+        case .ask: AgentView()
         }
     }
 }
@@ -72,7 +79,8 @@ struct PreviewScreen: View {
 
 @MainActor
 final class TestRunner: ObservableObject {
-    enum Screen: Equatable { case home, editor(Game), settings, preview, play(PlayPage), achievement(Achievement), browser(Game), guide, inside(HostedGame), time(String), credits }
+    enum Screen: Equatable { case home, editor(Game), settings, preview, play(PlayPage), achievement(Achievement), browser(Game), guide, inside(HostedGame), time(String), credits,
+                                 area(SettingsArea), design, homeScreen(String, Bool), order, trophy(String), session(String), ask }
 
     @Published var screen: Screen = .home
     var probes: [String: CGRect] = [:]
@@ -153,6 +161,9 @@ final class TestRunner: ObservableObject {
     private func pick(_ store: AppStore, carousel: CarouselStyle) {
         store.settings.carousel = carousel == .flat ? nil : carousel.rawValue
     }
+
+    /// The carousels with cards in the middle. The row of small tiles has checks of its own.
+    private static let cardRows = CarouselStyle.allCases.filter { $0 != .tiles }
 
     // MARK: Test library
 
@@ -246,6 +257,7 @@ final class TestRunner: ObservableObject {
         let before = passed
         let failedBefore = failures.count
         carouselMathsTests()
+        tileMathsTests()
         layoutSizeTests()
         moveTests(store)
         savedSettingsTests(store)
@@ -409,7 +421,7 @@ final class TestRunner: ObservableObject {
         for screen in screens {
             for shape in CardShape.allCases {
                 for scale in [CGFloat(0.84), 1, 1.14] {
-                    for style in CarouselStyle.allCases {
+                    for style in Self.cardRows {
                         for spread in [CGFloat(0), 0.5, 1] {
                             let l = HomeLayout.make(size: screen, shape: shape, scale: scale, style: style, spread: spread)
                             let name = "\(Int(screen.width))x\(Int(screen.height)) \(shape.rawValue) \(scale) \(style.rawValue) \(spread)"
@@ -456,6 +468,7 @@ final class TestRunner: ObservableObject {
         tryMove(.ring, loop: false, wraps: true)
         tryMove(.ring, loop: true, wraps: true)
         tryMove(.flat, loop: true, wraps: false)
+        tryMove(.tiles, loop: true, wraps: false)
         store.settings = saved
         store.selection = ids[2]
     }
@@ -681,7 +694,7 @@ final class TestRunner: ObservableObject {
         store.setShape(sideways ? .slim : .cinema, wide: !sideways)
         store.setSize("compact", wide: !sideways)
         store.setSpread(sideways ? 0 : 1, wide: !sideways)
-        for style in CarouselStyle.allCases {
+        for style in Self.cardRows {
             pick(store, carousel: style)
             log("\(way): \(style.label), every shape, size and spacing")
             for shape in CardShape.allCases {
@@ -1309,93 +1322,448 @@ final class TestRunner: ObservableObject {
         return found
     }
 
-    /// Scrolls Settings down to the Carousel section, moves the real Spacing slider and checks the app follows.
+    /// Moves the real Spacing slider on the home screen's page, for both ways up, and checks the app follows.
     private func settingsTests(_ store: AppStore, way: String) async {
         store.matchUpright()
         pick(store, carousel: .fan)
         store.settings.spread = nil
         store.settings.loop = true
-        screen = .settings
-        await wait(1.5)
         guard let window else { return }
-        let scrolls = views(UIScrollView.self, in: window).filter { $0.contentSize.height > $0.bounds.height + 40 }
-        guard let list = scrolls.max(by: { $0.contentSize.height < $1.contentSize.height }) else {
-            expect(false, "\(device) \(way): Settings has nothing to scroll")
-            screen = .home
-            return
-        }
-        var slider: UISlider? = nil
-        for _ in 0..<20 {
-            let shown = views(UISlider.self, in: window).filter { s in
-                let r = s.convert(s.bounds, to: window)
-                return r.minY > window.safeAreaInsets.top && r.maxY < window.bounds.height - window.safeAreaInsets.bottom - 20
-            }
-            if let first = shown.first {
-                slider = first
-                break
-            }
-            let bottom = list.contentSize.height - list.bounds.height + list.adjustedContentInset.bottom
-            let next = min(bottom, list.contentOffset.y + list.bounds.height * 0.45)
-            if next <= list.contentOffset.y + 1 { break }
-            list.setContentOffset(CGPoint(x: 0, y: next), animated: false)
+        let here = store.wide
+        for side in [here, !here] {
+            screen = .homeScreen("Cards", side)
+            await wait(1.2)
+            scroll(0.8)
             await wait(0.5)
-        }
-        // Bring the section's preview into view above the slider
-        if let slider {
-            let r = slider.convert(slider.bounds, to: list)
-            let target = max(-list.adjustedContentInset.top, r.maxY - list.bounds.height * 0.8)
-            list.setContentOffset(CGPoint(x: 0, y: target), animated: false)
-            await wait(0.6)
-        }
-        await snap("\(way)-settings-carousel-section")
-        if let slider {
-            expect(abs(Double(slider.value) - 0.5) < 0.02, "\(device) \(way): the Spacing slider doesn't start in the middle (\(slider.value))")
-            slider.value = 0.9
-            slider.sendActions(for: .valueChanged)
-            await wait(0.8)
-            expect(abs(store.spread - 0.9) < 0.02, "\(device) \(way): moving the Spacing slider set the spacing to \(store.spread), not 0.9")
-            await snap("\(way)-settings-carousel-section-spacing-90")
-            slider.value = 0.1
-            slider.sendActions(for: .valueChanged)
-            await wait(0.8)
-            expect(abs(store.spread - 0.1) < 0.02, "\(device) \(way): moving the Spacing slider set the spacing to \(store.spread), not 0.1")
-            await snap("\(way)-settings-carousel-section-spacing-10")
-            // Switch the section to the other way up and move the slider: only that way up should change
-            let here = store.wide
-            let switches = views(UISegmentedControl.self, in: window).filter { $0.numberOfSegments == 2 && $0.titleForSegment(at: 0) == "Upright" }
-            if let which = switches.first {
-                which.selectedSegmentIndex = here ? 0 : 1
-                which.sendActions(for: .valueChanged)
-                await wait(0.8)
-                let mine = store.spread(wide: here)
-                if let other = views(UISlider.self, in: window).first {
-                    other.value = 0.75
-                    other.sendActions(for: .valueChanged)
-                    await wait(0.8)
-                    expect(abs(store.spread(wide: !here) - 0.75) < 0.02 && abs(store.spread(wide: here) - mine) < 0.001,
-                           "\(device) \(way): the slider for the other way up set upright \(store.spread(wide: false)), sideways \(store.spread(wide: true))")
-                    await snap("\(way)-settings-other-way-up")
-                } else {
-                    expect(false, "\(device) \(way): the slider went missing after switching the way up")
-                }
-                which.selectedSegmentIndex = here ? 1 : 0
-                which.sendActions(for: .valueChanged)
-                await wait(0.5)
-            } else {
-                expect(false, "\(device) \(way): Settings has no Upright / Sideways switch")
+            let name = "\(device) \(way), cards for \(side ? "sideways" : "upright")"
+            guard let slider = views(UISlider.self, in: window).first else {
+                expect(false, "\(name): there's no Spacing slider")
+                continue
             }
-        } else {
-            log("NOTE \(device) \(way): couldn't find the Spacing slider as a UISlider, so it wasn't moved")
+            expect(abs(Double(slider.value) - Double(store.spread(wide: side))) < 0.02, "\(name): the slider starts at \(slider.value), not \(store.spread(wide: side))")
+            let other = store.spread(wide: !side)
+            for value in [0.9, 0.1] {
+                slider.value = Float(value)
+                slider.sendActions(for: .valueChanged)
+                await wait(0.6)
+                expect(abs(Double(store.spread(wide: side)) - value) < 0.02, "\(name): moving the slider to \(value) set the spacing to \(store.spread(wide: side))")
+            }
+            if side { expect(abs(store.spread(wide: !side) - other) < 0.001, "\(name): moving it changed the upright spacing too") }
         }
+        await snap("\(way)-settings-cards")
         store.settings.spread = nil
-        pick(store, carousel: .ring)
-        await wait(0.6)
-        await snap("\(way)-settings-carousel-section-ring")
-        pick(store, carousel: .fan)
         store.matchUpright()
-        store.settings.spread = nil
+        pick(store, carousel: .fan)
         screen = .home
         await wait(0.8)
+    }
+
+    // MARK: 5b. The PS5 style home screen and pages
+
+    /// Where the tiles go: lined up at the top, in order, never over each other, with the picked one at the left.
+    private func tileMathsTests() {
+        for size in [CGSize(width: 440, height: 860), CGSize(width: 375, height: 647), CGSize(width: 832, height: 419), CGSize(width: 667, height: 375)] {
+            for scale in [CGFloat(0.84), 1, 1.14] {
+                let l = HomeLayout.make(size: size, shape: .wide, scale: scale, style: .tiles)
+                expect(l.tiles && l.card.width == l.card.height && l.card.width >= 64, "the tile is \(l.card) on \(size)")
+                expect(HomeLayout.topBar + l.carouselHeight + 190 <= size.height, "the tiles leave too little room on \(size)")
+                for spread in [CGFloat(0), 0.5, 1] {
+                    let t = CarouselTuning(style: .tiles, card: l.card, width: size.width, wide: l.wide, spread: spread, loop: true, round: false)
+                    for step in 0...24 {
+                        let p = CGFloat(step) / 4
+                        let places = (0..<9).map { i -> (left: CGFloat, right: CGFloat, top: CGFloat) in
+                            let at = Carousel3D.place(index: i, position: p, count: 9, tuning: t)
+                            let w = l.card.width * at.scale
+                            return (at.x + size.width / 2 - w / 2, at.x + size.width / 2 + w / 2, at.y - w / 2)
+                        }
+                        for i in 1..<9 {
+                            expect(places[i].left - places[i - 1].right > 3, "tiles \(i - 1) and \(i) touch at \(p), spacing \(spread), on \(size)")
+                        }
+                        expect(places.allSatisfy { abs($0.top + l.card.width / 2) < 0.5 }, "the tiles don't line up at the top at \(p)")
+                        if step % 4 == 0 {
+                            let i = step / 4
+                            expect(places[i].left >= Console.edge - 0.5 && places[i].right < size.width * 0.5, "the picked tile \(i) is at \(places[i].left) on \(size)")
+                            if i > 0 { expect(places[i - 1].left >= Console.edge - 0.5, "the game before tile \(i) is off the screen") }
+                            expect(places[i].right - places[i].left > (places[i + 1].right - places[i + 1].left) * 1.4, "the picked tile isn't bigger")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Everything on the home screen is on the screen, clear of everything else, and easy to read over the art.
+    private func checkTiles(_ label: String, closing: Bool = false, open: Bool = false) {
+        layoutChecked += 1
+        guard let window, let store else { return }
+        let safe = window.bounds.inset(by: window.safeAreaInsets)
+        let wide = window.bounds.width > window.bounds.height
+        var issues: [String] = []
+        let names = ["topbar", "card", "title", "subtitle", "trophies"] + (closing ? ["closeYes", "closeNo"] : ["play", "options"] + (open ? ["close"] : []))
+        var found: [(String, CGRect)] = []
+        for name in names {
+            guard let r = probes[name], r.width > 0, r.height > 0 else { issues.append("\(name) missing"); continue }
+            found.append((name, r))
+            if !safe.insetBy(dx: -1.5, dy: -1.5).contains(r) { issues.append("\(name) runs off the screen: \(r) in \(safe)") }
+        }
+        for (i, a) in found.enumerated() {
+            for b in found[(i + 1)...] where a.1.insetBy(dx: 1, dy: 1).intersects(b.1) { issues.append("\(a.0) and \(b.0) overlap") }
+        }
+        for (name, r) in found where ["play", "close", "options", "closeYes", "closeNo"].contains(name) && r.height < 44 { issues.append("\(name) is only \(Int(r.height)) high") }
+        if let card = probes["card"], card.width < 60 || card.midX > safe.midX { issues.append("the picked tile is at \(card)") }
+        if store.look.backdrop == .scene {
+            for name in ["title", "subtitle"] {
+                if let r = probes[name] {
+                    let dark = SceneShade.dark(at: r.minY / window.bounds.height, wide: wide, tiles: true)
+                    // Sideways the words are also in the shade from the left
+                    let all = wide ? 1 - (1 - dark) * (1 - 0.5) : dark
+                    if all < 0.5 { issues.append("the art behind the \(name) isn't dark enough (\(all))") }
+                }
+            }
+        }
+        if !issues.isEmpty {
+            let text = label + ": " + issues.joined(separator: "; ")
+            layoutProblems.append(text)
+            log("LAYOUT " + text)
+        }
+    }
+
+    private func tileHomeTests(_ store: AppStore, way: String, long: Game) async {
+        log("\(way): the home screen with tiles")
+        let ids = store.games.map(\.id)
+        store.apply(Look.named("ps5"))
+        store.matchUpright()
+        store.settings.cardSize = "standard"
+        store.settings.spread = nil
+        pick(store, carousel: .tiles)
+        screen = .home
+        for (i, id) in ids.enumerated() {
+            store.selection = id
+            await wait(0.8)
+            checkTiles("\(device) \(way) tiles, game \(i)")
+            if [0, 2, 4, 6].contains(i) { await snap("\(way)-tiles-\(i)") }
+        }
+        store.selection = long.id
+        for size in ["compact", "large"] {
+            store.settings.cardSize = size
+            await wait(0.5)
+            checkTiles("\(device) \(way) tiles \(size)")
+        }
+        store.settings.cardSize = "standard"
+        for look in Look.all {
+            store.apply(look)
+            await wait(0.4)
+            checkTiles("\(device) \(way) tiles \(look.id)")
+            if look.id == "handheld" || look.id == "console" { await snap("\(way)-tiles-look-\(look.id)") }
+        }
+        store.apply(Look.named("ps5"))
+        // A game that's still open, and the question before it closes
+        guard let i = store.games.firstIndex(where: { $0.id == long.id }) else { return }
+        let before = store.games[i].hosted
+        let host = TestHost()
+        store.host = host
+        store.games[i].hosted = "test.app"
+        host.isOpen = true
+        store.lookWhatsOpen()
+        await wait(0.6)
+        checkTiles("\(device) \(way) tiles, still open", open: true)
+        await snap("\(way)-tiles-open")
+        store.askToClose(long)
+        await wait(0.7)
+        checkTiles("\(device) \(way) tiles, closing", closing: true)
+        await snap("\(way)-tiles-closing")
+        store.closing = nil
+        await wait(0.4)
+        await openingStrip(store, long, way: way, name: "tiles")
+        store.games[i].hosted = before
+        store.host = nil
+        await wait(0.3)
+    }
+
+    /// A picture of every page, with a library that's been played for a while.
+    private func pagePictures(_ store: AppStore, way: String, long: Game) async {
+        log("\(way): every page")
+        let ids = store.games.map(\.id)
+        let host = TestHost()
+        host.title = "Schedule I"
+        store.host = host
+        guard let shop = store.games.firstIndex(where: { $0.title == "Schedule I" }) else { return }
+        store.games[shop].hosted = "test.app"
+        store.selection = store.games[shop].id
+        func page(_ name: String, _ to: Screen, down: CGFloat? = nil) async {
+            screen = to
+            await wait(0.7)
+            await snap("\(way)-page-\(name)")
+            if let down {
+                scroll(down)
+                await snap("\(way)-page-\(name)-lower")
+            }
+        }
+        await page("settings", .settings)
+        for area in SettingsArea.allCases { await page("settings-" + area.rawValue, .area(area)) }
+        await page("design", .design)
+        await page("home-screen", .homeScreen("Layout", way == "sideways"))
+        await page("home-tiles", .homeScreen("Tiles", way == "sideways"))
+        pick(store, carousel: .flat)
+        await page("home-cards", .homeScreen("Cards", way == "sideways"), down: 1)
+        await page("home-outline", .homeScreen("Outline", way == "sideways"))
+        pick(store, carousel: .tiles)
+        await page("order", .order)
+        await page("credits", .credits)
+        await page("trophies", .play(.achievements), down: 0.7)
+        await page("trophies-game", .play(.trophies(ids[0])), down: 0.5)
+        await page("trophies-played", .play(.trophies(ids[6])))
+        await page("trophy", .trophy("game:\(ids[0]):hours:5"))
+        await page("trophy-to-do", .trophy("boss"))
+        await page("playtime", .play(.time), down: 0.6)
+        await page("playtime-game", .time(ids[0]), down: 0.7)
+        if let s = store.play.sessions.first { await page("session", .session(s.id)) }
+        await page("timing", .guide)
+        await page("game-options", .editor(store.games[shop]))
+        await page("stored-game", .inside(host.stored[0]))
+        await page("new-trophy", .achievement(Achievement(id: "new", title: "Kart Legend", icon: "flag.checkered", tier: .gold, game: ids[0],
+                                                          rule: AchievementRule(kind: .hours, amount: 20), custom: true)), down: 1)
+        await page("ask", .ask)
+        await host.film(game: "test.app", title: "Schedule I", began: Date(timeIntervalSinceNow: -7200), hue: 0.6)
+        await host.film(game: "test.app", title: "Schedule I", began: Date(timeIntervalSinceNow: -90_000), hue: 0.05)
+        await host.film(game: "gone.app", title: "Hades II", began: Date(), hue: 0.33)
+        await page("recordings", .play(.recordings))
+        screen = .home
+        store.unlockedNow = store.achievements.filter { $0.id == "all:first" }
+        await wait(0.4)
+        await snap("\(way)-page-earned")
+        store.unlockedNow = []
+        store.toast = "Found art for Schedule I: wide, square, box."
+        await wait(0.4)
+        await snap("\(way)-page-message")
+        store.toast = nil
+        store.games[shop].hosted = nil
+        store.host = nil
+        await wait(0.4)
+    }
+
+    /// Some weeks of playing, so the pages have something to show.
+    private func playedForAWhile(_ store: AppStore, long: Game) async {
+        let ids = store.games.map(\.id)
+        store.play = PlayLog()
+        for (d, h, m) in [(0, 0, 25.0), (1, 14, 95), (2, 20, 62), (4, 21, 48), (5, 15, 130), (9, 13, 200)] { session(store, ids[0], daysAgo: d, hour: h, minutes: m) }
+        for (d, h, m) in [(1, 17, 40.0), (3, 18, 55), (6, 12, 35)] { session(store, long.id, daysAgo: d, hour: h, minutes: m, exact: d != 3) }
+        for (d, h, m) in [(2, 11, 20.0), (4, 9, 15)] { session(store, ids[2], daysAgo: d, hour: h, minutes: m) }
+        session(store, "", daysAgo: 1, hour: 22, minutes: 42)
+        store.play.earlier = [ids[6]: 131.0 * 3600]
+        store.play.names = Dictionary(uniqueKeysWithValues: store.games.map { ($0.id, $0.title) })
+        store.keep(Achievement(id: "boss", title: "Beat the Final Boss", icon: "crown.fill", tier: .gold, game: long.id, rule: AchievementRule(kind: .manual), custom: true))
+        await wait(0.3)
+        await store.celebrate()
+        store.unlockedNow = []
+        let set = store.trophySet(ids[6])
+        expect(set?.platinum != nil && set?.tally.percent == 100 && set?.tally.platinum == 1, "131 hours doesn't finish a game's list: \(String(describing: set?.tally))")
+        let other = store.trophySet(long.id)
+        expect(other?.platinum == nil && other?.hasPlatinum == true && other?.items.contains { $0.id == "boss" } == true, "a trophy made by hand isn't in its game's list")
+        expect(store.trophySets.flatMap(\.items).count == store.achievements.count, "the lists don't hold every trophy once")
+    }
+
+    // MARK: 5c. Pressing things
+    // Finds buttons by what VoiceOver calls them, and presses them the way VoiceOver does.
+
+    private func wakeAccessibility() {
+        guard let handle = dlopen("/usr/lib/libAccessibility.dylib", RTLD_NOW), let at = dlsym(handle, "_AXSSetAutomationEnabled") else {
+            return expect(false, "the buttons can't be pressed by this test")
+        }
+        unsafeBitCast(at, to: (@convention(c) (Bool) -> Void).self)(true)
+    }
+
+    private func elements(in object: NSObject, depth: Int = 0) -> [NSObject] {
+        guard depth < 60 else { return [] }
+        if let view = object as? UIView, view.isHidden || view.alpha < 0.01 || view.accessibilityElementsHidden { return [] }
+        if object.isAccessibilityElement { return [object] }
+        var children: [NSObject] = []
+        if let list = object.accessibilityElements as? [NSObject], !list.isEmpty {
+            children = list
+        } else {
+            let count = object.accessibilityElementCount()
+            if count > 0, count != NSNotFound {
+                children = (0..<count).compactMap { object.accessibilityElement(at: $0) as? NSObject }
+            } else if let view = object as? UIView {
+                children = view.subviews
+            }
+        }
+        return children.flatMap { elements(in: $0, depth: depth + 1) }
+    }
+
+    /// The page that's in front: the top cover if there is one.
+    private var front: UIView? {
+        var top = window?.rootViewController
+        while let next = top?.presentedViewController, !next.isBeingDismissed { top = next }
+        return top?.view
+    }
+
+    private func press(_ name: String, whole: Bool = false) async {
+        for _ in 0..<12 {
+            let all = front.map { elements(in: $0) } ?? []
+            let hit = all.last { $0.accessibilityLabel == name } ?? (whole ? nil : all.last { ($0.accessibilityLabel ?? "").hasPrefix(name) })
+            if let hit {
+                if !hit.accessibilityActivate() {
+                    // A plain view: press where it is
+                    log("note: \(name) didn't take the press")
+                }
+                await wait(0.7)
+                return
+            }
+            await wait(0.25)
+        }
+        let seen = (front.map { elements(in: $0) } ?? []).compactMap(\.accessibilityLabel).prefix(40).joined(separator: " | ")
+        expect(false, "\(device): there's no “\(name)” to press. On screen: \(seen)")
+    }
+
+    private func shows(_ name: String) -> Bool {
+        (front.map { elements(in: $0) } ?? []).contains { ($0.accessibilityLabel ?? "").contains(name) || ($0.accessibilityValue ?? "").contains(name) }
+    }
+
+    /// Every button still does what it did before the pages were rebuilt.
+    private func pressTests(_ store: AppStore, long: Game) async {
+        log("pressing the buttons")
+        wakeAccessibility()
+        store.apply(Look.named("ps5"))
+        pick(store, carousel: .tiles)
+        store.selection = long.id
+        let host = TestHost()
+        store.host = host
+        screen = .home
+        await wait(1)
+        func cover() -> Bool { window?.rootViewController?.presentedViewController != nil }
+
+        await press("Settings")
+        expect(cover() && shows("Saved Data and Game Settings"), "Settings didn't open")
+        await press("System")
+        await press("Design")
+        await press("OLED")
+        expect(store.settings.look == "oled", "picking a design didn't change it: \(store.settings.look)")
+        await press("PS5 style")
+        expect(store.settings.look == "ps5", "picking the PS5 style design didn't bring it back")
+        await press("Back")
+        await press("Home Screen")
+        await press("3D Ring")
+        expect(store.carousel == .ring, "picking the ring didn't change the home screen: \(store.carousel)")
+        await press("Flat")
+        expect(store.carousel == .flat && store.settings.carousel == nil, "picking the flat row didn't change the home screen")
+        await press("Cards", whole: true)
+        await press("Slim")
+        expect(store.shape(wide: false) == .slim, "picking a card shape didn't change it: \(store.shape(wide: false))")
+        await press("Size")
+        await press("Large", whole: true)
+        expect(store.sizeName(wide: false) == "large", "picking a card size didn't change it: \(store.sizeName(wide: false))")
+        await press("Outline", whole: true)
+        await press("HUD")
+        expect(store.outline == .hud, "picking an outline didn't change it: \(store.outline)")
+        await press("Pictures", whole: true)
+        let crop = store.settings.smartCrop
+        await press("Smart Crop")
+        expect(store.settings.smartCrop != crop, "the smart crop switch didn't turn")
+        store.settings.smartCrop = crop
+        store.settings.outline = nil
+        store.settings.cardSize = "standard"
+        store.settings.shape = .wide
+        pick(store, carousel: .tiles)
+        await press("Back")
+        await press("Back")
+        await press("Accessories")
+        let haptics = store.settings.haptics
+        await press("Haptics")
+        expect(store.settings.haptics != haptics, "the haptics switch didn't turn")
+        store.settings.haptics = haptics
+        await press("Back")
+        await press("Saved Data and Game Settings")
+        await press("Playtime", whole: true)
+        await press("Exact Timing")
+        expect(shows("Make a Focus"), "the exact timing page didn't open")
+        await press("Back")
+        await press("Back")
+        await press("Back")
+        await wait(0.5)
+        expect(!cover(), "Back didn't close Settings")
+
+        await press("Trophies and playtime")
+        expect(cover() && shows("Trophy level"), "the trophies didn't open")
+        await press("Playtime", whole: true)
+        expect(shows("Last 7 Days"), "the playtime tab didn't open")
+        await press("Back")
+        await wait(0.5)
+        expect(!cover(), "Back didn't close the trophies")
+
+        await press("Trophies, ")
+        expect(cover() && shows("Progress"), "a game's trophies didn't open from the home screen")
+        await press("Mark as done")
+        expect(store.play.unlocked["boss"] != nil, "ticking off a trophy didn't work")
+        await press("Mark as not done")
+        expect(store.play.unlocked["boss"] == nil, "taking the tick off a trophy didn't work")
+        await press("Back")
+        await wait(0.5)
+
+        // The game's options: saving a change, and deleting only after a yes
+        let count = store.games.count
+        await press("Game options")
+        expect(cover() && store.editing?.id == long.id, "the game's options didn't open")
+        await press("Playtime", whole: true)
+        await press("Cover and Art", whole: true)
+        await press("Information", whole: true)
+        await press("Delete This Game")
+        expect(shows("Cancel"), "deleting a game doesn't ask first")
+        await press("Cancel")
+        expect(store.games.count == count && cover(), "Cancel still deleted the game, or closed its options")
+        await press("Save")
+        await wait(0.5)
+        expect(!cover() && store.editing == nil, "Save didn't close the options")
+        await press("Game options")
+        await press("Delete This Game")
+        await press("Delete", whole: true)
+        await wait(0.5)
+        expect(store.games.count == count - 1 && !store.games.contains { $0.id == long.id } && !cover(), "deleting a game didn't work")
+        store.games.insert(long, at: 3)
+        store.selection = long.id
+
+        await press("Media")
+        expect(cover() && shows("No recordings yet"), "the recordings didn't open")
+        await press("Back")
+        await wait(0.5)
+        await press("Ask Launcher")
+        expect(cover() && shows("Try one of these"), "the assistant didn't open")
+        await press("Back")
+        await wait(0.5)
+        expect(!cover(), "Back didn't close the assistant")
+        // Opening a page fades it in over the home screen, and closing fades it out
+        await fadeStrip(store)
+        store.host = nil
+        await wait(0.3)
+    }
+
+    /// A page coming up and going away, as a strip of frames.
+    private func fadeStrip(_ store: AppStore) async {
+        guard let window else { return }
+        let size = CGSize(width: window.bounds.width / 3, height: window.bounds.height / 3)
+        var frames: [UIImage] = []
+        func take() {
+            frames.append(UIGraphicsImageRenderer(size: size).image { _ in
+                for one in window.windowScene?.windows ?? [window] { _ = one.drawHierarchy(in: CGRect(origin: .zero, size: size), afterScreenUpdates: false) }
+            })
+        }
+        store.page = .achievements
+        for _ in 0..<5 { await wait(0.06); take() }
+        await wait(0.6)
+        store.page = nil
+        for _ in 0..<4 { await wait(0.06); take() }
+        await wait(0.6)
+        let strip = UIImageView(frame: window.bounds)
+        strip.backgroundColor = .darkGray
+        strip.contentMode = .scaleAspectFit
+        strip.image = UIGraphicsImageRenderer(size: CGSize(width: size.width * 3 + 8, height: size.height * 3 + 8)).image { _ in
+            for (n, frame) in frames.enumerated() {
+                frame.draw(at: CGPoint(x: CGFloat(n % 3) * (size.width + 4), y: CGFloat(n / 3) * (size.height + 4)))
+            }
+        }
+        window.addSubview(strip)
+        await snap("page-fades")
+        strip.removeFromSuperview()
     }
 
     // MARK: 6. Playtime and achievements
@@ -1564,7 +1932,7 @@ final class TestRunner: ObservableObject {
             store.play.earlier[long.id] = 1234.0 * 3600 + 2400   // the longest line it could need
             store.selection = long.id
             await wait(1.6)   // let the carousel finish gliding to it
-            for style in CarouselStyle.allCases {
+            for style in Self.cardRows {
                 pick(store, carousel: style)
                 for shape in CardShape.allCases {
                     store.settings.shape = shape
@@ -1614,6 +1982,7 @@ final class TestRunner: ObservableObject {
         await wait(2.5)
         device = UIDevice.current.name.replacingOccurrences(of: "Tests ", with: "").replacingOccurrences(of: " ", with: "-")
         log("device \(device), iOS \(UIDevice.current.systemVersion)")
+        let firstHome = store.settings.carousel
         setUp(store)
         await wait(1)
         await snap("00-start")
@@ -1646,7 +2015,7 @@ final class TestRunner: ObservableObject {
             return
         }
         if ProcessInfo.processInfo.environment["ONLY"] == "look" {
-            expect(store.settings.look == "ps5", "the PS5 style look didn't go on by itself the first time")
+            expect(store.settings.look == "ps5" && firstHome == "tiles", "the PS5 style didn't go on by itself the first time (\(store.settings.look), \(firstHome ?? "none"))")
             store.apply(Look.named("oled"))
             store.saveNow()
             expect(AppStore().settings.look == "oled", "the PS5 style look came back after another one was picked")
@@ -1665,6 +2034,22 @@ final class TestRunner: ObservableObject {
             await snap("ps5-settings")
             screen = .credits
             await snap("ps5-credits")
+            finish()
+            return
+        }
+        if ProcessInfo.processInfo.environment["ONLY"] == "pages" {   // the PS5 style home screen and every page
+            expect(store.settings.look == "ps5" && firstHome == "tiles", "the PS5 style didn't go on by itself the first time (\(store.settings.look), \(firstHome ?? "none"))")
+            tileMathsTests()
+            await playedForAWhile(store, long: long)
+            await pressTests(store, long: long)
+            for sideways in [false, true] {
+                screen = .home
+                pick(store, carousel: .tiles)
+                await rotate(sideways)
+                await wait(0.6)
+                await tileHomeTests(store, way: sideways ? "sideways" : "upright", long: long)
+                await pagePictures(store, way: sideways ? "sideways" : "upright", long: long)
+            }
             finish()
             return
         }
@@ -1746,7 +2131,12 @@ final class TestHost: GameHost {
     var wholes = WholeApps()
     func wholeApp(_ key: String) -> WholeApps.Why? { wholes.why(key, title, more: true) }
     func setWholeApp(_ key: String, _ on: Bool) { wholes.picked[key] = on }
-    func setupPages() -> AnyView { AnyView(EmptyView()) }
+    func setupPages(_ part: HostPart) -> AnyView {
+        switch part {
+        case .running: return AnyView(Group { NavigationLink("Certificate") { Text("Certificate") }; NavigationLink("Memory and Permissions") { Text("Memory") } })
+        case .menu: return AnyView(Section { Toggle("Menu Button in Games", isOn: .constant(true)) } footer: { Text("The small house in a game opens a menu.") })
+        }
+    }
 
     /// Two seconds of one colour, with its note beside it, like the engine leaves them.
     func film(game: String, title: String, began: Date, hue: CGFloat, up: String? = nil) async {

@@ -244,3 +244,110 @@ extension PlayLog {
         return out.sorted { $0.1 < $1.1 }
     }
 }
+
+// MARK: - Trophies
+// How the achievements add up, the way a console counts trophies. It's only worked out from what's unlocked.
+
+enum Trophies {
+    /// The set that isn't about one game.
+    static let launcher = ""
+    static let platinum = 300
+
+    static func points(_ tier: Tier) -> Int {
+        switch tier {
+        case .bronze: return 15
+        case .silver: return 30
+        case .gold: return 90
+        }
+    }
+
+    /// The points it takes to get through each level: few at first, more from level 100, and much more from 200.
+    static func span(_ level: Int) -> Int {
+        switch level {
+        case ..<100: return 60
+        case ..<200: return 90
+        default: return 450 * (level / 100 - 1)
+        }
+    }
+
+    static let highest = 999
+}
+
+/// What's earned out of a list.
+struct TrophyTally: Equatable {
+    var bronze = 0, silver = 0, gold = 0, platinum = 0
+    var earned = 0, all = 0
+    var points = 0, most = 0     // without the platinum, which comes from having the rest
+
+    var part: Double { most > 0 ? Double(points) / Double(most) : 0 }
+    /// 100 only once everything is earned.
+    var percent: Int { all > 0 && points >= most ? 100 : min(99, Int((part * 100).rounded(.down))) }
+    /// What counts towards the level.
+    var worth: Int { points + platinum * Trophies.platinum }
+
+    mutating func add(_ tier: Tier, done: Bool) {
+        let p = Trophies.points(tier)
+        all += 1
+        most += p
+        guard done else { return }
+        earned += 1
+        points += p
+        switch tier {
+        case .bronze: bronze += 1
+        case .silver: silver += 1
+        case .gold: gold += 1
+        }
+    }
+
+    mutating func addPlatinum(done: Bool) {
+        all += 1
+        if done { earned += 1; platinum += 1 }
+    }
+
+    static func + (a: TrophyTally, b: TrophyTally) -> TrophyTally {
+        TrophyTally(bronze: a.bronze + b.bronze, silver: a.silver + b.silver, gold: a.gold + b.gold, platinum: a.platinum + b.platinum,
+                    earned: a.earned + b.earned, all: a.all + b.all, points: a.points + b.points, most: a.most + b.most)
+    }
+}
+
+struct TrophyLevel: Equatable {
+    var level = 1
+    var into = 0         // points since this level began
+    var span = 60        // points from this level to the next
+
+    var part: Double { level >= Trophies.highest ? 1 : Double(into) / Double(max(1, span)) }
+
+    static func at(_ points: Int) -> TrophyLevel {
+        var now = TrophyLevel(level: 1, into: max(0, points), span: Trophies.span(1))
+        while now.into >= now.span, now.level < Trophies.highest {
+            now.into -= now.span
+            now.level += 1
+            now.span = Trophies.span(now.level)
+        }
+        return now
+    }
+}
+
+/// A game's list, or the one for playing in general.
+struct TrophySet: Identifiable, Equatable {
+    var id: String                // the game's id, or Trophies.launcher
+    var title: String
+    var items: [Achievement]
+    var tally = TrophyTally()
+    var platinum: Double? = nil   // when the last of them was earned; nil while there's more to do
+    var hasPlatinum = false
+
+    /// The platinum comes with the game's whole list. Ones made by hand don't hold it back.
+    init(id: String, title: String, items: [Achievement], unlocked: [String: Unlock]) {
+        self.id = id
+        self.title = title
+        self.items = items
+        for item in items { tally.add(item.tier, done: unlocked[item.id] != nil) }
+        let own = items.filter { !$0.custom }
+        hasPlatinum = id != Trophies.launcher && !own.isEmpty
+        guard hasPlatinum else { return }
+        let times = own.compactMap { unlocked[$0.id]?.at }
+        if times.count == own.count { platinum = times.max() }
+        tally.addPlatinum(done: platinum != nil)
+    }
+}

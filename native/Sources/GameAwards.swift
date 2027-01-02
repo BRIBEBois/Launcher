@@ -152,7 +152,7 @@ struct AwardNote: View {
 
     var body: some View {
         if let text = store.awardNote(game) {
-            Text(text).font(.footnote).foregroundStyle(Color.secondary)
+            Text(text)
         }
     }
 }

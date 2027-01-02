@@ -2,10 +2,11 @@ import SwiftUI
 
 /// What iPhone allows this app and the last game run inside it, read from the running processes themselves.
 struct StrataMemorySettings: View {
+    @EnvironmentObject var store: AppStore
     @State private var status: [String: Any] = [:]
 
     var body: some View {
-        Form {
+        ConsolePage("Memory and Permissions") {
             Section {
                 row("Extra memory permission", on: status["hostMemory"] as? Bool == true)
                 row("The same, for games beside it", on: status["guestMemory"] as? Bool == true)
@@ -23,17 +24,15 @@ struct StrataMemorySettings: View {
                     LabeledContent("Beside the launcher", value: "\(Int(beside / 1_048_576)) MB")
                 } else {
                     Text("Play a game stored inside for a few seconds, then come back to see its limit.")
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .foregroundStyle(store.look.dim)
                 }
                 LabeledContent("This iPhone has", value: "\(number("physicalMB") ?? 0) MB")
             } header: {
                 Text("How much a game can use")
             } footer: {
-                Text("iPhone decides this. A game gets more with “Give it the whole app” on, which is on its page under Games stored inside.")
+                Text("iPhone decides this. A game gets more with “Give it the whole app” on, which is on its page under Settings › Storage.")
             }
         }
-        .navigationTitle("Memory and permissions")
-        .navigationBarTitleDisplayMode(.inline)
         .onAppear { status = LCUtils.strataMemoryStatus() as? [String: Any] ?? [:] }
         .refreshable { status = LCUtils.strataMemoryStatus() as? [String: Any] ?? [:] }
     }
@@ -50,8 +49,8 @@ struct StrataMemorySettings: View {
         HStack {
             Text(title)
             Spacer(minLength: 12)
-            Image(systemName: on ? "checkmark.circle.fill" : "xmark.circle")
-                .foregroundStyle(on ? Color.green : Color.orange)
+            Image(systemName: on ? "checkmark" : "xmark")
+                .foregroundStyle(on ? store.look.ink : store.look.warn)
                 .accessibilityLabel(on ? "Yes" : "No")
         }
     }

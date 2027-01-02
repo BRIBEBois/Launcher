@@ -65,7 +65,6 @@ struct Look: Identifiable {
     let glow: Bool
     let dark: Bool
     var weight: Font.Weight = .bold   // names and the Play button
-    var capitals = true               // the title in the top bar
     var halo: Color? = nil            // the light round the picked card, when it isn't the game's own colour
     var light: (near: Color, far: Color)? = nil   // lights an empty background from the upper right
 
@@ -86,7 +85,7 @@ struct Look: Identifiable {
         // over the art, its white outline with a soft light and its white Play button. Nothing of Sony's is in it.
         Look(id: "ps5", name: "PS5 style", note: "The game's art across the whole screen, with white outlines",
              bg: Color(hex: "#04060c"), ink: Color(hex: "#ffffff"), accent: Color(hex: "#ffffff"),
-             design: .default, backdrop: .scene, glow: false, dark: true, weight: .semibold, capitals: false,
+             design: .default, backdrop: .scene, glow: false, dark: true, weight: .semibold,
              halo: Color.white, light: (near: Color(hex: "#00437d"), far: Color(hex: "#03172c")))
     ]
 
@@ -189,7 +188,7 @@ struct Prefs: Codable, Equatable {
     var smartCrop: Bool = true
     var haptics: Bool = true
     var gridKey: String? = nil   // SteamGridDB key for finding art online
-    var carousel: String? = nil  // a CarouselStyle; flat unless picked
+    var carousel: String? = nil  // a CarouselStyle; flat unless picked (the PS5 style's tiles go on once by themselves)
     var cardSize: String? = nil  // "compact", "standard" or "large"
     var outline: String? = nil   // a CardOutline; rounded unless picked
     var spread: Double? = nil    // how far apart the cards are, 0 to 1; 0.5 unless picked

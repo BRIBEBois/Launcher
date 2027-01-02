@@ -1,45 +1,94 @@
 import SwiftUI
 
-// MARK: - Look
+// MARK: - Cups
 
 extension Tier {
-    var color: Color {
+    var color: Color { metal[0] }
+
+    /// A light and a dark shade, so a cup looks like metal.
+    var metal: [Color] {
         switch self {
-        case .bronze: return Color(hex: "#d08c5b")
-        case .silver: return Color(hex: "#aeb9c7")
-        case .gold: return Color(hex: "#e9b949")
+        case .bronze: return [Color(hex: "#dd9d70"), Color(hex: "#8a5030")]
+        case .silver: return [Color(hex: "#dfe4eb"), Color(hex: "#8b95a4")]
+        case .gold: return [Color(hex: "#f5d47c"), Color(hex: "#b6832a")]
         }
+    }
+
+    static let platinum = [Color(hex: "#d8ecfb"), Color(hex: "#7ba6cd")]
+}
+
+/// A cup in one of the metals.
+struct TrophyCup: View {
+    let metal: [Color]
+    var size: CGFloat = 18
+
+    var body: some View {
+        Image(systemName: "trophy.fill")
+            .font(.system(size: size))
+            .foregroundStyle(LinearGradient(colors: metal, startPoint: .top, endPoint: .bottom))
+            .accessibilityHidden(true)
     }
 }
 
+/// How many of each metal are earned.
+struct TrophyCounts: View {
+    @EnvironmentObject var store: AppStore
+    let tally: TrophyTally
+    var size: CGFloat = 15
+    var spread = false      // evenly across the page
+
+    var body: some View {
+        HStack(spacing: size * 1.1) {
+            one(Tier.platinum, tally.platinum, "platinum")
+            one(Tier.gold.metal, tally.gold, "gold")
+            one(Tier.silver.metal, tally.silver, "silver")
+            one(Tier.bronze.metal, tally.bronze, "bronze")
+        }
+    }
+
+    private func one(_ metal: [Color], _ count: Int, _ name: String) -> some View {
+        HStack(spacing: size * 0.4) {
+            TrophyCup(metal: metal, size: size)
+            Text("\(count)")
+                .font(.system(size: size, design: store.look.design))
+                .monospacedDigit()
+                .lineLimit(1)
+                .fixedSize()
+        }
+        .frame(maxWidth: spread ? .infinity : nil, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(count) \(name)")
+    }
+}
+
+/// A trophy's picture: the game's own when it has one, grey until it's earned.
 struct AchievementIcon: View {
+    @EnvironmentObject var store: AppStore
     let icon: String
     let tier: Tier
     let on: Bool
-    var size: CGFloat = 44
-    var picture: String? = nil   // the game's own, when it has one
+    var size: CGFloat = 56
+    var picture: String? = nil
     @State private var loaded: UIImage? = nil
 
     var body: some View {
+        let look = store.look
+        let shape = RoundedRectangle(cornerRadius: size * 0.16, style: .continuous)
         ZStack {
-            Circle()
-                .fill(on ? tier.color : Color.secondary.opacity(0.16))
+            shape.fill(look.ink.opacity(0.08))
             if let loaded {
                 Image(uiImage: loaded)
                     .resizable()
                     .scaledToFill()
                     .frame(width: size, height: size)
                     .saturation(on ? 1 : 0)
-                    .opacity(on ? 1 : 0.45)
-                    .clipShape(Circle())
-                Circle().strokeBorder(on ? tier.color : Color.secondary.opacity(0.3), lineWidth: on ? 2 : 1)
+                    .opacity(on ? 1 : 0.4)
+                    .clipShape(shape)
             } else {
-                if on {
-                    Circle().strokeBorder(Color.white.opacity(0.35), lineWidth: 1)
-                }
                 Image(systemName: icon)
-                    .font(.system(size: size * 0.42, weight: .semibold))
-                    .foregroundStyle(on ? Color.black.opacity(0.75) : Color.secondary)
+                    .font(.system(size: size * 0.4))
+                    .foregroundStyle(LinearGradient(colors: on ? tier.metal : [look.ink.opacity(0.32), look.ink.opacity(0.32)],
+                                                    startPoint: .top, endPoint: .bottom))
             }
         }
         .frame(width: size, height: size)
@@ -48,58 +97,73 @@ struct AchievementIcon: View {
     }
 }
 
+// MARK: - Rows
+
+/// One trophy in a list: its picture, its metal, its name and how to get it, and when it was earned or how far along it is.
 struct AchievementRow: View {
     @EnvironmentObject var store: AppStore
     let item: Achievement
     var showGame = false
 
     var body: some View {
+        let look = store.look
         let unlock = store.play.unlocked[item.id]
-        HStack(alignment: .top, spacing: 14) {
+        HStack(alignment: .center, spacing: 16) {
             AchievementIcon(icon: item.icon, tier: item.tier, on: unlock != nil, picture: item.picture)
             VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    TrophyCup(metal: item.tier.metal, size: 12)
+                    Text(item.tier.label)
+                    if showGame, let game = store.title(of: item.game) { Text("· " + game).lineLimit(1) }
+                }
+                .font(.system(size: 13, design: look.design))
+                .foregroundStyle(look.dim)
                 Text(item.title)
-                    .font(.headline)
-                    .foregroundStyle(unlock == nil ? Color.primary.opacity(0.8) : Color.primary)
+                    .font(.system(size: 17, weight: .medium, design: look.design))
+                    .foregroundStyle(look.ink.opacity(unlock == nil ? 0.75 : 1))
                 Text(item.detail(store.title(of: item.game)))
-                    .font(.subheadline)
-                    .foregroundStyle(Color.secondary)
+                    .font(.system(size: 14, design: look.design))
+                    .foregroundStyle(look.dim)
+                    .lineLimit(3)
                 if let unlock {
-                    Text(item.tier.label + " · " + PlayText.when(unlock.at))
-                        .font(.caption)
-                        .foregroundStyle(Color.secondary)
+                    Text("Earned " + PlayText.when(unlock.at).lowercasedFirst)
+                        .font(.system(size: 13, design: look.design))
+                        .foregroundStyle(look.dim)
                 } else if item.rule.kind != .manual {
                     bar
                 }
             }
+            .multilineTextAlignment(.leading)
             if item.rule.kind == .manual {
                 Spacer(minLength: 0)
                 Button {
                     store.tick(item, unlock == nil)
                 } label: {
                     Image(systemName: unlock == nil ? "circle" : "checkmark.circle.fill")
-                        .font(.system(size: 26))
-                        .foregroundStyle(unlock == nil ? Color.secondary : Color.green)
+                        .font(.system(size: 26, weight: .light))
+                        .foregroundStyle(unlock == nil ? look.dim : look.ink)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(unlock == nil ? "Mark as done" : "Mark as not done")
             }
         }
-        .padding(.vertical, 3)
     }
 
     @ViewBuilder private var bar: some View {
         let progress = store.progress(item)
-        let words = item.progressText(progress)
         if progress.goal > 1 || progress.value > 0 {
-            VStack(alignment: .leading, spacing: 4) {
-                ProgressView(value: progress.fraction)
-                    .tint(store.accent)
-                Text(words)
-                    .font(.caption)
-                    .foregroundStyle(Color.secondary)
+            HStack(spacing: 10) {
+                ConsoleBar(part: progress.fraction).frame(maxWidth: 180)
+                Text(item.progressText(progress))
+                    .font(.system(size: 13, design: store.look.design))
+                    .foregroundStyle(store.look.dim)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .fixedSize()
             }
-            .padding(.top, 3)
+            .padding(.top, 4)
         }
     }
 }
@@ -120,146 +184,456 @@ extension Achievement {
     }
 }
 
-// MARK: - The page
+// MARK: - Every game's trophies
 
+extension AppStore {
+    /// A list for each game, and one for playing in general. Ones made by hand are in the list of their game.
+    var trophySets: [TrophySet] {
+        let all = achievements
+        return (games.map(\.id) + [Trophies.launcher]).compactMap { trophySet($0, from: all) }
+    }
+
+    func trophySet(_ id: String, from all: [Achievement]? = nil) -> TrophySet? {
+        let list = all ?? achievements
+        if let game = games.first(where: { $0.id == id }) {
+            return TrophySet(id: id, title: game.title, items: list.filter { $0.game == id }, unlocked: play.unlocked)
+        }
+        guard id == Trophies.launcher else { return nil }
+        let known = Set(games.map(\.id))   // one made for a game that's gone since still has to be somewhere
+        return TrophySet(id: id, title: "All Games Together", items: list.filter { $0.game.map { !known.contains($0) } ?? true }, unlocked: play.unlocked)
+    }
+
+    func trophies(of game: String) -> TrophyTally { trophySet(game)?.tally ?? TrophyTally() }
+}
+
+/// The level, what's earned in all, the latest ones, and each game with how far along it is.
 struct AchievementsPage: View {
     @EnvironmentObject var store: AppStore
-    @State private var editing: Achievement? = nil
+    @Binding var editing: Achievement?
 
     var body: some View {
-        let list = store.achievements
-        let done = list.filter { store.play.unlocked[$0.id] != nil }
-        let latest = done.sorted { (store.play.unlocked[$0.id]?.at ?? 0) > (store.play.unlocked[$1.id]?.at ?? 0) }.prefix(3)
-        List {
-            Section {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("\(done.count) of \(list.count) unlocked")
-                        .font(.system(size: 21, weight: .bold, design: store.look.design))
-                    ProgressView(value: Double(done.count), total: Double(max(list.count, 1)))
-                        .tint(store.accent)
-                }
-                .padding(.vertical, 6)
-                Button {
-                    editing = Achievement(game: store.selectedGame?.id, rule: AchievementRule(kind: .hours, amount: 10), custom: true)
-                } label: {
-                    Label("New achievement", systemImage: "plus")
-                }
-                Toggle("Pop up when one unlocks", isOn: pops)
-            } footer: {
-                Text(popNote)
-            }
-            if !latest.isEmpty {
-                Section("Latest") {
-                    ForEach(Array(latest)) { AchievementRow(item: $0) }
+        let sets = store.trophySets
+        let total = sets.reduce(TrophyTally()) { $0 + $1.tally }
+        let done = sets.flatMap(\.items).filter { store.play.unlocked[$0.id] != nil }
+        let latest = done.sorted { (store.play.unlocked[$0.id]?.at ?? 0) > (store.play.unlocked[$1.id]?.at ?? 0) }.prefix(8)
+        ConsoleScroll {
+            VStack(alignment: .leading, spacing: 26) {
+                TrophySummary(tally: total)
+                if !latest.isEmpty { LatestTrophies(items: Array(latest)) }
+                ConsoleRows {
+                    Section("Games") {
+                        ForEach(sets) { set in
+                            NavigationLink(value: PlayRoute.trophies(set.id)) { TrophySetRow(set: set) }
+                        }
+                    }
+                    Section {
+                        Button("New Trophy") {
+                            editing = Achievement(game: store.selectedGame?.id, rule: AchievementRule(kind: .hours, amount: 10), custom: true)
+                        }
+                        Toggle("Show Trophies as They're Earned", isOn: store.popsOn)
+                    } footer: {
+                        Text(store.popNote)
+                    }
                 }
             }
-            if !store.play.custom.isEmpty { mine }
-            Section("All games together") {
-                ForEach(list.filter { $0.game == nil && !$0.custom }) { AchievementRow(item: $0) }
-            }
-            Section("Each game") {
-                ForEach(store.games) { game in
-                    group(game, list.filter { $0.game == game.id && !$0.custom })
-                }
-            }
-        }
-        .sheet(item: $editing) { item in
-            AchievementEditor(item: item, isNew: !store.play.custom.contains(where: { $0.id == item.id }))
-                .environmentObject(store)
         }
         .task {
             await store.checkSaves(played: false)
             await store.celebrate()
         }
     }
+}
 
-    private var mine: some View {
-        Section {
-            ForEach(store.play.custom) { item in
-                AchievementRow(item: item)
-                    .contentShape(Rectangle())
-                    .onTapGesture { editing = item }
-            }
-            .onDelete { offsets in
-                let items = offsets.map { store.play.custom[$0] }
-                for item in items { store.remove(item) }
-            }
-        } header: {
-            Text("Yours")
-        } footer: {
-            Text("Tap one to change it, or swipe to delete it.")
-        }
+extension AppStore {
+    var popsOn: Binding<Bool> {
+        Binding(get: { self.settings.pops == true }, set: { on in Task { await self.setPops(on) } })
     }
 
-    private func group(_ game: Game, _ items: [Achievement]) -> some View {
-        let done = items.filter { store.play.unlocked[$0.id] != nil }.count
-        return DisclosureGroup {
-            ForEach(items) { AchievementRow(item: $0) }
-            AwardNote(game: game)
-        } label: {
-            HStack(spacing: 12) {
-                GameThumb(id: game.id, size: 36)
-                Text(game.title).lineLimit(1)
-                Spacer(minLength: 4)
-                Text("\(done) of \(items.count)")
-                    .font(.subheadline)
-                    .foregroundStyle(Color.secondary)
-                    .fixedSize()
-            }
-        }
-    }
-
-    private var pops: Binding<Bool> {
-        Binding(get: { store.settings.pops == true }, set: { on in Task { await store.setPops(on) } })
-    }
-
-    private var popNote: String {
-        if store.settings.pops != true { return "You'll always see them when you come back to the launcher." }
-        return store.play.canCancelPops
-            ? "Hour milestones pop up while you play. The rest show just after you leave a game."
-            : "They show after you leave a game. Hour milestones also pop up while you play once exact timing is on."
+    var popNote: String {
+        if settings.pops != true { return "You'll always see them when you come back to the launcher." }
+        return play.canCancelPops
+            ? "Hour milestones show while you play. The rest show just after you leave a game."
+            : "They show after you leave a game. Hour milestones also show while you play once exact timing is on."
     }
 }
 
-/// Slides in at the top when something unlocks.
+/// The trophy level and the way to the next one.
+struct TrophySummary: View {
+    @EnvironmentObject var store: AppStore
+    let tally: TrophyTally
+
+    var body: some View {
+        let look = store.look
+        let level = TrophyLevel.at(tally.worth)
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .bottom, spacing: 36) {
+                rank(level, look).frame(minWidth: 300)
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Earned").font(.system(size: 14, design: look.design)).foregroundStyle(look.dim)
+                    TrophyCounts(tally: tally, size: 18)
+                }
+                .fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 22) {
+                rank(level, look)
+                TrophyCounts(tally: tally, size: 18, spread: true)
+            }
+        }
+        .padding(.top, 4)
+    }
+
+    private func rank(_ level: TrophyLevel, _ look: Look) -> some View {
+        HStack(alignment: .bottom, spacing: 18) {
+            TrophyCup(metal: metal(level.level), size: 52)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .lastTextBaseline) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("Trophy Level")
+                            .font(.system(size: 14, design: look.design))
+                            .foregroundStyle(look.dim)
+                        Text("\(level.level)")
+                            .font(.system(size: 36, weight: .light, design: look.design))
+                            .monospacedDigit()
+                    }
+                    Spacer(minLength: 12)
+                    Text("\(Int(level.part * 100))%")
+                        .font(.system(size: 15, design: look.design))
+                        .foregroundStyle(look.dim)
+                        .monospacedDigit()
+                }
+                ConsoleBar(part: level.part)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Trophy level \(level.level), \(Int(level.part * 100)) percent of the way to the next")
+    }
+
+    /// The level's cup goes from bronze to platinum.
+    private func metal(_ level: Int) -> [Color] {
+        switch level {
+        case ..<300: return Tier.bronze.metal
+        case ..<600: return Tier.silver.metal
+        case ..<Trophies.highest: return Tier.gold.metal
+        default: return Tier.platinum
+        }
+    }
+}
+
+/// The last few that were earned, as cards to swipe through.
+private struct LatestTrophies: View {
+    @EnvironmentObject var store: AppStore
+    let items: [Achievement]
+
+    var body: some View {
+        let look = store.look
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Latest")
+                .font(.system(size: 14, weight: .medium, design: look.design))
+                .foregroundStyle(look.dim)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 12) {
+                    ForEach(items) { item in
+                        NavigationLink(value: PlayRoute.trophy(item.id)) {
+                            VStack(alignment: .leading, spacing: 0) {
+                                AchievementIcon(icon: item.icon, tier: item.tier, on: true, size: 64, picture: item.picture)
+                                    .frame(maxWidth: .infinity)
+                                Spacer(minLength: 12)
+                                HStack(spacing: 5) {
+                                    TrophyCup(metal: item.tier.metal, size: 11)
+                                    Text(item.tier.label).font(.system(size: 12, design: look.design)).foregroundStyle(look.dim)
+                                }
+                                Text(item.title)
+                                    .font(.system(size: 15, weight: .medium, design: look.design))
+                                    .lineLimit(1)
+                                    .padding(.top, 2)
+                                Text(store.title(of: item.game) ?? "All games")
+                                    .font(.system(size: 13, design: look.design))
+                                    .foregroundStyle(look.dim)
+                                    .lineLimit(1)
+                            }
+                            .foregroundStyle(look.ink)
+                            .padding(13)
+                            .frame(width: 148, height: 164, alignment: .leading)
+                            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(look.panel))
+                        }
+                        .buttonStyle(ConsoleCardButton(radius: 10))
+                    }
+                }
+                .padding(.horizontal, Console.edge)
+            }
+            .padding(.horizontal, -Console.edge)
+        }
+    }
+}
+
+private struct TrophySetRow: View {
+    @EnvironmentObject var store: AppStore
+    let set: TrophySet
+
+    var body: some View {
+        let look = store.look
+        HStack(spacing: 16) {
+            TrophySetPicture(id: set.id, size: 60)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text(set.title)
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                    Text("\(set.tally.percent)%")
+                        .monospacedDigit()
+                        .foregroundStyle(look.dim)
+                }
+                ConsoleBar(part: set.tally.part)
+                TrophyCounts(tally: set.tally, size: 13)
+                    .foregroundStyle(look.dim)
+            }
+        }
+    }
+}
+
+/// The game's picture, or a cup for the list that isn't about one game.
+struct TrophySetPicture: View {
+    @EnvironmentObject var store: AppStore
+    let id: String
+    let size: CGFloat
+
+    var body: some View {
+        if id == Trophies.launcher {
+            RoundedRectangle(cornerRadius: size * 0.13, style: .continuous)
+                .fill(store.look.panel)
+                .overlay { Image(systemName: "square.grid.2x2").font(.system(size: size * 0.38, weight: .light)).foregroundStyle(store.look.ink) }
+                .frame(width: size, height: size)
+        } else {
+            GameThumb(id: id, size: size)
+        }
+    }
+}
+
+// MARK: - One game's trophies
+
+struct GameTrophiesPage: View {
+    enum Order: String, CaseIterable {
+        case usual = "Default", left = "Not Earned", newest = "Date Earned", metal = "Grade"
+    }
+
+    @EnvironmentObject var store: AppStore
+    let id: String
+    @State private var order = Order.usual
+    @State private var editing: Achievement? = nil
+
+    var body: some View {
+        let set = store.trophySet(id) ?? TrophySet(id: id, title: store.title(of: id) ?? "Removed game", items: [], unlocked: [:])
+        VStack(spacing: 0) {
+            ConsoleHeader(title: set.title, game: id == Trophies.launcher ? nil : id) {
+                Button("New") {
+                    editing = Achievement(game: id == Trophies.launcher ? nil : id, rule: AchievementRule(kind: .hours, amount: 10), custom: true)
+                }
+                .accessibilityLabel("New trophy")
+            }
+            ConsoleScroll {
+                VStack(alignment: .leading, spacing: 20) {
+                    summary(set)
+                    ConsoleRows {
+                        Section {
+                            ConsoleChoice("Sort By", value: $order, options: Order.allCases.map { (value: $0, label: $0.rawValue) })
+                        }
+                        Section {
+                            if set.hasPlatinum { platinum(set) }
+                            ForEach(sorted(set.items)) { item in
+                                NavigationLink(value: PlayRoute.trophy(item.id)) { AchievementRow(item: item) }
+                            }
+                        } footer: {
+                            if let game = store.games.first(where: { $0.id == id }) { AwardNote(game: game) }
+                        }
+                    }
+                }
+            }
+        }
+        .consoleScreen()
+        .consoleCover(item: $editing) { item in
+            AchievementEditor(item: item, isNew: true).environmentObject(store)
+        }
+        .task {
+            await store.checkSaves(id == Trophies.launcher ? nil : [id], played: false)
+            await store.celebrate()
+        }
+    }
+
+    private func summary(_ set: TrophySet) -> some View {
+        let look = store.look
+        let figures = HStack(alignment: .bottom, spacing: 24) {
+            TrophyCup(metal: set.platinum == nil ? [look.ink.opacity(0.3), look.ink.opacity(0.16)] : Tier.platinum, size: 46)
+            figure("Progress", "\(set.tally.percent)%", look)
+            figure("Earned", "\(set.tally.earned)/\(set.tally.all)", look)
+        }
+        return ViewThatFits(in: .horizontal) {
+            HStack(alignment: .bottom, spacing: 34) {
+                figures
+                TrophyCounts(tally: set.tally, size: 18).fixedSize().padding(.bottom, 7)
+            }
+            VStack(alignment: .leading, spacing: 18) {
+                figures
+                TrophyCounts(tally: set.tally, size: 17, spread: true)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func figure(_ name: String, _ value: String, _ look: Look) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(name)
+                .font(.system(size: 14, design: look.design))
+                .foregroundStyle(look.dim)
+            Text(value)
+                .font(.system(size: 30, weight: .light, design: look.design))
+                .monospacedDigit()
+        }
+        .lineLimit(1)
+        .fixedSize()
+    }
+
+    private func platinum(_ set: TrophySet) -> some View {
+        let look = store.look
+        return HStack(spacing: 16) {
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .fill(look.ink.opacity(0.08))
+                .overlay { TrophyCup(metal: set.platinum == nil ? [look.ink.opacity(0.32), look.ink.opacity(0.32)] : Tier.platinum, size: 26) }
+                .frame(width: 56, height: 56)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    TrophyCup(metal: Tier.platinum, size: 12)
+                    Text("Platinum")
+                }
+                .font(.system(size: 13, design: look.design))
+                .foregroundStyle(look.dim)
+                Text("Everything Earned")
+                    .font(.system(size: 17, weight: .medium, design: look.design))
+                    .foregroundStyle(look.ink.opacity(set.platinum == nil ? 0.75 : 1))
+                Text(set.platinum.map { "Earned " + PlayText.when($0).lowercasedFirst } ?? "Earn every other trophy in \(set.title)")
+                    .font(.system(size: 14, design: look.design))
+                    .foregroundStyle(look.dim)
+            }
+            .multilineTextAlignment(.leading)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func sorted(_ items: [Achievement]) -> [Achievement] {
+        func at(_ a: Achievement) -> Double { store.play.unlocked[a.id]?.at ?? 0 }
+        func worth(_ a: Achievement) -> Int { Trophies.points(a.tier) }
+        switch order {
+        case .usual: return items
+        case .left: return items.filter { at($0) == 0 } + items.filter { at($0) > 0 }
+        case .newest: return items.filter { at($0) > 0 }.sorted { at($0) > at($1) } + items.filter { at($0) == 0 }
+        case .metal: return items.enumerated().sorted { (worth($0.element), $1.offset) > (worth($1.element), $0.offset) }.map(\.element)
+        }
+    }
+}
+
+/// One trophy on its own, big, with what can be done to it.
+struct TrophyPage: View {
+    @EnvironmentObject var store: AppStore
+    @Environment(\.dismiss) private var dismiss
+    let id: String
+    @State private var editing: Achievement? = nil
+
+    var body: some View {
+        let look = store.look
+        if let item = store.achievements.first(where: { $0.id == id }) {
+            let unlock = store.play.unlocked[id]
+            let progress = store.progress(item)
+            ConsolePage(store.title(of: item.game) ?? "All Games Together", game: item.game) {
+                Section {
+                    HStack(alignment: .center, spacing: 22) {
+                        AchievementIcon(icon: item.icon, tier: item.tier, on: unlock != nil, size: 112, picture: item.picture)
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(spacing: 7) {
+                                TrophyCup(metal: item.tier.metal, size: 14)
+                                Text(item.tier.label)
+                            }
+                            .font(.system(size: 15, design: look.design))
+                            .foregroundStyle(look.dim)
+                            Text(item.title)
+                                .font(.system(size: 24, weight: .medium, design: look.design))
+                            Text(item.detail(store.title(of: item.game)))
+                                .font(.system(size: 16, design: look.design))
+                                .foregroundStyle(look.dim)
+                        }
+                    }
+                }
+                Section {
+                    if let unlock {
+                        LabeledContent("Earned", value: PlayText.when(unlock.at))
+                    } else if item.rule.kind != .manual {
+                        LabeledContent("Progress", value: progress.goal > 1 || progress.value > 0 ? item.progressText(progress) : "Not earned yet")
+                    }
+                    if item.rule.kind == .manual {
+                        Button(unlock == nil ? "Mark as Done" : "Mark as Not Done") { store.tick(item, unlock == nil) }
+                    }
+                    if item.custom {
+                        Button("Edit") { editing = item }
+                        Button("Delete", role: .destructive) {
+                            dismiss()
+                            store.remove(item)
+                        }
+                    }
+                }
+            }
+            .consoleCover(item: $editing) { item in
+                AchievementEditor(item: item, isNew: false).environmentObject(store)
+            }
+        } else {
+            ConsolePage("Trophy") { Section { Text("This trophy isn't in the launcher any more.").foregroundStyle(look.dim) } }
+        }
+    }
+}
+
+// MARK: - Just earned
+
+/// Comes down at the top when something unlocks: in the corner when the phone is sideways, in the middle when it's upright.
 struct UnlockBanner: View {
     @EnvironmentObject var store: AppStore
     let items: [Achievement]
 
     var body: some View {
-        VStack {
-            if let first = items.first {
-                Button {
-                    withAnimation { store.unlockedNow = [] }
-                    store.page = .achievements
-                } label: {
-                    HStack(spacing: 13) {
-                        AchievementIcon(icon: first.icon, tier: first.tier, on: true, size: 42, picture: first.picture)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(items.count > 1 ? "\(items.count) achievements unlocked" : "Achievement unlocked")
-                                .font(.system(size: 12, weight: .semibold, design: store.look.design))
-                                .foregroundStyle(Color.white.opacity(0.7))
-                            Text(items.count > 1 ? items.prefix(3).map(\.title).joined(separator: ", ") : first.title)
-                                .font(.system(size: 16, weight: .bold, design: store.look.design))
-                                .foregroundStyle(Color.white)
-                                .lineLimit(1)
+        GeometryReader { geo in
+            VStack {
+                if let first = items.first {
+                    Button {
+                        withAnimation { store.unlockedNow = [] }
+                        store.page = .achievements
+                    } label: {
+                        HStack(spacing: 14) {
+                            AchievementIcon(icon: first.icon, tier: first.tier, on: true, size: 46, picture: first.picture)
+                                .environment(\.colorScheme, .dark)
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack(spacing: 6) {
+                                    TrophyCup(metal: first.tier.metal, size: 12)
+                                    Text(items.count > 1 ? "\(items.count) trophies earned" : "Trophy earned")
+                                        .font(.system(size: 13, design: store.look.design))
+                                        .foregroundStyle(Color.white.opacity(0.7))
+                                }
+                                Text(items.count > 1 ? items.prefix(3).map(\.title).joined(separator: ", ") : first.title)
+                                    .font(.system(size: 17, weight: .medium, design: store.look.design))
+                                    .foregroundStyle(Color.white)
+                                    .lineLimit(1)
+                            }
+                            .padding(.trailing, 8)
                         }
-                        .padding(.trailing, 10)
+                        .padding(10)
+                        .padding(.trailing, 6)
+                        .background(ConsoleNotice())
                     }
-                    .padding(.leading, 9)
-                    .padding(.trailing, 14)
-                    .padding(.vertical, 9)
-                    .background(Capsule().fill(Color(hex: "#17191e").opacity(0.97)))
-                    .overlay(Capsule().strokeBorder(first.tier.color.opacity(0.6), lineWidth: 1))
-                    .shadow(color: Color.black.opacity(0.35), radius: 16, y: 6)
+                    .buttonStyle(.plain)
+                    .frame(maxWidth: 400)
+                    .fixedSize(horizontal: geo.size.width > geo.size.height, vertical: false)
+                    .frame(maxWidth: .infinity, alignment: geo.size.width > geo.size.height ? .trailing : .center)
+                    .padding(.horizontal, 20)
+                    .padding(.top, 8)
+                    .accessibilityElement(children: .combine)
                 }
-                .buttonStyle(.plain)
-                .frame(maxWidth: 420)
-                .padding(.horizontal, 24)
-                .padding(.top, 8)
-                .accessibilityElement(children: .combine)
+                Spacer()
             }
-            Spacer()
         }
         .transition(.move(edge: .top).combined(with: .opacity))
     }
@@ -319,61 +693,46 @@ struct AchievementEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ConsolePage(isNew ? "New Trophy" : "Edit Trophy") {
                 Section {
                     AchievementRow(item: preview)
                 }
-                Section("What it's called") {
-                    TextField("Name", text: $item.title)
+                Section("What It's Called") {
+                    LabeledContent("Name") { TextField("Your trophy", text: $item.title).foregroundStyle(store.look.ink) }
                     icons
-                    Picker("Level", selection: $item.tier) {
-                        ForEach(Tier.allCases) { Text($0.label).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
+                    ConsoleChoice("Grade", value: $item.tier, options: Tier.allCases.map { (value: $0, label: $0.label) })
                 }
-                Section("What unlocks it") {
-                    Picker("Game", selection: $item.game) {
-                        Text("Every game").tag(String?.none)
-                        ForEach(store.games) { Text($0.title).tag(String?.some($0.id)) }
-                    }
-                    Picker("Goal", selection: $item.rule.kind) {
-                        ForEach(kinds) { Text($0.label).tag($0) }
-                    }
+                Section("What Unlocks It") {
+                    ConsoleChoice("Game", value: $item.game,
+                                  options: [(value: String?.none, label: "Every game")] + store.games.map { (value: String?.some($0.id), label: $0.title) })
+                    ConsoleChoice("Goal", value: $item.rule.kind, options: kinds.map { (value: $0, label: $0.label) })
                     if item.rule.kind.counts {
-                        HStack {
-                            Text("How many")
-                            Spacer()
-                            TextField("10", text: $amount)
-                                .keyboardType(.decimalPad)
-                                .multilineTextAlignment(.trailing)
-                                .frame(width: 90)
-                            Text(item.rule.kind.unit).foregroundStyle(Color.secondary)
+                        LabeledContent("How Many") {
+                            HStack(spacing: 8) {
+                                TextField("10", text: $amount)
+                                    .keyboardType(.decimalPad)
+                                    .foregroundStyle(store.look.ink)
+                                    .frame(width: 90)
+                                Text(item.rule.kind.unit)
+                            }
                         }
                     }
                 }
                 if item.rule.kind == .save { saveSection }
                 if !isNew {
                     Section {
-                        Button("Delete this achievement", role: .destructive) {
+                        Button("Delete This Trophy", role: .destructive) {
                             store.remove(item)
                             dismiss()
                         }
                     }
                 }
-            }
-            .navigationTitle(isNew ? "New achievement" : "Achievement")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+            } actions: {
+                Button("Save") {
+                    store.keep(finished)
+                    dismiss()
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        store.keep(finished)
-                        dismiss()
-                    }
-                    .disabled(!ready)
-                }
+                .disabled(!ready)
             }
             .onChange(of: item.game) { old, now in
                 if old != now { item.rule.save = nil }   // a value belongs to one game
@@ -395,15 +754,16 @@ struct AchievementEditor: View {
                     Button {
                         item.icon = icon
                     } label: {
-                        AchievementIcon(icon: icon, tier: item.tier, on: item.icon == icon, size: 40)
+                        AchievementIcon(icon: icon, tier: item.tier, on: item.icon == icon, size: 48)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(icon.replacingOccurrences(of: ".", with: " "))
                     .accessibilityAddTraits(item.icon == icon ? .isSelected : [])
                 }
             }
-            .padding(.vertical, 4)
+            .padding(.horizontal, Console.edge)
         }
+        .padding(.horizontal, -Console.edge)
     }
 
     // MARK: Save files
@@ -412,11 +772,9 @@ struct AchievementEditor: View {
         let game = store.games.first { $0.id == item.game }
         Section {
             if let game, game.folder == nil {
-                Button {
+                Button("Choose \(game.title)'s Folder") {
                     let s = store
                     s.pickFolder { s.linkFolder($0, to: game.id) }
-                } label: {
-                    Label("Choose \(game.title)'s folder", systemImage: "folder")
                 }
             } else if let game {
                 NavigationLink {
@@ -425,40 +783,37 @@ struct AchievementEditor: View {
                         target = picked.text.isEmpty ? PlayText.number(picked.number).replacingOccurrences(of: ",", with: "") : picked.text
                     }
                 } label: {
-                    HStack {
-                        Text("Value")
-                        Spacer()
+                    LabeledContent("Value") {
                         Text(item.rule.save?.name ?? "Pick one")
-                            .foregroundStyle(item.rule.save == nil ? Color.orange : Color.secondary)
+                            .foregroundStyle(item.rule.save == nil ? store.look.warn : store.look.dim)
                             .lineLimit(1)
                     }
                 }
                 if let save = item.rule.save {
-                    Picker("When it", selection: test) {
-                        if PlayText.typed(target) != nil || save.test != .equals {
-                            Text("Reaches").tag(SaveTarget.Test.atLeast)
-                            Text("Drops to").tag(SaveTarget.Test.atMost)
-                        }
-                        Text("Is exactly").tag(SaveTarget.Test.equals)
-                        Text("Changes").tag(SaveTarget.Test.changes)
-                    }
+                    ConsoleChoice("When It", value: test, options: tests(save))
                     if save.test != .changes {
-                        HStack {
-                            Text("Goal")
-                            Spacer()
+                        LabeledContent("Goal") {
                             TextField("100", text: $target)
-                                .multilineTextAlignment(.trailing)
                                 .autocorrectionDisabled()
+                                .foregroundStyle(store.look.ink)
                                 .frame(maxWidth: 180)
                         }
                     }
                 }
             }
         } header: {
-            Text("From its save files")
+            Text("From Its Save Files")
         } footer: {
             Text("In Files, a game's folder is under On My iPhone. The launcher only reads it. Some games scramble their saves, and those can't be read.")
         }
+    }
+
+    private func tests(_ save: SaveTarget) -> [(value: SaveTarget.Test, label: String)] {
+        var list: [(value: SaveTarget.Test, label: String)] = [(value: .equals, label: "Is exactly"), (value: .changes, label: "Changes")]
+        if PlayText.typed(target) != nil || save.test != .equals {
+            list.insert(contentsOf: [(value: .atLeast, label: "Reaches"), (value: .atMost, label: "Drops to")], at: 0)
+        }
+        return list
     }
 
     private var test: Binding<SaveTarget.Test> {
@@ -490,7 +845,7 @@ struct AchievementEditor: View {
     private var preview: Achievement {
         var a = finished
         a.id = "preview"
-        if a.title.isEmpty { a.title = "Your achievement" }
+        if a.title.isEmpty { a.title = "Your trophy" }
         if a.rule.kind == .save && a.rule.save == nil { a.note = "Pick a value from its save files" }
         return a
     }
@@ -519,34 +874,57 @@ struct SaveBrowser: View {
     @State private var query = ""
 
     var body: some View {
-        List {
-            if gone {
-                Text("That folder can't be opened any more. This happens after reinstalling a game. Pick it again in \(game.title)'s options.")
-                    .foregroundStyle(Color.secondary)
-            } else if let scan {
-                if scan.files.isEmpty { nothing(scan) }
-                let changed = changes.filter { fits($0.key) }
-                if !changed.isEmpty {
-                    Section {
-                        ForEach(Array(changed.prefix(query.isEmpty ? 12 : 60))) { changeRow($0) }
-                    } header: {
-                        Text("Changed last time you played")
-                    } footer: {
-                        Text("Do the thing you want to reward, come back, and look here for what moved.")
-                    }
-                }
-                ForEach(Array(scan.files.prefix(query.isEmpty ? 25 : 200))) { fileSection($0) }
-            } else {
-                HStack(spacing: 12) {
-                    ProgressView()
-                    Text("Reading \(game.title)'s save files…").foregroundStyle(Color.secondary)
+        let look = store.look
+        VStack(spacing: 0) {
+            ConsoleHeader(title: "Pick a Value", game: game.id) { EmptyView() }
+            HStack(spacing: 10) {
+                Image(systemName: "magnifyingglass").foregroundStyle(look.dim)
+                TextField("Money, level, stars…", text: $query)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                if !query.isEmpty {
+                    Button { query = "" } label: { Image(systemName: "xmark").foregroundStyle(look.dim).frame(width: 30, height: 30) }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Clear")
                 }
             }
+            .padding(.horizontal, 14)
+            .frame(height: 44)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(look.panel))
+            .frame(maxWidth: Console.widest)
+            .padding(.horizontal, Console.edge)
+            .padding(.bottom, 8)
+            List {
+                Group {
+                    if gone {
+                        Text("That folder can't be opened any more. This happens after reinstalling a game. Pick it again in \(game.title)'s options.")
+                            .foregroundStyle(look.dim)
+                    } else if let scan {
+                        if scan.files.isEmpty { nothing(scan) }
+                        let changed = changes.filter { fits($0.key) }
+                        if !changed.isEmpty {
+                            Section {
+                                ForEach(Array(changed.prefix(query.isEmpty ? 12 : 60))) { changeRow($0) }
+                            } header: {
+                                Text("Changed last time you played")
+                            } footer: {
+                                Text("Do the thing you want to reward, come back, and look here for what moved.")
+                            }
+                        }
+                        ForEach(Array(scan.files.prefix(query.isEmpty ? 25 : 200))) { fileSection($0) }
+                    } else {
+                        HStack(spacing: 12) {
+                            ProgressView()
+                            Text("Reading \(game.title)'s save files…").foregroundStyle(look.dim)
+                        }
+                    }
+                }
+                .listRowBackground(Color.clear)
+                .listRowSeparatorTint(look.hair)
+            }
+            .consoleList()
         }
-        .searchable(text: $query, prompt: "Money, level, stars…")
-        .autocorrectionDisabled()
-        .navigationTitle("Pick a value")
-        .navigationBarTitleDisplayMode(.inline)
+        .consoleScreen()
         .task { await load() }
     }
 
@@ -558,7 +936,7 @@ struct SaveBrowser: View {
         Text(scan.unreadable > 0
              ? "\(game.title) scrambles its saves, so they can't be read. You can still make achievements for time played, or tick them off yourself."
              : "There are no save files here that can be read. Save once in the game, then look again.")
-            .foregroundStyle(Color.secondary)
+            .foregroundStyle(store.look.dim)
     }
 
     @ViewBuilder private func fileSection(_ file: SaveFile) -> some View {
@@ -572,7 +950,7 @@ struct SaveBrowser: View {
                 if values.count > most {
                     Text("\(values.count - most) more. Search to find them.")
                         .font(.footnote)
-                        .foregroundStyle(Color.secondary)
+                        .foregroundStyle(store.look.dim)
                 }
             }
         }
@@ -588,18 +966,18 @@ struct SaveBrowser: View {
         Button(action: action) {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(name).foregroundStyle(Color.primary)
+                    Text(name).foregroundStyle(store.look.ink)
                     if !inside.isEmpty {
                         Text(inside)
                             .font(.caption)
-                            .foregroundStyle(Color.secondary)
+                            .foregroundStyle(store.look.dim)
                             .lineLimit(1)
                             .truncationMode(.head)
                     }
                 }
                 Spacer(minLength: 0)
                 Text(text.isEmpty ? "empty" : text)
-                    .foregroundStyle(Color.secondary)
+                    .foregroundStyle(store.look.dim)
                     .lineLimit(1)
                     .truncationMode(.middle)
             }

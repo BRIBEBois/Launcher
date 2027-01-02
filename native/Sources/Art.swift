@@ -334,14 +334,14 @@ extension AppStore {
         if found.isEmpty {
             note = hasGridKey
                 ? "Couldn't find art for \(title) online."
-                : "Couldn't find \(title) on Steam. Add a free SteamGridDB key in Settings to search every game."
+                : "Couldn't find \(title) on Steam. Add a free SteamGridDB key under Settings › Games to search every game."
         } else {
             note = "Found art for \(title): " + found.map { $0.label.lowercased() }.joined(separator: ", ") + "."
         }
         if let options = artMatches[id], !options.isEmpty {
             let list = options.prefix(5).map { $0.label }.joined(separator: "; ")
             note = (found.isEmpty ? "" : note + " ") + "Several games online could be \(title): \(list). "
-                + "Pick the right one in its game options under Art is for."
+                + "Pick the right one in its options, under Cover and Art › Art Is For."
         }
         artNotes[id] = note
         show(note, seconds: 6)
@@ -367,7 +367,7 @@ extension AppStore {
         }
         if !unsure.isEmpty {
             note += " Several games online share a name with " + unsure.joined(separator: ", ")
-                + ", so pick the right one in each game's options under Art is for."
+                + ", so pick the right one in each game's options, under Cover and Art › Art Is For."
         }
         artProgress = note
         return note
