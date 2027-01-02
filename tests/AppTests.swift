@@ -48,6 +48,7 @@ struct TestRoot: View {
         case .guide: NavigationStack { FocusGuide() }
         case .inside(let game): NavigationStack { HostedGamePage(picked: game) }
         case .time(let id): NavigationStack { GameTimePage(gameID: id) }
+        case .credits: NavigationStack { CreditsPage() }
         }
     }
 }
@@ -71,7 +72,7 @@ struct PreviewScreen: View {
 
 @MainActor
 final class TestRunner: ObservableObject {
-    enum Screen: Equatable { case home, editor(Game), settings, preview, play(PlayPage), achievement(Achievement), browser(Game), guide, inside(HostedGame), time(String) }
+    enum Screen: Equatable { case home, editor(Game), settings, preview, play(PlayPage), achievement(Achievement), browser(Game), guide, inside(HostedGame), time(String), credits }
 
     @Published var screen: Screen = .home
     var probes: [String: CGRect] = [:]
@@ -143,6 +144,7 @@ final class TestRunner: ObservableObject {
             print("[tests] rotate failed: \(error.localizedDescription)")
         }
         await wait(2)
+        for _ in 0..<40 where (window?.bounds.width ?? 0 > window?.bounds.height ?? 0) != sideways { await wait(0.25) }   // a busy Mac
         let bounds = window?.bounds ?? .zero
         log("rotated \(sideways ? "sideways" : "upright"): \(Int(bounds.width))x\(Int(bounds.height))")
         expect((bounds.width > bounds.height) == sideways, "\(device): the screen didn't turn \(sideways ? "sideways" : "upright")")
@@ -176,6 +178,33 @@ final class TestRunner: ObservableObject {
         return image.jpegData(compressionQuality: 0.85)
     }
 
+    /// Pretend key art: a bright sky over hills, wide, with nothing written on it. Bright skies are the hardest to read on.
+    private func keyArt(hue: CGFloat) -> Data? {
+        let size = CGSize(width: 1920, height: 620)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: format).image { context in
+            let c = context.cgContext
+            let sky = [UIColor(hue: hue, saturation: 0.35, brightness: 1, alpha: 1).cgColor,
+                       UIColor(hue: hue + 0.1, saturation: 0.5, brightness: 0.95, alpha: 1).cgColor]
+            if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: sky as CFArray, locations: [0, 1]) {
+                c.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 0, y: size.height), options: [])
+            }
+            UIColor(white: 1, alpha: 0.9).setFill()
+            c.fillEllipse(in: CGRect(x: 1010, y: 70, width: 170, height: 170))
+            for (i, base) in [CGFloat(330), 410, 500].enumerated() {
+                UIColor(hue: hue + 0.05 * CGFloat(i), saturation: 0.6, brightness: 0.62 - 0.17 * CGFloat(i), alpha: 1).setFill()
+                let hill = UIBezierPath()
+                hill.move(to: CGPoint(x: 0, y: size.height))
+                for x in stride(from: CGFloat(0), through: size.width, by: 20) {
+                    hill.addLine(to: CGPoint(x: x, y: base + 70 * sin(x / (170 + 60 * CGFloat(i)) + CGFloat(i) * 2)))
+                }
+                hill.addLine(to: CGPoint(x: size.width, y: size.height))
+                hill.fill()
+            }
+        }.jpegData(compressionQuality: 0.9)
+    }
+
     /// Adds the test games with their pictures stored directly, so nothing waits on picture analysis.
     private func setUp(_ store: AppStore) {
         log("adding \(titles.count) test games")
@@ -193,8 +222,17 @@ final class TestRunner: ObservableObject {
                     game.crop = CropInfo(aspect: 1.5)
                 }
             }
+            // All but one have key art, as when Steam and SteamGridDB know nearly every game
+            if i != 4, let data = keyArt(hue: CGFloat(i) / CGFloat(titles.count)) {
+                let name = UUID().uuidString + ".img"
+                if (try? data.write(to: Paths.cover(name), options: .atomic)) != nil {
+                    game.art = [Game.sceneKey: ArtImage(file: name, crop: CropInfo(aspect: 1920.0 / 620))]
+                }
+            }
             list.append(game)
         }
+        // The one without isn't looked for online while the layouts are checked
+        UserDefaults.standard.set(Dictionary(uniqueKeysWithValues: list.map { ($0.id, Date().timeIntervalSince1970) }), forKey: AppStore.sceneTries)
         store.games = list
         store.selection = list[2].id
         store.toast = nil
@@ -609,6 +647,13 @@ final class TestRunner: ObservableObject {
             let middle = (title.minX + options.maxX) / 2
             if abs(middle - safe.midX) > 8 { issues.append("the details aren't centred under the card (\(Int(middle)) vs \(Int(safe.midX)))") }
         }
+        // White words on a picture need a dark enough shade under them, whatever the picture is
+        if store?.look.backdrop == .scene {
+            func dark(_ rect: CGRect) -> Double { SceneShade.dark(at: rect.minY / window.bounds.height, wide: wide) }
+            if let top, dark(CGRect(x: 0, y: top.maxY, width: 1, height: 1)) < 0.28 { issues.append("the art behind the top bar isn't dark enough (\(dark(top)))") }
+            if let title, dark(title) < 0.55 { issues.append("the art behind the title isn't dark enough (\(dark(title)))") }
+            if let line, dark(line) < 0.66 { issues.append("the art behind the line under the title isn't dark enough (\(dark(line)))") }
+        }
         if !issues.isEmpty {
             let index = store?.games.firstIndex { $0.id == store?.selection } ?? -1
             let pos = store.map { String(format: "%.2f", Double($0.carouselPosition)) } ?? "?"
@@ -725,6 +770,10 @@ final class TestRunner: ObservableObject {
             store.apply(look)
             store.askToClose(long)
             await wait(0.6)
+            var late = 0.0   // a busy Mac can take longer to draw it the first time
+            while late < 4, probes["closeYes"] == nil || probes["closeNo"] == nil || probes["play"] != nil { await wait(0.1); late += 0.1 }
+            if late > 0 { log("\(way) \(look.id): Close's question took \(String(format: "%.1f", 0.6 + late)) s") }
+            expect(late < 2, "\(device) \(way) \(look.id): Close's question took too long to come up")
             if let window, let yes = probes["closeYes"], let no = probes["closeNo"], let title = probes["title"], let card = probes["card"] {
                 let safe = window.bounds.inset(by: window.safeAreaInsets)
                 for (name, place) in [("Close game", yes), ("Keep open", no)] {
@@ -1144,6 +1193,113 @@ final class TestRunner: ObservableObject {
         await wait(0.6)
     }
 
+    /// The look that fills the screen with the game: every card shape and size, both ways up, and pictures of it.
+    private func sceneTests(_ store: AppStore, way: String, sideways: Bool, long: Game) async {
+        let ids = store.games.map(\.id)
+        let saved = store.settings
+        store.matchUpright()
+        store.settings.outline = nil
+        store.settings.spread = nil
+        store.apply(Look.named("ps5"))
+        log("\(way): the PS5 style look, every shape and size")
+        store.selection = long.id
+        await wait(1.2)   // the row slides to it first
+        for style in [CarouselStyle.flat, .fan] {
+            pick(store, carousel: style)
+            for shape in CardShape.allCases {
+                for size in ["compact", "standard", "large"] {
+                    store.settings.shape = shape
+                    store.settings.cardSize = size
+                    store.selection = long.id
+                    await wait(0.35)
+                    check("\(device) \(way) PS5 style \(style.rawValue) \(shape.rawValue) \(size)")
+                }
+            }
+        }
+        store.settings.cardSize = "standard"
+        pick(store, carousel: .flat)
+        store.settings.shape = .wide
+        store.selection = ids[2]
+        await wait(1)
+        await snap("\(way)-ps5-wide")
+        store.selection = ids[4]   // the one without key art
+        await wait(1)
+        await snap("\(way)-ps5-no-key-art")
+        store.settings.shape = .square
+        store.settings.cardSize = "compact"
+        store.settings.spread = 0
+        store.selection = ids[6]
+        await wait(1)
+        await snap("\(way)-ps5-square-compact-tight")
+        // Quick changes end on the right game's art
+        for id in ids { store.selection = id; await wait(0.06) }
+        store.selection = ids[0]
+        await wait(1)
+        await snap("\(way)-ps5-after-quick-changes")
+        store.settings = saved
+        await wait(0.4)
+    }
+
+    /// The art cut out for the screen has the screen's shape and no more detail than it can show.
+    private func sceneCutTests(_ store: AppStore) async {
+        guard let game = store.games.first, let scene = game.scene else { return expect(false, "the first game has no key art") }
+        for box in [CGSize(width: 440, height: 956), CGSize(width: 956, height: 440), CGSize(width: 390, height: 844)] {
+            guard let image = await ImageKit.scene(scene.file, crop: scene.crop, box: box, sharp: true, smart: true) else {
+                expect(false, "no picture cut out for \(box)")
+                continue
+            }
+            expect(abs(image.size.width / image.size.height - box.width / box.height) < 0.01, "the picture for \(box) has another shape: \(image.size)")
+            expect(image.size.height <= 621 && image.size.width <= box.width * 3 + 1, "the picture for \(box) is bigger than it needs: \(image.size)")
+        }
+        // The strip that fits upright is the one with the most to see in it
+        var columns = [Double](repeating: 0.1, count: 48)
+        for i in 34..<39 { columns[i] = 1 }
+        let right = SmartCrop.best(columns, share: 0.15)
+        expect(abs(right - (36.5 - 3.6) / (48 - 7.2)) < 0.03, "the best strip isn't round the busy part: \(right)")
+        expect(SmartCrop.best(columns.reversed(), share: 0.15) < 0.3, "the best strip on the left isn't found")
+        if let data = try? Data(contentsOf: Paths.cover(scene.file)), let seen = SmartCrop.columns(data) {
+            expect(seen.count == 48 && seen.allSatisfy { $0 >= 0 && $0.isFinite }, "the strips of a picture don't add up: \(seen)")
+            log("strips of the drawn key art: \(seen), best upright \(SmartCrop.best(seen, share: 0.15))")
+        } else {
+            expect(false, "the strips of a picture couldn't be measured")
+        }
+        let old = store.games[0].files
+        expect(old.contains(scene.file), "key art isn't counted as one of the game's pictures, so it would be thrown away")
+        expect(store.games[0].picture(for: .wide)?.file == store.games[0].cover, "key art showed up on a card")
+    }
+
+    /// Finds real key art online, the way the look does when it's picked, and takes pictures with it.
+    private func sceneOnlineTests(_ store: AppStore, way: String) async {
+        for title in ["Schedule I", "Hades II"] {
+            guard let i = store.games.firstIndex(where: { $0.title == title }) else { continue }
+            let id = store.games[i].id
+            let before = store.games[i].art
+            let urls = await ArtFinder.scenes(for: title, gridKey: nil, source: nil)
+            log("key art for \(title): \(urls.map(\.lastPathComponent))")
+            store.games[i].art = nil
+            store.apply(Look.named("ps5"))
+            UserDefaults.standard.removeObject(forKey: AppStore.sceneTries)
+            let others = store.games.filter { $0.id != id }.map { ($0.id, Date().timeIntervalSince1970) }
+            UserDefaults.standard.set(Dictionary(uniqueKeysWithValues: others), forKey: AppStore.sceneTries)
+            await store.findScenes()
+            let got = store.games.first { $0.id == id }?.scene
+            expect(urls.isEmpty || got != nil, "key art for \(title) was found but not kept")
+            if let got, let data = try? Data(contentsOf: Paths.cover(got.file)), let size = ImageKit.pixelSize(data) {
+                log("key art for \(title) is \(Int(size.width))x\(Int(size.height)), \(data.count / 1024) KB")
+                expect(size.width / size.height > 2, "key art for \(title) isn't wide: \(size)")
+                expect(got.crop?.columns?.count == 48, "nobody looked at what's in the key art for \(title)")
+                log("strips of \(title): \(got.crop?.columns ?? []), best upright \(SmartCrop.best(got.crop?.columns ?? [], share: 0.148))")
+            }
+            pick(store, carousel: .flat)
+            store.settings.shape = .wide
+            store.selection = id
+            await wait(1.5)
+            await snap("\(way)-ps5-online-\(i)")
+            if let n = store.games.firstIndex(where: { $0.id == id }) { store.games[n].art = before }
+        }
+        store.apply(Look.named("console"))
+    }
+
     // MARK: 5. The real Settings screen
 
     private func views<T: UIView>(_ type: T.Type, in view: UIView) -> [T] {
@@ -1327,7 +1483,7 @@ final class TestRunner: ObservableObject {
         expect(store.games.first { $0.id == shop.id }?.folderName == "Schedule I", "the game's folder wasn't kept")
         store.keep(Achievement(id: "rich", title: "Big Money", icon: "dollarsign.circle.fill", tier: .gold, game: shop.id,
                                rule: AchievementRule(kind: .save, save: SaveTarget(file: "Saves/SaveGame_1/Money.json", key: "OnlineBalance", number: 5000)), custom: true))
-        await wait(1)
+        for _ in 0..<40 where store.saveChecks["rich"] == nil { await wait(0.25) }   // a busy Mac takes a while to read it
         expect(store.play.unlocked["rich"] == nil && store.saveChecks["rich"]?.value == 1200, "watching the save: \(String(describing: store.saveChecks["rich"]))")
         writeMoney(6400, 4)
         await store.finishPlay([shop.id])
@@ -1476,6 +1632,29 @@ final class TestRunner: ObservableObject {
             finish()
             return
         }
+        if ProcessInfo.processInfo.environment["ONLY"] == "look" {
+            expect(store.settings.look == "ps5", "the PS5 style look didn't go on by itself the first time")
+            store.apply(Look.named("oled"))
+            store.saveNow()
+            expect(AppStore().settings.look == "oled", "the PS5 style look came back after another one was picked")
+            await sceneCutTests(store)
+            lookTests(store)
+            for sideways in [false, true] {
+                pick(store, carousel: .flat)
+                await rotate(sideways)
+                await wait(1)
+                await sceneTests(store, way: sideways ? "sideways" : "upright", sideways: sideways, long: long)
+                await sceneOnlineTests(store, way: sideways ? "sideways" : "upright")
+            }
+            await rotate(false)
+            store.apply(Look.named("ps5"))
+            screen = .settings
+            await snap("ps5-settings")
+            screen = .credits
+            await snap("ps5-credits")
+            finish()
+            return
+        }
         if ProcessInfo.processInfo.environment["ONLY"] == "play" {
             await playtimeTests(store, long: long)
             finish()
@@ -1502,6 +1681,7 @@ final class TestRunner: ObservableObject {
             await pictureTests(store, way: way, sideways: sideways)
             log("4. screenshots, \(way)")
             await screenshots(store, way: way, long: long)
+            await sceneTests(store, way: way, sideways: sideways, long: long)
             log("5. settings, \(way)")
             await settingsTests(store, way: way)
         }

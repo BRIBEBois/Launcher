@@ -20,6 +20,7 @@ jobs:
       matrix:
         include:
           - { code: now, mac: macos-15 }
+          - { code: now, mac: macos-26 }
           - { code: now, mac: xcode-27 }
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 50

@@ -5,7 +5,7 @@ import FoundationModels
 
 @Generable
 enum LookChoice {
-    case console, neon, handheld, oled
+    case console, neon, handheld, oled, ps5
 }
 
 @Generable
@@ -232,7 +232,7 @@ struct ChangeLookTool: Tool {
 
     @Generable
     struct Arguments {
-        @Guide(description: "A colour theme. It never changes the cards. console: dark and warm over the game's colours. neon: black with a cyan glow. handheld: light with a rounded font. oled: pure black and white.")
+        @Guide(description: "A colour theme. It never changes the cards. console: dark and warm over the game's colours. neon: black with a cyan glow. handheld: light with a rounded font. oled: pure black and white. ps5: like a PlayStation 5, the game's art across the whole screen with white outlines.")
         var look: LookChoice?
         @Guide(description: "Card shape. cinema is 21:9, banner is like Steam's game headers, wide is 16:9 like a TV, square is 1:1, box is 3:4 like a game box, tall is 2:3 like a poster, slim is 9:16 like a phone screen.")
         var shape: ShapeChoice?
@@ -265,6 +265,7 @@ struct ChangeLookTool: Tool {
         case .neon?: look = "neon"
         case .handheld?: look = "handheld"
         case .oled?: look = "oled"
+        case .ps5?: look = "ps5"
         case nil: look = nil
         }
         return await store.agentChange(look: look, shape: arguments.shape?.shape, size: arguments.cardSize?.value,
@@ -460,7 +461,7 @@ final class Agent: ObservableObject {
         changeLook changes the look (colours only), the card shape, the card size, the spacing and the carousel. findArt downloads cover art for every card shape. \
         frameArt changes which part of one game's picture stays in view. optimizeFraming frames every game with smart crop at once. \
         addAchievement makes a custom achievement. playtime looks up time played; never guess times.
-        Looks are colour themes and never change the cards: console (dark and warm), neon (black, cyan glow), handheld (light, rounded font), oled (pure black). \
+        Looks are colour themes and never change the cards: console (dark and warm), neon (black, cyan glow), handheld (light, rounded font), oled (pure black), ps5 (like a PlayStation 5: the game's art across the screen, white outlines). \
         Card shape, size and spacing are set separately for upright and sideways; use orientation when the user says which way up.
         Card shapes from widest to tallest: cinema 21:9, banner (like Steam's game headers), wide 16:9, square, bubble (round, like the PS Vita), box 3:4, tall 2:3, slim 9:16. Card sizes: compact, standard, large.
         Card outlines: rounded, sharp, squircle, gameboy, hud, slant, leaf, arch, pill.

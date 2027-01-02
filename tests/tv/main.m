@@ -565,10 +565,10 @@ static NSString *formName(AudioStreamBasicDescription f) {
     [self wait:0.5];
     // And the one before the launcher starts itself again as a game: black first, and then it always goes on
     __block int went = 0;
-    __block NSDate *asked = nil;
+    __block NSDate *pressed = nil;
     __block double took = 0;
-    [self on:^{ asked = [NSDate date]; }];
-    [L2Curtain closeThen:^{ went++; took = -asked.timeIntervalSinceNow; }];   // from another thread, as the launcher may
+    [self on:^{ pressed = [NSDate date]; }];
+    [L2Curtain closeThen:^{ went++; took = -pressed.timeIntervalSinceNow; }];   // from another thread, as the launcher may
     [self wait:1];
     [self on:^{
         UIView *cover = self.window.subviews.lastObject;

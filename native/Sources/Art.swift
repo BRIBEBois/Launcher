@@ -94,7 +94,8 @@ enum ArtFinder {
 
     // MARK: Steam
 
-    static func steamArt(_ title: String) async -> Choices? {
+    /// The names of the pictures Steam has for a game.
+    static func steamAssets(_ title: String) async -> SteamItems.Assets? {
         guard var search = URLComponents(string: "https://store.steampowered.com/api/storesearch/") else { return nil }
         search.queryItems = [URLQueryItem(name: "term", value: title),
                              URLQueryItem(name: "l", value: "english"),
@@ -107,16 +108,25 @@ enum ArtFinder {
         guard var items = URLComponents(string: "https://api.steampowered.com/IStoreBrowseService/GetItems/v1/") else { return nil }
         items.queryItems = [URLQueryItem(name: "input_json", value: request)]
         guard let itemsURL = items.url,
-              let info: SteamItems = await fetch(itemsURL),
-              let assets = info.response.store_items?.first?.assets,
-              let format = assets.asset_url_format else { return nil }
+              let info: SteamItems = await fetch(itemsURL) else { return nil }
+        return info.response.store_items?.first?.assets
+    }
 
-        // The first file Steam has, from best to fallback
-        func first(_ names: String?...) -> [URL] {
-            guard let name = names.compactMap({ $0 }).first else { return [] }
-            let path = format.replacingOccurrences(of: "${FILENAME}", with: name)
-            return URL(string: "https://shared.cloudflare.steamstatic.com/store_item_assets/" + path).map { [$0] } ?? []
+    /// Wide key art without a title on it, best first: from the game picked by hand, from Steam, then from SteamGridDB.
+    static func scenes(for title: String, gridKey: String?, source: Int?) async -> [URL] {
+        let key = (gridKey ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if let source, !key.isEmpty { return await gridScenes(gameID: source, key: key) }
+        if let assets = await steamAssets(title) {
+            let found = assets.first([assets.library_hero_2x, assets.library_hero])
+            if !found.isEmpty { return found }
         }
+        guard !key.isEmpty, let match = confidentMatch(title, in: await searchGames(for: title, key: key)) else { return [] }
+        return await gridScenes(gameID: match.id, key: key)
+    }
+
+    static func steamArt(_ title: String) async -> Choices? {
+        guard let assets = await steamAssets(title) else { return nil }
+        func first(_ names: String?...) -> [URL] { assets.first(names) }
         return [
             .cinema: first(assets.header_2x, assets.header, assets.main_capsule_2x),
             .banner: first(assets.header_2x, assets.header, assets.main_capsule_2x),
@@ -146,6 +156,14 @@ enum ArtFinder {
             let header: String?, header_2x: String?
             let hero_capsule: String?, hero_capsule_2x: String?
             let library_capsule: String?, library_capsule_2x: String?
+            let library_hero: String?, library_hero_2x: String?
+
+            /// The first of these Steam has, from best to fallback.
+            func first(_ names: [String?]) -> [URL] {
+                guard let format = asset_url_format, let name = names.compactMap({ $0 }).first else { return [] }
+                let path = format.replacingOccurrences(of: "${FILENAME}", with: name)
+                return URL(string: "https://shared.cloudflare.steamstatic.com/store_item_assets/" + path).map { [$0] } ?? []
+            }
         }
         let response: Response
     }
@@ -168,6 +186,14 @@ enum ArtFinder {
         let wide = await grids("920x430,460x215")
         return [.cinema: wide, .banner: wide, .wide: wide, .square: square, .bubble: square,
                 .box: box.isEmpty ? tall : box, .tall: tall, .slim: tall]
+    }
+
+    /// Wide key art from one SteamGridDB game.
+    static func gridScenes(gameID: Int, key: String) async -> [URL] {
+        guard let url = URL(string: "https://www.steamgriddb.com/api/v2/heroes/game/\(gameID)?types=static&nsfw=false&humor=false"),
+              let result: GridPictures = await fetch(url, key: key) else { return [] }
+        let english = (result.data ?? []).filter { ($0.language ?? "en").lowercased().hasPrefix("en") }
+        return english.sorted { ($0.score ?? 0) > ($1.score ?? 0) }.prefix(3).compactMap { URL(string: $0.url) }
     }
 
     struct GridSearch: Decodable {
@@ -262,7 +288,40 @@ extension AppStore {
                 }
             }
         }
+        if look.backdrop == .scene { await findScene(for: id) }
         return found
+    }
+
+    /// Key art for the looks that fill the screen with the game. It's found quietly, once the look that needs it is on.
+    /// A game nothing was found for is tried again after three days, or at once by Find art online.
+    func findScenes() async {
+        for game in games where game.scene == nil && !game.title.isEmpty {
+            guard look.backdrop == .scene, !Task.isCancelled else { return }
+            let tried = UserDefaults.standard.dictionary(forKey: Self.sceneTries) as? [String: Double] ?? [:]
+            if Date().timeIntervalSince1970 - (tried[game.id] ?? 0) < 3 * 86_400 { continue }
+            await findScene(for: game.id)
+        }
+    }
+
+    static let sceneTries = "Launcher2SceneTried"
+
+    private func findScene(for id: String) async {
+        guard let game = games.first(where: { $0.id == id }) else { return }
+        let found = await ArtFinder.scenes(for: game.title, gridKey: settings.gridKey, source: game.artSource)
+        guard !Task.isCancelled else { return }
+        var tried = UserDefaults.standard.dictionary(forKey: Self.sceneTries) as? [String: Double] ?? [:]
+        tried[id] = Date().timeIntervalSince1970
+        UserDefaults.standard.set(tried, forKey: Self.sceneTries)
+        for url in found {
+            guard var art = await ArtFinder.download(url) else { continue }
+            let file = Paths.cover(art.file)
+            let columns = await Task.detached(priority: .utility) { (try? Data(contentsOf: file)).flatMap { SmartCrop.columns($0) } }.value
+            art.crop = art.crop ?? CropInfo()
+            art.crop?.columns = columns
+            guard let i = games.firstIndex(where: { $0.id == id }) else { return }
+            games[i].art = (games[i].art ?? [:]).merging([Game.sceneKey: art]) { _, new in new }
+            return
+        }
     }
 
     /// Finds art for one game and says how it went.

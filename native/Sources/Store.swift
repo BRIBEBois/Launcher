@@ -55,7 +55,19 @@ final class AppStore: ObservableObject {
     private var toastTask: Task<Void, Never>?
     private var launchedAt = Date.distantPast
 
-    init() { load() }
+    init() {
+        load()
+        wearNewLook()
+    }
+
+    /// The PS5 style look goes on by itself once, the first time a build that has it opens. After that, whatever look is
+    /// picked stays.
+    private func wearNewLook() {
+        let key = "Launcher2WorePS5Style"
+        guard !UserDefaults.standard.bool(forKey: key) else { return }
+        UserDefaults.standard.set(true, forKey: key)
+        apply(Look.named("ps5"))
+    }
 
     var look: Look { Look.named(settings.look) }
     var carousel: CarouselStyle { settings.carousel.flatMap { CarouselStyle(rawValue: $0) } ?? .flat }
@@ -131,7 +143,7 @@ final class AppStore: ObservableObject {
     func tuning(layout: HomeLayout, width: CGFloat) -> CarouselTuning {
         CarouselTuning(style: carousel, card: layout.card, width: width, wide: layout.wide,
                        spread: spread(wide: layout.wide), loop: loopFan, round: layout.shape == .bubble,
-                       shape: layout.shape)
+                       shape: layout.shape, solid: look.backdrop == .scene)
     }
 
     var accent: Color { settings.accent.map { Color(hex: $0) } ?? look.accent }

@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mac: [macos-15, xcode-27]
+        mac: [macos-26, xcode-27]
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 30
     steps:
@@ -43,21 +43,19 @@ jobs:
           xcrun simctl boot "$DEV"; xcrun simctl bootstatus "$DEV" -b > /dev/null; sleep 20
           xcrun simctl install "$DEV" S.app
           DOCS="$(xcrun simctl get_app_container "$DEV" $BID data)/Documents"
+          lim() { perl -e 'alarm shift; exec @ARGV or exit 127' "$@"; }
           i=0
-          for WAY in "black" "black exit" "black later" "black later exit" "black once" "black now" "as it is"; do
+          for WAY in "black" "black now" "black now again" "black now wake" "black now again" "black now wake"; do
             i=$((i + 1)); xcrun simctl terminate "$DEV" $BID 2> /dev/null; sleep 1
             xcrun simctl io "$DEV" recordVideo --codec h264 --force "v$i.mp4" > /dev/null 2>&1 & REC=$!
-            sleep 1; SIMCTL_CHILD_WAY="$WAY" xcrun simctl launch "$DEV" $BID > /dev/null; sleep 2
-            for n in $(seq 36); do [ -f "$DOCS/done" ] && break; sleep 0.5; done
-            sleep 0.5; kill -INT $REC; wait $REC
-            echo "== $i $WAY: $([ -f "$DOCS/done" ] && echo came back || echo "stopped at $(cat "$DOCS/turn")") $(cat "$DOCS/error" 2> /dev/null | head -c 300)"
+            sleep 1; SIMCTL_CHILD_WAY="$WAY" xcrun simctl launch "$DEV" $BID > /dev/null
+            # A picture a moment after the game's own process is up, and one after the launcher is back
+            for n in $(seq 60); do [ "$(cat "$DOCS/up" 2> /dev/null)" = 1 ] && break; sleep 0.2; done; sleep 1.2; lim 20 xcrun simctl io "$DEV" screenshot "p$i-game.png" > /dev/null 2>&1
+            for n in $(seq 60); do [ -f "$DOCS/done" ] && break; sleep 0.2; done; lim 20 xcrun simctl io "$DEV" screenshot "p$i-back.png" > /dev/null 2>&1
+            kill -INT $REC; wait $REC
+            echo "== $i $WAY: $([ -f "$DOCS/done" ] && echo came back || echo "stopped at $(cat "$DOCS/turn")") $(cat "$DOCS/error" 2> /dev/null | head -c 300)"; echo "STATES $i $(cat "$DOCS/states")"
           done
+          for P in p*.png; do sips -s format jpeg -s formatOptions 40 -Z 300 "$P" --out "$P.jpg" > /dev/null 2>&1 && echo "PICTURE ${P%.png} $(base64 -i "$P.jpg" | tr -d '\n')"; done
           # Two films at a time, because looking at every picture takes a while
           seq $i | xargs -P 3 -I{} sh -c './frames v{}.mp4 swap-{} > seen-{}.txt'
           for n in $(seq $i); do echo "film $n"; cat "seen-$n.txt"; done
-
-      - name: What iPhone can be asked for when it opens an app
-        run: |
-          set +e
-          find /Library/Developer/CoreSimulator/Caches /Library/Developer/CoreSimulator/Volumes -name '*shared_cache*' -type f 2> /dev/null | grep -v '\.map$' | head -40 > caches.txt; wc -l caches.txt
-          while read -r F; do LC_ALL=C grep -a -o -E '(FBSOpenApplication|SBSOpenApplication)[A-Za-z]{2,70}|__(Activate|Launch|Animate|Prompt|Unlock|Payload|Dont|Hide|Skip)[A-Za-z]{2,40}' "$F" 2> /dev/null; done < caches.txt | sort | uniq -c | sort -rn | head -140
