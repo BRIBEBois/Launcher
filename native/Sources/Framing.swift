@@ -44,6 +44,8 @@ extension AppStore {
                 if best == current {
                     shapeNote = " \(best.label) cards already fit your pictures best."
                 } else {
+                    // The small tiles are always square, so another shape needs a row of cards
+                    if carousel == .tiles { settings.carousel = nil }
                     setShape(best, wide: wide)
                     shapeNote = " \(best.label) cards fit your pictures best, so I switched to them."
                 }

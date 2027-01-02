@@ -143,7 +143,7 @@ extension GoalChoice {
 struct AddAchievementTool: Tool {
     let store: AppStore
     let name = "addAchievement"
-    let description = "Adds a custom achievement the user can unlock."
+    let description = "Adds a custom trophy (an achievement) the user can earn."
 
     @Generable
     struct Arguments {
@@ -340,7 +340,7 @@ extension AppStore {
         let item = Achievement(title: String(title.prefix(40)), icon: icons[kind] ?? "trophy.fill", tier: .silver, game: found?.id,
                                rule: AchievementRule(kind: kind, amount: goal), note: kind == .manual ? note : nil, custom: true)
         keep(item)
-        return "Added \(item.title): \(item.detail(found?.title)). It's on the Achievements page under Yours."
+        return "Added \(item.title): \(item.detail(found?.title)). It's with \(found?.title ?? "all games together") under Trophies."
     }
 
     /// The assistant's way of looking up time played.
@@ -354,7 +354,7 @@ extension AppStore {
         let week = log.lastDays(7).reduce(0) { $0 + $1.seconds }
         let top = log.ranking().prefix(5).map { "\(title(of: $0.game) ?? "a removed game") \(PlayText.length($0.seconds))" }.joined(separator: ", ")
         let done = achievements.filter { log.unlocked[$0.id] != nil }.count
-        return "All games: \(PlayText.length(log.total(nil))). Last 7 days: \(PlayText.short(week)). Today: \(PlayText.short(log.today())). Most played: \(top.isEmpty ? "nothing yet" : top). \(done) achievements unlocked."
+        return "All games: \(PlayText.length(log.total(nil))). Last 7 days: \(PlayText.short(week)). Today: \(PlayText.short(log.today())). Most played: \(top.isEmpty ? "nothing yet" : top). \(done) trophies earned."
     }
 
     /// The assistant's way of changing settings. Returns what changed, in words.

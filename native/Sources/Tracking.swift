@@ -253,7 +253,7 @@ extension AppStore {
             guard let first = fresh.first else { return }
             let content = pop(for: first)
             if fresh.count > 1 {
-                content.title = "\(fresh.count) achievements unlocked"
+                content.title = "You earned \(fresh.count) trophies"
                 content.body = fresh.map(\.title).joined(separator: ", ")
             }
             try? await center.add(UNNotificationRequest(identifier: "unlocked-" + first.id, content: content, trigger: nil))
@@ -262,7 +262,7 @@ extension AppStore {
 
     private func pop(for a: Achievement) -> UNMutableNotificationContent {
         let content = UNMutableNotificationContent()
-        content.title = "Achievement unlocked"
+        content.title = "You earned a trophy"
         content.body = a.title + "\n" + a.detail(title(of: a.game))
         content.sound = .default
         return content
