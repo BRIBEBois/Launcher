@@ -337,7 +337,7 @@ final class TestRunner: ObservableObject {
         switch t.style {
         case .ring: shouldLoop = n >= 3
         case .fan: shouldLoop = t.loop && n >= 3
-        case .flat: shouldLoop = false
+        case .flat, .tiles: shouldLoop = false
         }
         expect(loops == shouldLoop, "\(name): loops is \(loops)")
         expect(Carousel3D.unit(t) >= 24, "\(name): a swipe step is only \(Carousel3D.unit(t))")
@@ -1570,7 +1570,8 @@ final class TestRunner: ObservableObject {
         guard let handle = dlopen("/usr/lib/libAccessibility.dylib", RTLD_NOW), let at = dlsym(handle, "_AXSSetAutomationEnabled") else {
             return expect(false, "the buttons can't be pressed by this test")
         }
-        unsafeBitCast(at, to: (@convention(c) (Bool) -> Void).self)(true)
+        typealias Switch = @convention(c) (Bool) -> Void
+        unsafeBitCast(at, to: Switch.self)(true)
     }
 
     private func elements(in object: NSObject, depth: Int = 0) -> [NSObject] {
